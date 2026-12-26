@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { TICK } from '../../../src/sim/balance';
+import { damage, stepCombat } from '../../../src/sim/combat';
+import { addBuilding, addUnit } from '../../../src/sim/map';
+import { separate } from '../../../src/sim/movement';
+import type { GameState, Unit, UnitKind } from '../../../src/sim/types';
+import { arena, unitsOf } from './helpers';
+
+const run = (s: GameState, seconds: number, until?: () => boolean): void => {
+  for (let i = 0; i < Math.round(seconds / TICK) && !until?.(); i++) { stepCombat(s); separate(s); s.tick++; }
+};
+const plain = { attack: false };
+
+describe('damage', () => {
+  it.each([
+    ['spearman', 'knight', 16], ['archer', 'spearman', 14], ['knight', 'archer', 21], ['spearman', 'spearman', 8],
+    ['spearman', 'house', 2], ['archer', 'house', 2], ['ram', 'townCenter', 50], ['catapult', 'house', 108], ['archer', 'ram', 2.4], ['tower', 'ram', 2.4], ['townCenter', 'spearman', 20],
+  ] as const)('%s on %s does %d', (a, b, n) => expect(damage(a, b, plain)).toBeCloseTo(n));
+  it('grows by a fifth with the smith, for soldiers only', () => {
+    expect(damage('spearman', 'knight', { attack: true })).toBeCloseTo(19.2);
+    expect(damage('tower', 'knight', { attack: true })).toBe(8);
+  });
+});
+
+/** Two groups meet in the open; gives the survivors of each side. */
+function battle(seed: number, a: [UnitKind, number], b: [UnitKind, number]): [number, number] {
+  const s = arena({ seed });
+  [a, b].forEach(([kind, n], side) => {
+    for (let i = 0; i < n; i++) {
+      const u = addUnit(s, side, kind, { x: (side ? 36 : 24) + Math.floor(i / 7) * (side ? 0.8 : -0.8) + s.rng() * 0.2, y: 27 + (i % 7) * 0.8 + s.rng() * 0.2 });
+      u.order = { t: 'attackMove', to: { x: side ? 24 : 36, y: 30 } };
+    }
+  });
+  run(s, 120, () => !unitsOf(s, 0).length || !unitsOf(s, 1).length);
+  return [unitsOf(s, 0).length, unitsOf(s, 1).length];
+}
+
+describe('counters at the same cost', () => {
+  it.each([
+    [['spearman', 12], ['knight', 7]], [['knight', 7], ['archer', 13]], [['archer', 13], ['spearman', 12]],
+  ] as [[UnitKind, number], [UnitKind, number]][])('%j beat %j on five seeds, from either side', (win, lose) => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const [w, l] = battle(seed, win, lose);
+      expect(w).toBeGreaterThan(0); expect(l).toBe(0);
+      const [l2, w2] = battle(seed, lose, win);
+      expect(w2).toBeGreaterThan(0); expect(l2).toBe(0);
+    }
+  });
+});
+
+describe('attacking a Town Centre', () => {
+  const siege = (army: [UnitKind, number][]): GameState => {
+    const s = arena({ keepBases: true }), tc = [...s.buildings.values()].find(b => b.owner === 1)!;
+    for (const [kind, n] of army) for (let i = 0; i < n; i++) addUnit(s, 0, kind, { x: 42 + i * 0.6, y: 42 }).order = { t: 'attackMove', to: { x: tc.at.x + 2, y: tc.at.y + 2 } };
+    run(s, 150, () => !unitsOf(s, 0).length || !s.buildings.has(tc.id));
+    return s;
+  };
+  it('10 spearmen die at an undefended one', () => {
+    const s = siege([['spearman', 10]]);
+    expect(unitsOf(s, 0)).toHaveLength(0);
+    expect([...s.buildings.values()].some(b => b.owner === 1)).toBe(true);
+  });
+  it('3 rams with 6 spearmen bring it down', () => {
+    expect([...siege([['ram', 3], ['spearman', 6]]).buildings.values()].some(b => b.owner === 1)).toBe(false);
+  });
+});
+
+describe('catapults', () => {
+  it('hurt every enemy within 1.5 tiles of the shot and no friend', () => {
+    const s = arena();
+    const c = addUnit(s, 0, 'catapult', { x: 20, y: 20 });
+    const foes = [0, 0.6, 1.2].map(d => addUnit(s, 1, 'villager', { x: 27 + d, y: 20 })), far = addUnit(s, 1, 'villager', { x: 29.5, y: 20 }), friend = addUnit(s, 0, 'villager', { x: 27, y: 20.8 });
+    c.order = { t: 'attack', target: foes[0].id };
+    stepCombat(s);
+    for (const f of foes) expect(f.hp).toBe(4);
+    expect(far.hp).toBe(40);
+    expect(friend.hp).toBe(40);
+  });
+});
+
+describe('soldiers left alone', () => {
+  it('attack who comes into sight, give up 8 tiles away, and come back', () => {
+    const s = arena(), a = addUnit(s, 0, 'spearman', { x: 30, y: 30 }), bait = addUnit(s, 1, 'knight', { x: 35, y: 30 });
+    bait.order = { t: 'move', to: { x: 60, y: 30 } };
+    let furthest = 0;
+    for (let i = 0; i < 200; i++) { run(s, TICK); furthest = Math.max(furthest, a.pos.x - 30); }
+    expect(furthest).toBeGreaterThan(2);
+    expect(furthest).toBeLessThan(8.5);
+    expect(Math.hypot(a.pos.x - 30, a.pos.y - 30)).toBeLessThan(1);
+  });
+});
+
+describe('attack move', () => {
+  it('fights what it meets, then goes on', () => {
+    const s = arena(), army = Array.from({ length: 4 }, (_, i) => addUnit(s, 0, 'spearman', { x: 20, y: 20 + i * 0.7 }));
+    addUnit(s, 1, 'villager', { x: 27, y: 24 });
+    for (const u of army) u.order = { t: 'attackMove', to: { x: 40, y: 20 } };
+    run(s, 25);
+    expect(unitsOf(s, 1)).toHaveLength(0);
+    for (const u of army) expect(Math.hypot(u.pos.x - 40, u.pos.y - 20)).toBeLessThan(3);
+  });
+});
+
+describe('a target that goes away', () => {
+  function chase(): { s: GameState; a: Unit; t: Unit } {
+    const s = arena(), a = addUnit(s, 0, 'spearman', { x: 20, y: 20 }), t = addUnit(s, 1, 'villager', { x: 30, y: 20 });
+    a.order = { t: 'attack', target: t.id };
+    run(s, 1);
+    return { s, a, t };
+  }
+  it('dies on the way: attacks the nearest enemy in sight, or stops', () => {
+    const { s, a, t } = chase();
+    s.units.delete(t.id);
+    run(s, 1);
+    expect(a.order.t).toBe('idle');
+    const two = chase(), other = addUnit(two.s, 1, 'villager', { x: 26, y: 20 });
+    two.s.units.delete(two.t.id);
+    run(two.s, 15);
+    expect(two.s.units.has(other.id)).toBe(false);
+  });
+  it('leaves sight: goes to where it was last seen and stops', () => {
+    const { s, a, t } = chase();
+    s.players[0].visible.fill(0);
+    t.pos = { x: 50, y: 50 };
+    run(s, 15);
+    expect(Math.hypot(a.pos.x - 30, a.pos.y - 20)).toBeLessThan(1);
+    expect(a.order.t).toBe('idle');
+  });
+  it('a building that falls is let go of too', () => {
+    const s = arena(), a = addUnit(s, 0, 'spearman', { x: 20, y: 20 }), h = addBuilding(s, 1, 'house', { x: 26, y: 20 });
+    a.order = { t: 'attack', target: h.id };
+    run(s, 1);
+    s.buildings.delete(h.id);
+    run(s, 1);
+    expect(a.order.t).toBe('idle');
+  });
+});
+
+describe('kills', () => {
+  it('score a fifth of what the dead cost', () => {
+    const s = arena(), a = addUnit(s, 0, 'knight', { x: 20, y: 20 }), t = addUnit(s, 1, 'archer', { x: 21, y: 20 });
+    t.hp = 1; a.order = { t: 'attack', target: t.id };
+    run(s, 0.2);
+    expect(s.players[0].score.military).toBeCloseTo(13);
+    expect(s.events.some(e => e.t === 'death')).toBe(true);
+  });
+  it('fall on both sides at once when both strike the last blow together', () => {
+    const s = arena(), a = addUnit(s, 0, 'spearman', { x: 20, y: 20 }), b = addUnit(s, 1, 'spearman', { x: 20.8, y: 20 });
+    a.hp = b.hp = 1;
+    run(s, 0.1);
+    expect(s.units.size).toBe(0);
+  });
+});

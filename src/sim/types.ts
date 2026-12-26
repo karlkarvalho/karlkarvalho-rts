@@ -1,0 +1,105 @@
+// The vocabulary of a match: plain data, no browser and no network, so the same
+// rules run in the page, in the tests and, later, on the server.
+
+export type PlayerId = number;
+export type EntityId = number;
+export type Resource = 'food' | 'wood' | 'gold';
+export const RESOURCES: readonly Resource[] = ['food', 'wood', 'gold'];
+export type Cost = Partial<Record<Resource, number>>;
+/** 0 Aldeia, 1 Feudal, 2 Castelos. */
+export type Age = 0 | 1 | 2;
+export type UnitKind = 'villager' | 'spearman' | 'archer' | 'knight' | 'ram' | 'catapult';
+export const UNIT_KINDS: readonly UnitKind[] = ['villager', 'spearman', 'archer', 'knight', 'ram', 'catapult'];
+export type BuildingKind = 'townCenter' | 'house' | 'farm' | 'warehouse' | 'barracks' | 'range'
+  | 'stable' | 'smith' | 'tower' | 'workshop' | 'castle';
+export const BUILDING_KINDS: readonly BuildingKind[] = ['townCenter', 'house', 'farm', 'warehouse', 'barracks',
+  'range', 'stable', 'smith', 'tower', 'workshop', 'castle'];
+export type NodeKind = 'bush' | 'tree' | 'mine';
+export type Upgrade = 'attack' | 'health' | 'gather1' | 'gather2';
+export const UPGRADES: readonly Upgrade[] = ['attack', 'health', 'gather1', 'gather2'];
+export type Priority = 'balanced' | Resource;
+
+/** A point in tiles: x to the right, y down. */
+export interface Vec { x: number; y: number }
+
+/** What a unit is doing. */
+export type Order =
+  | { t: 'idle' }
+  | { t: 'move'; to: Vec }
+  | { t: 'attack'; target: EntityId; last?: Vec }
+  | { t: 'attackMove'; to: Vec }
+  | { t: 'gather'; node: EntityId; manual?: boolean }
+  | { t: 'deliver'; building: EntityId; back?: EntityId; manual?: boolean }
+  | { t: 'build' | 'repair'; building: EntityId }
+  | { t: 'flee'; from: Vec; safeSince: number | null };
+
+/** A villager, soldier or siege engine. */
+export interface Unit {
+  id: EntityId; owner: PlayerId; kind: UnitKind; pos: Vec; hp: number; order: Order;
+  /** Seconds until the next blow. */
+  cooldown: number;
+  carry: { res: Resource; amount: number } | null;
+  /** Where an idle soldier returns to after a chase. */
+  guard: Vec;
+}
+
+/** A building; `at` is its top-left tile. */
+export interface Building {
+  id: EntityId; owner: PlayerId; kind: BuildingKind; at: Vec; hp: number;
+  /** 0 to 1; only at 1 does it do anything. */
+  progress: number;
+  queue: { kind: UnitKind; left: number }[];
+  cooldown: number;
+}
+
+/** Something villagers gather from, on one tile. */
+export interface ResourceNode { id: EntityId; kind: NodeKind; at: Vec; left: number }
+
+/** One side's own state. */
+export interface Player {
+  id: PlayerId; team: number; bot: boolean; res: Record<Resource, number>;
+  age: Age; ageLeft: number | null; upgrades: Upgrade[]; researching: { up: Upgrade; left: number }[];
+  priority: Priority; alive: boolean;
+  /** The middle of the starting Town Centre; everyone knows where the bases are. */
+  base: Vec;
+  score: { economy: number; military: number; ages: number; relic: number };
+  explored: Uint8Array; visible: Uint8Array; seenBuildings: Map<EntityId, Building>;
+}
+
+/** What happened in a step, for sounds and effects. */
+export interface GameEvent {
+  t: 'hit' | 'shot' | 'death' | 'built' | 'collapse' | 'age' | 'relic' | 'underAttack';
+  at: Vec; to?: Vec; player?: PlayerId; entity?: EntityId; kind?: UnitKind | BuildingKind;
+}
+
+/** How a match ended; no winners is a draw. */
+export interface Result { winners: PlayerId[]; reason: 'conquest' | 'time' | 'resign' }
+
+/** A whole match. */
+export interface GameState {
+  tick: number; size: number; seed: number; theme: 'meadow' | 'autumn' | 'snow';
+  /** 1 where nothing can walk. */
+  blocked: Uint8Array;
+  players: Player[]; units: Map<EntityId, Unit>; buildings: Map<EntityId, Building>; nodes: Map<EntityId, ResourceNode>;
+  relic: { at: Vec; owner: PlayerId | null; claim: { by: PlayerId; left: number } | null };
+  nextId: number; rng: () => number; events: GameEvent[]; result: Result | null;
+}
+
+/** Why an order was refused. */
+export type Reason = 'resources' | 'age' | 'requirement' | 'population' | 'queueFull' | 'blocked'
+  | 'limit' | 'notYours' | 'notVisible' | 'alreadyDone' | 'gameOver' | 'invalid';
+
+/** Everything a player can ask for. */
+export type Command =
+  | { t: 'move'; units: EntityId[]; to: Vec }
+  | { t: 'attack'; units: EntityId[]; target: EntityId }
+  | { t: 'attackNearest' }
+  | { t: 'gather'; units: EntityId[]; node: EntityId }
+  | { t: 'build'; kind: BuildingKind; at: Vec }
+  | { t: 'buildFarm' }
+  | { t: 'cancelBuild' | 'repair'; building: EntityId }
+  | { t: 'train'; kind: UnitKind }
+  | { t: 'priority'; value: Priority }
+  | { t: 'advanceAge' }
+  | { t: 'research'; up: Upgrade }
+  | { t: 'resign' };

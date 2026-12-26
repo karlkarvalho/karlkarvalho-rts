@@ -1,0 +1,9 @@
+{
+  "wait": { "shortest": 2.5, "longest": 9 },
+  "found": 2.2,
+  "remember": 400,
+  "first": ["Tiago", "Rita", "Duarte", "Mariana", "Joana", "Nuno", "Ines", "Bruno", "Carla", "Diogo", "Sofia", "Rui", "Marta", "Andre", "Vasco", "Filipa", "Hugo", "Leonor", "Pedro", "Catia", "Miguel", "Teresa", "Goncalo", "Sara", "Ricardo", "Lara", "Fabio", "Helena", "Simao", "Bia", "Rafa", "Matilde", "Xavier", "Luana", "Caio", "Lucas", "Thiago", "Camila", "Pablo", "Lucia", "Marco", "Elena", "Jonas", "Emma", "Leo", "Nina"],
+  "surname": ["silva", "costa", "rocha", "alves", "pinto", "lopes", "matos", "reis", "neves", "dias", "melo", "vaz", "faria", "leal", "cruz", "maia"],
+  "nick": ["Lobo", "Falcao", "Trovao", "Raposa", "Corvo", "Tigre", "Dragao", "Viking", "Pirata", "Ninja", "Fenix", "Urso", "Cobra", "Gaivota", "Shadow", "Storm", "Ghost", "Wolf", "Knight", "Rocket", "Pixel", "Turbo", "Panda", "Kraken"],
+  "tail": ["Negro", "Real", "Pro", "PT", "Gamer", "King", "Zen", "Max", "Fast", "Top", "Red", "Ice"]
+}

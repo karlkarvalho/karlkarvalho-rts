@@ -1,0 +1,161 @@
+// The interface over the map. It shows what the session says and passes on what is touched;
+// it holds nothing of the match itself.
+
+import { balance, TICK } from '../../sim/balance';
+import { type Age, type BuildingKind, type GameEvent, RESOURCES, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
+import type { Session } from '../../session/session';
+import type { Controls } from '../controls';
+import type { Pictures } from '../pictures';
+import type { CameraRig } from '../scene/camera';
+import { PLAYER_COLORS } from '../scene/paint';
+import { T, why } from '../strings';
+import { button, el, icon, say } from './dom';
+import { buildingPanel, buildMenu, type Menu, type MenuHost, trainMenu, villagerMenu } from './menus';
+import { createMinimap } from './minimap';
+
+const TOAST = 2.6, ALERT = 6, QUIET = 12; // seconds a line stays, the alarm stays, and between alarms
+const EVERY = 0.2; // seconds between refreshes of an open menu
+
+/** The interface of one match. */
+export interface Hud {
+  /** Brings everything up to date; `dt` in seconds of real time. */
+  update(dt: number): void;
+  hear(events: readonly GameEvent[]): void;
+  toast(text: string): void;
+  /** True once each time the alarm goes up, for its sound. */
+  alarmed(): boolean;
+  dispose(): void;
+}
+
+/** Builds the interface. `openMenu` is for the button that leads out of the match. */
+export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Controls, pics: Pictures, foe: string, openMenu: () => void): Hud {
+  const me = PLAYER_COLORS[s.me], hud = el('div', 'hud'); hud.style.setProperty('--mine', me);
+  root.append(hud);
+
+  // Above: what the player has, the way to the next age, the clock and the small map.
+  const res = Object.fromEntries(RESOURCES.map(r => [r, el('b', `res-${r}`)])) as Record<typeof RESOURCES[number], HTMLElement>, pop = el('b', 'pop');
+  const stock = el('div', 'stock panel', '', ...RESOURCES.map(r => el('span', '', '', icon(r), res[r])), el('span', '', '', icon('people'), pop));
+  stock.setAttribute('role', 'status'); stock.setAttribute('aria-live', 'off');
+  const ageName = el('span', 'age-name'), ageNote = el('small'), ageFill = el('i');
+  const age = button('age', '', () => {
+    const v = s.view(), next = balance.ages[v.me.age + 1], bad = next ? s.send({ t: 'advanceAge' }) : 'alreadyDone';
+    if (bad) toast(ageWhy(bad)); 
+  }, ageFill, icon('crown'), el('span', 'age-words', '', ageName, ageNote));
+  const ageWhy = (bad: NonNullable<ReturnType<Session['check']>>): string => {
+    const v = s.view(), next = v.me.age + 1;
+    if (v.me.age >= 2) return T.lastAge;
+    if (v.me.ageLeft !== null) return T.advancing[next];
+    return why(bad, { cost: balance.ages[next].cost, have: v.me.res, needs: next === 1 ? `um ${T.buildings.barracks}` : `${balance.castleAgeBuildings} edifícios da era Feudal` });
+  };
+  const map = createMinimap(cam, s.view().size), clock = el('b', 'clock'), scoreMine = el('span', 'mine'), scoreTheirs = el('span', 'theirs');
+  const corner = el('div', 'corner', '', map.el, el('div', 'time panel', '', clock, el('span', 'scores', '', scoreMine, scoreTheirs)));
+  const menuButton = button('round menu-button', T.menu, openMenu, icon('menu'));
+  const top = el('div', 'top', '', stock, age, el('span', 'gap'), menuButton, corner);
+
+  // Below: the economy under the left thumb, the army under the right.
+  const big = (cls: string, name: string, i: Parameters<typeof icon>[0], act: () => void): HTMLButtonElement => button(`round ${cls}`, name, act, icon(i), el('span', '', name));
+  const mark = el('i', 'mark', '!'); mark.hidden = true;
+  const buildButton = big('big build', T.build, 'hammer', () => open('build')); buildButton.append(mark);
+  const workButton = big('mid', T.villagers, 'people', () => open('villagers')), idle = el('i', 'count'); workButton.append(idle);
+  const trainButton = big('mid', T.train, 'helmet', () => open('train')), allButton = big('small', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
+  const attackButton = big('big war', T.attack, 'swords', () => { const bad = s.send({ t: 'attackNearest' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
+  const chosen = el('div', 'chosen panel'); chosen.hidden = true;
+  const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton)));
+
+  // Over the bottom row: an open menu, or the bar for putting a building in place.
+  const title = el('h2'), shut = button('round close', T.close, () => close(), icon('close')), body = el('div', 'sheet-body');
+  const sheet = el('section', 'sheet panel', '', el('header', '', '', title, shut), body); sheet.hidden = true;
+  const placeName = el('b'), placeNote = el('small'), yes = button('round yes', T.placeHere, () => { if (ui.confirm()) refresh(); }, icon('check')), no = button('round no', T.dontPlace, () => { ui.cancelPlacing(); refresh(); }, icon('close'));
+  const placing = el('div', 'placing panel', '', no, el('span', '', '', placeName, placeNote), yes); placing.hidden = true;
+
+  const line = el('div', 'toast panel'); line.hidden = true; line.setAttribute('role', 'status');
+  let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
+  const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
+  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, line));
+
+  function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
+  const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
+  let menu: Menu | null = null, panelOf: number | null = null, wait = 0, warned = false, tick = -1;
+  function show(m: Menu | null): void {
+    menu = m; sheet.hidden = !m; bottom.hidden = !!m;
+    if (!m) return;
+    say(title, m.title); sheet.setAttribute('aria-label', m.title); body.replaceChildren(m.body); body.scrollLeft = 0; m.update(); wait = EVERY;
+  }
+  function open(which: 'build' | 'villagers' | 'train'): void { ui.clear(); panelOf = null; show(which === 'build' ? buildMenu(host) : which === 'villagers' ? villagerMenu(host) : trainMenu(host)); }
+  function close(): void { if (panelOf !== null) { ui.clear(); panelOf = null; } show(null); }
+
+  let shown = '';
+  function showChosen(): void {
+    const v = s.view(), counts = new Map<UnitKind, number>();
+    for (const u of v.units) if (ui.sel.has(u.id)) counts.set(u.kind, (counts.get(u.kind) ?? 0) + 1);
+    const key = [...counts].join();
+    if (key === shown) return;
+    shown = key; chosen.hidden = !counts.size; chosen.replaceChildren();
+    if (!counts.size) return;
+    for (const k of UNIT_KINDS) if (counts.has(k)) { const i = el('img'); i.src = pics.units[k]; i.alt = ''; chosen.append(button('kind', `${T.units[k]}: ${counts.get(k)}`, () => { ui.only(k); showChosen(); }, i, el('b', '', String(counts.get(k))))); }
+    chosen.append(button('kind drop', T.deselect, () => { ui.clear(); showChosen(); }, icon('close')));
+  }
+
+  function figures(): void {
+    const v = s.view(), next = (v.me.age + 1) as Age;
+    for (const r of RESOURCES) say(res[r], String(Math.floor(v.me.res[r] + 1e-6)));
+    say(pop, `${v.pop}/${v.popCap}`); pop.classList.toggle('full', v.pop >= v.popCap && v.popCap < balance.popMax);
+    const t = Math.ceil(v.timeLeft - 1e-6);
+    say(clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`); clock.classList.toggle('late', v.timeLeft <= balance.matchSeconds - balance.warningSeconds);
+    const total = Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), best = v.others.filter(o => o.team !== v.me.team).reduce((a, b) => b.score > a.score ? b : a);
+    say(scoreMine, String(total)); say(scoreTheirs, String(best.score)); scoreMine.style.color = me; scoreTheirs.style.color = PLAYER_COLORS[best.id];
+    if (v.me.age >= 2) { say(ageName, T.lastAge); say(ageNote, ''); age.className = 'age last'; age.setAttribute('aria-label', T.lastAge); }
+    else if (v.me.ageLeft !== null) { say(ageName, `${T.ageOf[next]}: ${Math.ceil(v.me.ageLeft)} s`); say(ageNote, ''); ageFill.style.width = `${100 - v.me.ageLeft / balance.ages[next].time * 100}%`; age.className = 'age going'; age.setAttribute('aria-label', T.advancing[next]); }
+    else { const bad = s.check({ t: 'advanceAge' }); ageFill.style.width = '0'; say(ageName, T.ageOf[next]); say(ageNote, bad ? ageWhy(bad) : 'Avançar'); age.className = bad ? 'age' : 'age ready'; age.setAttribute('aria-label', T.advanceTo[next]); }
+    needs();
+  }
+  /** Marks Build when food or gold has run out near every drop-off. */
+  let need = '';
+  function needs(): void {
+    const v = s.view(), mine = v.buildings.filter(b => b.owner === v.me.id && b.progress >= 1), drops = mine.filter(b => b.kind === 'townCenter' || b.kind === 'warehouse');
+    const close = (kind: 'bush' | 'mine'): boolean => v.nodes.some(n => n.kind === kind && drops.some(d => Math.hypot(n.at.x - d.at.x - 1, n.at.y - d.at.y - 1) <= balance.gather.reach[kind]));
+    const workers = v.units.filter(u => u.owner === v.me.id && u.kind === 'villager').length, farms = v.buildings.filter(b => b.owner === v.me.id && b.kind === 'farm').length;
+    const now = !close('bush') && farms < Math.max(2, workers * 0.3) ? T.needFarms : v.me.age >= 1 && !close('mine') && v.me.res.gold < 200 ? T.needGold : '';
+    mark.hidden = !now;
+    if (now && now !== need) toast(now);
+    need = now;
+    const lazy = v.units.filter(u => u.owner === v.me.id && u.kind === 'villager' && u.order.t === 'idle').length;
+    say(idle, String(workers)); idle.classList.toggle('lazy', lazy > 2);
+  }
+
+  function refresh(): void {
+    const v = s.view();
+    if (v.tick !== tick) { tick = v.tick; if (tick % 2 === 0 || tick < 3) figures(); map.update(v, troubleLeft > 0 ? trouble : null); }
+    // One of the player's own buildings chosen on the map opens its panel.
+    const only = ui.sel.size === 1 ? v.buildings.find(b => ui.sel.has(b.id))?.id ?? null : null;
+    if (only !== null && only !== panelOf) { panelOf = only; show(buildingPanel(host, only)); } else if (only === null && panelOf !== null) { panelOf = null; show(null); }
+    if (ui.sel.size && only === null && menu) show(null);
+    showChosen();
+    const p = ui.placing;
+    placing.hidden = !p; if (p) { bottom.hidden = true; say(placeName, T.buildings[p.kind]); say(placeNote, p.ok ? T.drag : T.badPlace); yes.disabled = !p.ok; } else bottom.hidden = !!menu;
+  }
+  figures(); refresh();
+
+  return {
+    toast,
+    alarmed() { const r = rang; rang = false; return r; },
+    update(dt) {
+      wait -= dt; if (menu && wait <= 0) { menu.update(); wait = EVERY; }
+      lineLeft -= dt; if (lineLeft <= 0) line.hidden = true;
+      quiet -= dt; troubleLeft -= dt; alarm.hidden = troubleLeft <= 0;
+      refresh();
+      if (!warned && s.view().tick * TICK >= balance.warningSeconds) { warned = true; toast(T.twoMinutes); }
+    },
+    hear(events) {
+      const v = s.view();
+      for (const e of events) {
+        const mine = e.player === v.me.id;
+        if (e.t === 'underAttack' && mine) { trouble = e.at; if (quiet <= 0) { quiet = QUIET; troubleLeft = ALERT; rang = true; } }
+        else if (e.t === 'age') toast(T.newAge(mine, T.ageOf[mine ? v.me.age : v.others.find(o => o.id === e.player)?.age ?? 1], foe));
+        else if (e.t === 'relic') toast(T.relic(mine, foe));
+        else if (e.t === 'built' && mine) toast(T.built(T.buildings[e.kind as BuildingKind]));
+      }
+    },
+    dispose() { hud.remove(); },
+  };
+}

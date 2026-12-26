@@ -1,0 +1,51 @@
+// Small pictures of the units and buildings for the menus, taken from the models themselves,
+// so a menu never shows anything that does not look like what appears on the map.
+
+import * as THREE from 'three';
+import { BUILDING_KINDS, type BuildingKind, UNIT_KINDS, type UnitKind } from '../sim/types';
+import type { Assets } from './assets';
+import { Batch } from './scene/batch';
+import { rowAt } from './scene/figure';
+import { dress, shared } from './scene/paint';
+
+const SIDE = 160;
+
+/** Image addresses by kind. */
+export interface Pictures { units: Record<UnitKind, string>; buildings: Record<BuildingKind, string> }
+
+/** Takes all the pictures. The renderer comes back as it was, but for its size. */
+export function takePictures(renderer: THREE.WebGLRenderer, a: Assets): Pictures {
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50), target = new THREE.WebGLRenderTarget(SIDE, SIDE, { samples: 4 });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.HemisphereLight('#ffffff', '#8a8468', 2.2));
+  const sun = new THREE.DirectionalLight('#fff0d2', 2.8); sun.position.set(3, 5, 4); scene.add(sun);
+  const lit = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat); lit.needsUpdate = true;
+  const sight = shared.uSight.value; shared.uSight.value = lit;
+  const flat = document.createElement('canvas'); flat.width = flat.height = SIDE;
+  const g = flat.getContext('2d')!, raw = new Uint8Array(SIDE * SIDE * 4), img = g.createImageData(SIDE, SIDE);
+  const shoot = (size: number, middle: number): string => {
+    cam.left = cam.bottom = -size / 2; cam.right = cam.top = size / 2; cam.position.set(5, middle + 4.2, 8); cam.lookAt(0, middle, 0); cam.updateProjectionMatrix();
+    renderer.setRenderTarget(target); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, SIDE, SIDE, raw); renderer.setRenderTarget(null);
+    for (let y = 0; y < SIDE; y++) img.data.set(raw.subarray((SIDE - 1 - y) * SIDE * 4, (SIDE - y) * SIDE * 4), y * SIDE * 4);
+    g.putImageData(img, 0, 0);
+    return flat.toDataURL('image/png');
+  };
+  const m = new THREE.Matrix4(), out: Pictures = { units: {} as Pictures['units'], buildings: {} as Pictures['buildings'] };
+  const still = dress(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  for (const k of BUILDING_KINDS) {
+    const b = new Batch(scene, a.buildings[k], still), box = (a.buildings[k].computeBoundingBox(), a.buildings[k].boundingBox!), wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z), tall = box.max.y;
+    b.begin(); b.add(m.identity()); b.end();
+    out.buildings[k] = shoot(Math.max(wide * 1.32, tall * 0.88 + wide * 0.6), tall * 0.46);
+    b.dispose();
+  }
+  for (const k of UNIT_KINDS) {
+    const f = a.units[k], mat = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), b = new Batch(scene, f.geometry, mat, { posed: true });
+    const size = k === 'knight' ? 5.2 : k === 'ram' || k === 'catapult' ? 3.6 : 2.9;
+    b.begin(); b.add(m.makeRotationY(k === 'knight' || k === 'ram' || k === 'catapult' ? 1 : 0.35), 0, 0, rowAt(f.clips.idle, 0), k === 'villager' ? 1 : 0); b.end();
+    out.units[k] = shoot(size, k === 'knight' ? 2.15 : k === 'ram' || k === 'catapult' ? 1.05 : 1.12);
+    b.dispose(); mat.dispose();
+  }
+  still.dispose(); target.dispose(); lit.dispose(); shared.uSight.value = sight;
+  return out;
+}

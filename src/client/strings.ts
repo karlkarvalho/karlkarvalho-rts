@@ -1,0 +1,81 @@
+// Every word the player reads, in European Portuguese.
+
+import type { BuildingKind, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
+
+/** The names and lines of the game. */
+export const T = {
+  title: 'Três Eras',
+  resources: { food: 'Comida', wood: 'Madeira', gold: 'Ouro' } satisfies Record<Resource, string>,
+  population: 'População',
+  ages: ['Aldeia', 'Feudal', 'Castelos'],
+  ageOf: ['Era da Aldeia', 'Era Feudal', 'Era dos Castelos'],
+  advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
+  advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
+  lastAge: 'Era dos Castelos',
+  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos',
+  close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
+  deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',
+  buildings: {
+    townCenter: 'Centro da Vila', house: 'Casa', farm: 'Quinta', warehouse: 'Armazém', barracks: 'Quartel', range: 'Campo de tiro',
+    stable: 'Estábulo', smith: 'Ferreiro', tower: 'Torre', workshop: 'Oficina de cerco', castle: 'Castelo',
+  } satisfies Record<BuildingKind, string>,
+  buildingUse: {
+    townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto', barracks: 'Lanceiros', range: 'Arqueiros',
+    stable: 'Cavaleiros', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
+  } satisfies Record<BuildingKind, string>,
+  units: { villager: 'Aldeão', spearman: 'Lanceiro', archer: 'Arqueiro', knight: 'Cavaleiro', ram: 'Aríete', catapult: 'Catapulta' } satisfies Record<UnitKind, string>,
+  beats: { villager: 'Recolhe e constrói', spearman: 'Vence cavaleiros', archer: 'Vence lanceiros', knight: 'Vence arqueiros', ram: 'Derruba edifícios', catapult: 'Vence grupos e edifícios' } satisfies Record<UnitKind, string>,
+  upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
+  upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
+  done: 'Feito', underway: 'Em curso',
+  priority: { title: 'O que apanhar primeiro', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro' },
+  repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
+  needFarms: 'Falta comida por perto: constrói quintas', needGold: 'Sem ouro por perto: constrói um Armazém junto a uma mina',
+  underAttack: 'Estás a ser atacado', twoMinutes: 'Faltam 2 minutos: ganha quem tiver mais pontos',
+  toBattle: 'Ao ataque!', built: (b: string): string => `${b}: pronto`,
+  newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
+  relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
+  play: 'Jogar', friends: 'Partida com amigos', soon: 'Em breve', loading: 'A preparar o campo de batalha',
+  searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
+  tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
+  rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
+  resume: 'Continuar', resign: 'Desistir', resignSure: 'Desistir da partida?', resignWhy: 'A tua vila cai e o adversário ganha.', keepPlaying: 'Continuar a jogar',
+  sound: 'Som', soundOn: 'Som ligado', soundOff: 'Som desligado',
+  victory: 'Vitória', defeat: 'Derrota', draw: 'Empate',
+  ending: {
+    conquest: { won: 'O Centro da Vila adversário caiu', lost: 'O teu Centro da Vila caiu' },
+    time: { won: 'O tempo acabou e tinhas mais pontos', lost: 'O tempo acabou e o adversário tinha mais pontos' },
+    resign: { won: 'O adversário desistiu', lost: 'Desististe da partida' },
+  },
+  drawWhy: 'Ninguém ficou à frente',
+  you: 'Tu', total: 'Total', score: { economy: 'Recolha', military: 'Combate', ages: 'Eras', relic: 'Relíquia' },
+  again: 'Jogar outra vez', home: 'Início',
+  tips: ['Toca em Aldeões para treinares mais: são eles que apanham tudo.', 'Toca em Construir. Um Quartel abre a porta à era Feudal.', 'Toca numa tropa e depois no chão ou num inimigo.'],
+  gotIt: 'Percebi',
+  loadFailed: 'Não foi possível carregar o jogo. Verifica a ligação e tenta outra vez.', retry: 'Tentar outra vez',
+};
+
+const AMOUNT: Record<Resource, string> = { food: 'comida', wood: 'madeira', gold: 'ouro' };
+
+/** What is still missing to pay a price: "Faltam 30 de madeira". */
+export function missing(cost: Cost, have: Record<Resource, number>): string {
+  const short = (Object.keys(cost) as Resource[]).map(r => [Math.ceil((cost[r] ?? 0) - have[r]), r] as const).filter(([n]) => n > 0);
+  return short.length ? `${short[0][0] === 1 && short.length === 1 ? 'Falta' : 'Faltam'} ${short.map(([n, r]) => `${n} de ${AMOUNT[r]}`).join(' e ')}` : '';
+}
+
+/** Why something cannot be done now, in the player's words. */
+export function why(reason: Reason, o: { cost?: Cost; have?: Record<Resource, number>; age?: number; needs?: string } = {}): string {
+  switch (reason) {
+    case 'resources': return missing(o.cost ?? {}, o.have ?? { food: 0, wood: 0, gold: 0 });
+    case 'age': return T.ageOf[o.age ?? 1];
+    case 'requirement': return o.needs ? `Precisas de ${o.needs}` : 'Ainda não podes';
+    case 'population': return 'Faltam casas';
+    case 'queueFull': return 'Fila cheia';
+    case 'blocked': return T.badPlace;
+    case 'limit': return 'Já tens o máximo';
+    case 'alreadyDone': return T.done;
+    case 'notVisible': return 'Já não se vê';
+    case 'gameOver': return 'A partida acabou';
+    default: return 'Não é possível';
+  }
+}

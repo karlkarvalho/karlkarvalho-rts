@@ -1,0 +1,113 @@
+// Draws the people and engines: where they are between two steps, which way they face, and
+// what their bodies are doing, all worked out from the view alone.
+
+import * as THREE from 'three';
+import { balance, TICK } from '../../sim/balance';
+import { type EntityId, type GameEvent, type NodeKind, type Unit, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
+import type { PlayerView } from '../../sim/vision';
+import { type Assets, PARTS } from '../assets';
+import { Batch } from './batch';
+import { rowAt } from './figure';
+import { CROWD } from './marks';
+import { dress } from './paint';
+
+const SIZE = 0.5; // a model's unit, in tiles
+const TURN = 12; // how fast bodies turn, per second
+const LIE = 3, SINK = 1.5; // seconds a fallen body stays, then sinks
+const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer: 2.4, knight: 2.6, ram: 1.3, catapult: 1.2 }; // tiles a second the walk was made for
+
+interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number }
+interface Fallen { kind: UnitKind; owner: number; at: Vec; face: number; since: number }
+
+/** Where a unit is drawn, for rings and bars. */
+export interface Drawn { unit: Unit; at: Vec; height: number; busy: { clip: string; at: Vec } | null }
+/** The figures of one match. */
+export interface Units {
+  draw(prev: PlayerView, now: PlayerView, alpha: number, seconds: number, onScreen: (v: Vec) => boolean): Drawn[];
+  play(events: readonly GameEvent[], seconds: number): void;
+  dispose(): void;
+}
+
+/** Makes the figures' batches. */
+export function createUnits(parent: THREE.Object3D, a: Assets): Units {
+  const batches = {} as Record<UnitKind, Batch>, materials: THREE.Material[] = [];
+  for (const kind of UNIT_KINDS) {
+    const f = a.units[kind], material = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), depth = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), f.poses);
+    materials.push(material, depth);
+    batches[kind] = new Batch(parent, f.geometry, material, { shadow: true, posed: true, depth });
+  }
+  const bodies = new Map<EntityId, Body>(), fallen: Fallen[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(SIZE, SIZE, SIZE);
+  let lastTime = 0, lastTick = -1;
+  const put = (kind: UnitKind, owner: number, at: Vec, y: number, face: number, clip: string, t: number, holds: number): void => {
+    const f = a.units[kind], c = f.clips[clip] ?? f.clips.idle;
+    batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, 0, rowAt(c, t), holds);
+  };
+
+  return {
+    draw(prev, now, alpha, seconds, onScreen) {
+      const dt = Math.max(0, Math.min(0.2, seconds - lastTime)), stepped = now.tick !== lastTick, out: Drawn[] = [];
+      lastTime = seconds; lastTick = now.tick;
+      const before = new Map(prev.units.map(u => [u.id, u])), nodes = new Map(now.nodes.map(n => [n.id, n])), buildings = new Map(now.buildings.map(b => [b.id, b])), others = new Map(now.units.map(u => [u.id, u]));
+      for (const b of Object.values(batches)) b.begin();
+      for (const u of now.units) {
+        const old = before.get(u.id) ?? u, dx = u.pos.x - old.pos.x, dy = u.pos.y - old.pos.y, speed = Math.hypot(dx, dy) / TICK;
+        const at = { x: old.pos.x + dx * alpha, y: old.pos.y + dy * alpha };
+        let b = bodies.get(u.id);
+        if (!b) bodies.set(u.id, b = { at, face: spread(u.id) * 6.3, clip: 'idle', since: seconds - spread(u.id) * 2, gait: spread(u.id), seen: seconds, swing: -9 });
+        b.at = at; b.seen = seconds;
+        // Moving: face the way. Still: face the work or the enemy.
+        const moving = speed > 0.3, target = moving ? null : workplace(u, nodes, buildings, others);
+        const want = moving ? Math.atan2(dx, dy) : target ? Math.atan2(target.x - at.x, target.y - at.y) : b.face;
+        const turn = Math.atan2(Math.sin(want - b.face), Math.cos(want - b.face));
+        b.face += turn * Math.min(1, dt * TURN);
+        if (stepped && u.cooldown > old.cooldown + 1e-6) b.swing = seconds;
+        const { clip, holds } = doing(u, moving, target !== null, seconds - b.swing, a, nodes);
+        if (clip !== b.clip) { b.clip = clip; b.since = clip === 'attack' ? b.swing : seconds; }
+        if (moving) b.gait += dt * speed / WALK_AT[u.kind];
+        if (!onScreen(at)) continue;
+        put(u.kind, u.owner, at, 0, b.face, clip, clip === 'walk' ? b.gait : clip === 'attack' ? seconds - b.swing : seconds - b.since, holds);
+        out.push({ unit: u, at, height: a.heights[u.kind], busy: u.kind === 'villager' && target && !moving ? { clip, at: target } : null });
+      }
+      for (const [id, b] of bodies) if (seconds - b.seen > 1) bodies.delete(id);
+      for (let i = fallen.length; i--;) {
+        const f = fallen[i], t = seconds - f.since;
+        if (t > LIE + SINK) { fallen.splice(i, 1); continue; }
+        if (onScreen(f.at)) put(f.kind, f.owner, f.at, -Math.max(0, t - LIE) / SINK * 0.8, f.face, 'death', t, 0);
+      }
+      for (const b of Object.values(batches)) { b.end(); b.mesh.castShadow = out.length <= CROWD; }
+      return out;
+    },
+    play(events, seconds) {
+      for (const e of events) if (e.t === 'death' && e.kind) fallen.push({ kind: e.kind as UnitKind, owner: e.player ?? 0, at: { ...e.at }, face: bodies.get(e.entity!)?.face ?? 0, since: seconds });
+    },
+    dispose() { for (const b of Object.values(batches)) b.dispose(); for (const x of materials) x.dispose(); },
+  };
+}
+
+/** A steady number from 0 to 1 for each unit, so that no two move in step. */
+const spread = (id: number): number => (id * 0.618034) % 1;
+
+type Spots = Map<EntityId, { at: Vec; kind: string }>;
+function workplace(u: Unit, nodes: Map<EntityId, { at: Vec }>, buildings: Spots, units: Map<EntityId, Unit>): Vec | null {
+  const o = u.order, id = o.t === 'gather' ? o.node : o.t === 'build' || o.t === 'repair' ? o.building : o.t === 'attack' ? o.target : null;
+  if (id === null) return null;
+  const n = nodes.get(id), b = buildings.get(id), e = units.get(id);
+  if (n) return { x: n.at.x + 0.5, y: n.at.y + 0.5 };
+  if (b) { const h = balance.buildings[b.kind as keyof typeof balance.buildings].size / 2; return { x: b.at.x + h, y: b.at.y + h }; }
+  return e ? e.pos : null;
+}
+
+const bit = (part: keyof typeof PARTS): number => 2 ** (PARTS[part] - 1);
+const JOB: Record<NodeKind | 'farm', { clip: string; tool: number }> = {
+  bush: { clip: 'pick', tool: 0 }, tree: { clip: 'chop', tool: bit('axe') }, mine: { clip: 'mine', tool: bit('pick') }, farm: { clip: 'farm', tool: bit('hoe') },
+};
+/** The animation, and what is in a villager's hands and on the back. */
+function doing(u: Unit, moving: boolean, placed: boolean, sinceSwing: number, a: Assets, nodes: Map<EntityId, { kind: NodeKind }>): { clip: string; holds: number } {
+  const o = u.order, load = u.kind === 'villager' && u.carry && u.carry.amount >= 1 ? bit(u.carry.res) : 0;
+  if (sinceSwing < a.units[u.kind].clips.attack.seconds && !moving) return { clip: 'attack', holds: load | (u.kind === 'villager' ? bit('axe') : 0) };
+  if (u.kind !== 'villager') return { clip: moving ? 'walk' : 'idle', holds: 0 };
+  const job = o.t === 'gather' ? JOB[nodes.get(o.node)?.kind ?? 'farm'] : o.t === 'build' || o.t === 'repair' ? { clip: 'build', tool: bit('hammer') } : null;
+  if (job && !moving && placed) return { clip: job.clip, holds: load | job.tool };
+  return { clip: moving ? 'walk' : 'idle', holds: load | (job?.tool ?? 0) };
+}

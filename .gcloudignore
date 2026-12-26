@@ -1,0 +1,19 @@
+# What "gcloud run deploy --source" does not upload.
+.git
+.gitignore
+.claude/
+.superpowers/
+assets/source/
+docs/
+production/
+tests/
+tools/
+node_modules/
+dist/
+dist-single/
+test-results/
+playwright-report/
+.env
+.env.*
+*.log
+.DS_Store

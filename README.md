@@ -1,0 +1,45 @@
+# Três Eras
+
+Jogo de estratégia em tempo real para o browser do telemóvel, inspirado em Age of Empires. Recolhe comida, madeira e ouro, constrói a tua vila, avança três eras e derrota o adversário em 10 a 12 minutos.
+
+**Etapa 1 (esta versão):** partida completa para um jogador. Adversários online, partidas com amigos, instalação como app e sons gravados são as etapas seguintes; estão descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
+
+## Jogar no computador ou no telemóvel
+
+```sh
+npm install
+npm run dev      # neste computador
+npm run phone    # e em qualquer telemóvel na mesma rede: abre o endereço "Network" que aparece
+```
+
+## Verificar
+
+```sh
+npm test         # regras, interface e fluxo completo no browser (precisa do Chrome)
+npm run sim      # 200 partidas bot contra bot: duração e equilíbrio
+npm run build    # a página final, em dist/
+```
+
+Os testes no browser usam o Chrome instalado; outro browser indica-se em `PAGE_SHOT_BROWSER`.
+
+## Publicar no Google Cloud Run
+
+```sh
+./deploy.sh
+```
+
+Publica o que está nesta pasta, no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION` e `SERVICE` mudam o destino.
+
+## Onde está cada coisa
+
+| Pasta | O que tem |
+|---|---|
+| `src/sim/` | As regras: recursos, construção, eras, combate, pontos. Sem ecrã nem relógio, sempre com o mesmo resultado |
+| `src/bot/` | O adversário, com três estratégias |
+| `src/session/` | A ligação entre quem joga e a partida |
+| `src/client/` | Cena 3D, toques, interface, ecrãs, efeitos e sons |
+| `data/` | Todos os números do jogo |
+| `assets/` | Modelos 3D; a origem e licença de cada um está em `assets/provenance.yaml` |
+| `tools/asset-pipeline/` | Prepara os modelos a partir dos pacotes KayKit, em `assets/source/` (fora do git) |
+
+Os modelos são de [Kay Lousberg](https://kaylousberg.itch.io) (KayKit), CC0.

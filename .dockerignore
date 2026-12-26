@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-single
+test-results
+assets/source
+.git
+.claude
+.superpowers
+.env*
+docs
+production
+tests
+tools
+*.md

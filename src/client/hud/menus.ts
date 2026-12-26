@@ -1,0 +1,125 @@
+// What the three menus and a building's own panel offer. Each is a row of cards that keeps
+// itself up to date.
+
+import { balance } from '../../sim/balance';
+import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Priority, UNIT_KINDS, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
+import type { Session } from '../../session/session';
+import type { Pictures } from '../pictures';
+import { T, why } from '../strings';
+import { card, type Card } from './card';
+import { button, el, icon, say } from './dom';
+
+/** What a menu needs from the rest of the interface. */
+export interface MenuHost { s: Session; pics: Pictures; toast(text: string): void; place(kind: BuildingKind): void; close(): void }
+/** An open menu. */
+export interface Menu { title: string; body: HTMLElement; update(): void }
+
+const picture = (src: string): HTMLImageElement => { const i = el('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
+const send = (h: MenuHost, c: Command, name: string): boolean => { const bad = h.s.send(c); if (bad) h.toast(`${name}: ${why(bad)}`); return !bad; };
+/** The name of a building with its article, after "Precisas de". */
+const one = (k: BuildingKind): string => `${['house', 'farm', 'tower', 'workshop'].includes(k) ? 'uma' : 'um'} ${T.buildings[k]}`;
+
+/** Everything that can be built. */
+export function buildMenu(h: MenuHost): Menu {
+  const cards = new Map<BuildingKind, Card>(), body = el('div', 'cards');
+  const order = [...BUILDING_KINDS].filter(k => k !== 'townCenter').sort((a, b) => balance.buildings[a].age - balance.buildings[b].age);
+  for (const kind of order) {
+    const c = card({
+      name: T.buildings[kind], pic: picture(h.pics.buildings[kind]), cost: balance.buildings[kind].cost, refused: h.toast,
+      act() { if (kind === 'farm') send(h, { t: 'buildFarm' }, T.buildings.farm); else h.place(kind); },
+    });
+    cards.set(kind, c); body.append(c.el);
+  }
+  return {
+    title: T.build, body,
+    update() {
+      const v = h.s.view(), mine = v.buildings.filter(b => b.owner === v.me.id);
+      for (const [kind, c] of cards) {
+        const b = balance.buildings[kind], n = mine.filter(x => x.kind === kind).length;
+        // Away from the map, only age, number and price can stand in the way.
+        const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : kind === 'farm' ? h.s.check({ t: 'buildFarm' }) : null;
+        c.set({ off: bad && (kind === 'farm' && bad === 'blocked' ? 'Sem lugar livre' : why(bad, { cost: b.cost, have: v.me.res, age: b.age })), note: T.buildingUse[kind], badge: n ? String(n) : undefined });
+      }
+    },
+  };
+}
+
+function unitCard(h: MenuHost, kind: UnitKind): { card: Card; update(): void } {
+  const u = balance.units[kind], c = card({ name: T.units[kind], pic: picture(h.pics.units[kind]), cost: u.cost, refused: h.toast, act() { send(h, { t: 'train', kind }, T.units[kind]); } });
+  return {
+    card: c,
+    update() {
+      const v = h.s.view(), bad = h.s.check({ t: 'train', kind });
+      const waiting = v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => q.kind === kind).length : 0), 0);
+      c.set({ off: bad && why(bad, { cost: u.cost, have: v.me.res, age: u.age, needs: one(u.trainedAt) }), note: T.beats[kind], badge: waiting ? `+${waiting}` : undefined });
+    },
+  };
+}
+
+/** Every soldier and engine; the right building is found by itself. */
+export function trainMenu(h: MenuHost): Menu {
+  const all = UNIT_KINDS.filter(k => k !== 'villager').map(k => unitCard(h, k));
+  return { title: T.train, body: el('div', 'cards', '', ...all.map(a => a.card.el)), update() { for (const a of all) a.update(); } };
+}
+
+/** More villagers, and what they should gather first. */
+export function villagerMenu(h: MenuHost): Menu {
+  const more = unitCard(h, 'villager'), choices = new Map<Priority, HTMLButtonElement>(), numbers = new Map<Priority, HTMLElement>();
+  const row = el('div', 'choices'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', T.priority.title);
+  for (const p of ['balanced', 'food', 'wood', 'gold'] as const) {
+    const n = el('small'), b = button('choice', T.priority[p], () => { send(h, { t: 'priority', value: p }, T.priority[p]); this_.update(); }, icon(p === 'balanced' ? 'balance' : p), el('span', '', T.priority[p]), n);
+    choices.set(p, b); numbers.set(p, n); row.append(b);
+  }
+  const this_: Menu = {
+    title: T.villagers, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
+    update() {
+      more.update();
+      const v = h.s.view(), kinds = new Map(v.nodes.map(n => [n.id, n.kind])), at = { food: 0, wood: 0, gold: 0 };
+      for (const u of v.units) if (u.owner === v.me.id && u.kind === 'villager' && u.order.t === 'gather') { const k = kinds.get(u.order.node); at[k === 'tree' ? 'wood' : k === 'mine' ? 'gold' : 'food']++; }
+      else if (u.owner === v.me.id && u.order.t === 'deliver' && u.carry) at[u.carry.res]++;
+      for (const [p, b] of choices) { b.setAttribute('aria-pressed', String(v.me.priority === p)); say(numbers.get(p)!, p === 'balanced' ? '' : String(at[p])); }
+    },
+  };
+  return this_;
+}
+
+/** One building's own panel: its health, what it trains or improves, repair and cancel. */
+export function buildingPanel(h: MenuHost, id: number): Menu | null {
+  const find = (): Building | undefined => h.s.view().buildings.find(b => b.id === id && b.owner === h.s.me);
+  const b = find();
+  if (!b) return null;
+  const parts: (() => void)[] = [], cards = el('div', 'cards'), state = el('p', 'state'), life = el('i'), bar = el('span', 'life', '', life);
+  cards.append(el('div', 'about', '', picture(h.pics.buildings[b.kind]), el('div', '', '', bar, state)));
+  const plain = (name: string, i: 'hammer' | 'close', c: Command, show: (x: Building) => boolean): void => {
+    const x = button('plain', name, () => { send(h, c, name); if (c.t === 'cancelBuild') h.close(); }, icon(i), el('span', '', name));
+    cards.append(x); parts.push(() => { const f = find(); x.hidden = !f || !show(f); });
+  };
+  for (const kind of UNIT_KINDS) if (balance.units[kind].trainedAt === b.kind) { const u = unitCard(h, kind); cards.append(u.card.el); parts.push(() => { u.card.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
+  for (const up of UPGRADES) if (balance.upgrades[up].at === b.kind) { const u = upgradeCard(h, up); cards.append(u.el); parts.push(() => { u.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
+  plain(T.repair, 'hammer', { t: 'repair', building: id }, x => x.progress >= 1 && x.hp < balance.buildings[x.kind].hp - 1);
+  plain(T.cancelBuild, 'close', { t: 'cancelBuild', building: id }, x => x.progress < 1);
+  return {
+    title: T.buildings[b.kind], body: cards,
+    update() {
+      const x = find();
+      if (!x) { h.close(); return; }
+      const full = balance.buildings[x.kind].hp, share = x.progress < 1 ? x.progress : x.hp / full;
+      life.style.width = `${Math.round(share * 100)}%`; bar.classList.toggle('site', x.progress < 1);
+      const q = x.queue[0];
+      say(state, x.progress < 1 ? `${T.building}: ${Math.round(x.progress * 100)}%` : q ? `${T.queue}: ${x.queue.length} (${Math.ceil(q.left)} s)` : `${Math.ceil(x.hp)} / ${full}`);
+      for (const p of parts) p();
+    },
+  };
+}
+
+function upgradeCard(h: MenuHost, up: Upgrade): { el: HTMLElement; update(): void } {
+  const o = balance.upgrades[up], pic = icon(up === 'attack' ? 'swords' : up === 'health' ? 'helmet' : 'pick');
+  const c = card({ name: T.upgrades[up], pic, cost: o.cost, refused: h.toast, act() { send(h, { t: 'research', up }, T.upgrades[up]); } });
+  return {
+    el: c.el,
+    update() {
+      const v = h.s.view(), now = v.me.researching.find(r => r.up === up), bad = h.s.check({ t: 'research', up });
+      c.set({ off: now ? `${T.underway}: ${Math.ceil(now.left)} s` : bad && why(bad, { cost: o.cost, have: v.me.res, age: o.age, needs: up === 'gather2' ? T.upgrades.gather1 : undefined }), note: T.upgradeUse[up] });
+    },
+  };
+}

@@ -1,0 +1,86 @@
+// What the player reads on the map: rings under the units, bars over the hurt, the relic.
+
+import * as THREE from 'three';
+import { balance } from '../../sim/balance';
+import { maxHealth } from '../../sim/map';
+import type { EntityId, Vec } from '../../sim/types';
+import type { PlayerView } from '../../sim/vision';
+import { center } from './buildings';
+import type { Drawn } from './units';
+import { PLAYER_COLORS } from './paint';
+
+const SIDES = [28, 4, 3, 6]; // each player's ring has its own shape, not only its own colour
+const RADIUS = { villager: 0.34, spearman: 0.38, archer: 0.36, knight: 0.55, ram: 0.7, catapult: 0.7 } as const;
+const BAR = 0.11; // tiles thick
+/** With more units than this on the screen, each gets a plain dark disc instead of a cast shadow. */
+export const CROWD = 45;
+
+/** Copies of one flat shape, each with a colour of its own. */
+class Marks {
+  mesh: THREE.InstancedMesh; private n = 0; private m = new THREE.Matrix4(); private c = new THREE.Color();
+  constructor(parent: THREE.Object3D, g: THREE.BufferGeometry, order: number, opacity: number, over: boolean, room = 256) {
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, depthTest: !over }), room);
+    this.mesh.setColorAt(0, this.c); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; parent.add(this.mesh);
+  }
+  begin(): void { this.n = 0; }
+  add(pos: THREE.Vector3, q: THREE.Quaternion, scale: THREE.Vector3, css: string): void {
+    if (this.n >= this.mesh.instanceMatrix.count) return;
+    this.mesh.setMatrixAt(this.n, this.m.compose(pos, q, scale)); this.mesh.setColorAt(this.n++, this.c.set(css));
+  }
+  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; }
+}
+
+/** Rings, bars and the relic of one match. */
+export interface MarkLayer { draw(v: PlayerView, units: readonly Drawn[], sel: ReadonlySet<EntityId>, camera: THREE.Camera, seconds: number, onScreen: (v: Vec) => boolean): void; dispose(): void }
+
+/** Makes the marks. */
+export function createMarks(parent: THREE.Object3D): MarkLayer {
+  const group = new THREE.Group(); parent.add(group);
+  const flat = (inner: number, sides: number): THREE.BufferGeometry => new THREE.RingGeometry(inner, 1, sides).rotateX(-Math.PI / 2);
+  const rings = SIDES.map(s => new Marks(group, flat(0.72, s), 1, 0.85, false));
+  const chosen = SIDES.map(s => new Marks(group, flat(0.8, s), 2, 1, false));
+  const zone = new Marks(group, flat(0.965, 64), 1, 0.7, false, 2), claim = new Marks(group, new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), 1, 0.25, false, 1);
+  const back = new Marks(group, new THREE.PlaneGeometry(1, 1), 10, 0.65, true), fill = new Marks(group, new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), 11, 1, true);
+  const blob = new Marks(group, new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), 0, 0.28, false);
+  const layers = [blob, ...rings, ...chosen, zone, claim, back, fill];
+  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), none = new THREE.Quaternion(), right = new THREE.Vector3();
+
+  const cup = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: '#ffcf3d', emissive: '#7a4a00' }), marble = new THREE.MeshLambertMaterial({ color: '#d9d4c5' });
+  const profile = [[0, 0], [0.32, 0], [0.3, 0.08], [0.08, 0.16], [0.07, 0.42], [0.2, 0.52], [0.36, 0.78], [0.38, 1.05], [0.32, 1.05], [0.26, 0.7], [0, 0.6]].map(([x, y]) => new THREE.Vector2(x, y));
+  const chalice = new THREE.Mesh(new THREE.LatheGeometry(profile, 10), gold), plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.55, 8), marble), step = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.15, 0.2, 8), marble);
+  plinth.position.y = 0.45; step.position.y = 0.1; for (const o of [chalice, plinth, step]) { o.castShadow = true; o.receiveShadow = true; cup.add(o); }
+  group.add(cup);
+
+  return {
+    draw(v, units, sel, camera, seconds, onScreen) {
+      for (const l of layers) l.begin();
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      const bar = (at: Vec, height: number, wide: number, share: number, css = share > 0.6 ? '#5fe05a' : share > 0.3 ? '#ffd23d' : '#ff5340'): void => {
+        pos.set(at.x, height, at.y);
+        back.add(pos, camera.quaternion, scale.set(wide + 0.08, BAR + 0.08, 1), '#101418');
+        fill.add(pos.addScaledVector(right, -wide / 2), camera.quaternion, scale.set(wide * Math.max(0.02, share), BAR, 1), css);
+      };
+      for (const { unit: u, at, height } of units) {
+        const r = RADIUS[u.kind], on = sel.has(u.id), shape = u.owner % SIDES.length;
+        if (units.length > CROWD) blob.add(pos.set(at.x, 0.02, at.y), none, scale.setScalar(r * 1.1), '#101820');
+        rings[shape].add(pos.set(at.x, 0.03, at.y), none, scale.setScalar(r), PLAYER_COLORS[u.owner]);
+        if (on) chosen[shape].add(pos.set(at.x, 0.05, at.y), none, scale.setScalar(r * 1.32), '#ffffff');
+        const full = u.owner === v.me.id ? maxHealth(v.me, u.kind) : balance.units[u.kind].hp, share = Math.min(1, u.hp / full);
+        if (share < 0.999) bar(at, height + 0.25, r * 2, share);
+      }
+      for (const b of v.buildings) {
+        const at = center(b), size = balance.buildings[b.kind].size;
+        if (!onScreen(at)) continue;
+        if (sel.has(b.id)) chosen[1].add(pos.set(at.x, 0.05, at.y), none, scale.setScalar(size * 0.78), '#ffffff');
+        const share = b.hp / (balance.buildings[b.kind].hp * b.progress);
+        if (b.progress < 1) bar(at, size * 0.55 + 0.9, size * 0.7, b.progress, '#7fd0ff'); else if (share < 0.995 && !b.stale) bar(at, size * 0.55 + 1.1, size * 0.7, share);
+      }
+      const r = v.relic, owner = r.owner === null ? '#fff1c0' : PLAYER_COLORS[r.owner];
+      cup.position.set(r.at.x, 0, r.at.y); chalice.position.y = 0.85 + Math.sin(seconds * 2) * 0.07; chalice.rotation.y = seconds * 0.9;
+      zone.add(pos.set(r.at.x, 0.03, r.at.y), none, scale.setScalar(balance.relic.radius), owner);
+      if (r.claim) claim.add(pos.set(r.at.x, 0.025, r.at.y), none, scale.setScalar(balance.relic.radius * (1 - r.claim.left / balance.relic.seconds)), PLAYER_COLORS[r.claim.by]);
+      for (const l of layers) l.end();
+    },
+    dispose() { parent.remove(group); for (const l of layers) { l.mesh.geometry.dispose(); (l.mesh.material as THREE.Material).dispose(); l.mesh.dispose(); } for (const o of [chalice, plinth, step]) o.geometry.dispose(); gold.dispose(); marble.dispose(); },
+  };
+}

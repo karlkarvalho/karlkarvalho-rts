@@ -1,0 +1,151 @@
+// Fighting: who soldiers go for, how hard they hit, and what falls. All blows of a
+// step land together at its end, so no side gains from being worked out first.
+
+import { balance, TICK } from './balance';
+import { removeBuilding } from './construction';
+import { gapTo } from './economy';
+import { middle } from './map';
+import { moveToward } from './movement';
+import { eliminate } from './scoring';
+import type { Building, BuildingKind, Cost, EntityId, GameState, PlayerId, Unit, UnitKind, Vec } from './types';
+import { RESOURCES } from './types';
+
+const ARRIVE = 0.35;
+const isUnit = (k: UnitKind | BuildingKind): k is UnitKind => k in balance.units;
+const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** What one blow does, the smith's upgrade counted for soldiers. */
+export function damage(attacker: UnitKind | BuildingKind, target: UnitKind | BuildingKind, up: { attack: boolean }): number {
+  if (!isUnit(attacker)) return (balance.buildings[attacker].damage ?? 0) * (isUnit(target) ? balance.units[target].arrowTaken ?? 1 : balance.combat.vsBuildings);
+  const a = balance.units[attacker], hit = a.damage * (up.attack && attacker !== 'villager' ? 1 + balance.upgrades.attack.bonus : 1);
+  if (!isUnit(target)) return hit * (a.vsBuildings ?? balance.combat.vsBuildings);
+  return hit * (a.bonus?.[target] ?? 1) * (a.arrow ? balance.units[target].arrowTaken ?? 1 : 1);
+}
+
+/** The total of a cost, for the score. */
+export function sum(c: Cost): number { return RESOURCES.reduce((n, r) => n + (c[r] ?? 0), 0); }
+
+type Target = { unit: Unit; building?: undefined } | { unit?: undefined; building: Building };
+type Blows = Map<EntityId, { amount: number; by: PlayerId }>;
+
+/** One step of all fighting and marching. */
+export function stepCombat(s: GameState): void {
+  const blows: Blows = new Map(), units = [...s.units.values()], buildings = [...s.buildings.values()];
+  for (const u of units) {
+    u.cooldown = Math.max(0, u.cooldown - TICK);
+    act(s, u, units, buildings, blows);
+  }
+  for (const b of buildings) {
+    const range = balance.buildings[b.kind].range;
+    if (!range || b.progress < 1) continue;
+    b.cooldown = Math.max(0, b.cooldown - TICK);
+    if (b.cooldown > 1e-9) continue;
+    let best: Unit | null = null, near = range;
+    for (const e of units) if (hostile(s, b.owner, e.owner)) { const d = gapTo(e.pos, b); if (d <= near) { near = d; best = e; } }
+    if (!best) continue;
+    b.cooldown = 1;
+    strike(blows, best.id, damage(b.kind, best.kind, { attack: false }), b.owner);
+    s.events.push({ t: 'shot', at: middle(b), to: { ...best.pos }, player: b.owner, entity: b.id, kind: b.kind });
+  }
+  land(s, blows);
+}
+
+const hostile = (s: GameState, a: PlayerId, b: PlayerId): boolean => s.players[a].team !== s.players[b].team;
+function strike(blows: Blows, id: EntityId, amount: number, by: PlayerId): void {
+  const b = blows.get(id);
+  if (b) { b.amount += amount; b.by = by; } else blows.set(id, { amount, by });
+}
+
+/** The best thing in sight to attack: soldiers before villagers, people before walls; siege the other way round. */
+function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]): Target | null {
+  const stats = balance.units[u.kind], siege = stats.vsBuildings !== undefined;
+  let best: Target | null = null, near = Infinity;
+  for (const e of units) {
+    if (e.hp <= 0 || !hostile(s, u.owner, e.owner)) continue;
+    const d = dist(u.pos, e.pos);
+    if (d > stats.vision) continue;
+    const cost = d + (e.kind === 'villager' ? 2 : 0) + (siege ? 40 : 0);
+    if (cost < near) { near = cost; best = { unit: e }; }
+  }
+  for (const b of buildings) {
+    if (b.hp <= 0 || !hostile(s, u.owner, b.owner)) continue;
+    const d = gapTo(u.pos, b);
+    if (d > stats.vision) continue;
+    const cost = d + (siege ? 0 : 20) + (b.kind === 'farm' ? 15 : 0);
+    if (cost < near) { near = cost; best = { building: b }; }
+  }
+  return best;
+}
+
+/** Closes in on a target and hits it when in reach. */
+function engage(s: GameState, u: Unit, t: Target, units: Unit[], buildings: Building[], blows: Blows): void {
+  const stats = balance.units[u.kind], at = t.unit ? t.unit.pos : middle(t.building);
+  const gap = t.unit ? dist(u.pos, at) : gapTo(u.pos, t.building);
+  if (gap > stats.range) { moveToward(s, u, at, stats.range * 0.95); return; }
+  if (u.cooldown > 1e-9) return;
+  u.cooldown = stats.interval;
+  const up = { attack: s.players[u.owner].upgrades.includes('attack') }, id = t.unit ? t.unit.id : t.building.id;
+  const spot = t.unit ? { ...at } : { x: Math.min(t.building.at.x + balance.buildings[t.building.kind].size, Math.max(t.building.at.x, u.pos.x)), y: Math.min(t.building.at.y + balance.buildings[t.building.kind].size, Math.max(t.building.at.y, u.pos.y)) };
+  strike(blows, id, damage(u.kind, t.unit ? t.unit.kind : t.building.kind, up), u.owner);
+  if (stats.splash) {
+    for (const e of units) if (e.id !== id && hostile(s, u.owner, e.owner) && dist(e.pos, spot) <= stats.splash) strike(blows, e.id, damage(u.kind, e.kind, up), u.owner);
+    for (const b of buildings) if (b.id !== id && hostile(s, u.owner, b.owner) && gapTo(spot, b) <= stats.splash) strike(blows, b.id, damage(u.kind, b.kind, up), u.owner);
+  }
+  s.events.push({ t: stats.range > 1 ? 'shot' : 'hit', at: { ...u.pos }, to: spot, player: u.owner, entity: u.id, kind: u.kind });
+}
+
+function rest(u: Unit): void { u.order = { t: 'idle' }; u.guard = { ...u.pos }; }
+
+function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows: Blows): void {
+  const o = u.order, p = s.players[u.owner];
+  if (o.t === 'move') { if (moveToward(s, u, o.to, ARRIVE)) rest(u); return; }
+  if (o.t === 'attack') {
+    const unit = s.units.get(o.target), building = s.buildings.get(o.target);
+    if (building) { engage(s, u, { building }, units, buildings, blows); return; }
+    if (unit) {
+      const near = dist(u.pos, unit.pos) <= balance.units[u.kind].vision;
+      if (near || p.visible[Math.floor(unit.pos.y) * s.size + Math.floor(unit.pos.x)]) { o.last = { ...unit.pos }; engage(s, u, { unit }, units, buildings, blows); return; }
+      if (o.last && !moveToward(s, u, o.last, ARRIVE)) return;
+      rest(u); // it got away
+      return;
+    }
+    const next = u.kind === 'villager' ? null : look(s, u, units, buildings);
+    if (next?.unit) u.order = { t: 'attack', target: next.unit.id };
+    else rest(u);
+    return;
+  }
+  if (o.t === 'attackMove') {
+    const t = look(s, u, units, buildings);
+    if (t) engage(s, u, t, units, buildings, blows);
+    else if (moveToward(s, u, o.to, 1)) rest(u);
+    return;
+  }
+  if (o.t !== 'idle' || u.kind === 'villager') return;
+  if (dist(u.pos, u.guard) > balance.combat.chase) { u.order = { t: 'move', to: { ...u.guard } }; return; }
+  const t = look(s, u, units, buildings), range = balance.units[u.kind].range;
+  if (t && dist(t.unit ? t.unit.pos : middle(t.building), u.guard) <= balance.combat.chase + range + (t.building ? 2 : 0)) engage(s, u, t, units, buildings, blows);
+  else if (dist(u.pos, u.guard) > 0.8) moveToward(s, u, u.guard, 0.5);
+}
+
+/** Applies every blow of the step, and takes away the dead. */
+function land(s: GameState, blows: Blows): void {
+  for (const [id, { amount, by }] of blows) {
+    const u = s.units.get(id), b = u ? undefined : s.buildings.get(id), hit = u ?? b;
+    if (!hit) continue;
+    hit.hp -= amount;
+    const at = u ? { ...u.pos } : middle(b!);
+    if (b || u!.kind === 'villager') s.events.push({ t: 'underAttack', at, player: hit.owner, entity: id });
+    if (hit.hp > 1e-9) continue;
+    const killer = s.players[by].score;
+    if (u) {
+      s.units.delete(id);
+      killer.military += sum(balance.units[u.kind].cost) * balance.score.perKillCost;
+      s.events.push({ t: 'death', at, player: u.owner, entity: id, kind: u.kind });
+    } else {
+      killer.military += sum(balance.buildings[b!.kind].cost) * balance.score.perBuildingCost;
+      removeBuilding(s, b!);
+      s.events.push({ t: 'collapse', at, player: b!.owner, entity: id, kind: b!.kind });
+      if (b!.kind === 'townCenter') eliminate(s, b!.owner, by);
+    }
+  }
+}

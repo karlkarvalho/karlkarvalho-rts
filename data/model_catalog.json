@@ -1,0 +1,36 @@
+{
+  "units": {
+    "villager": {
+      "file": "unit_villager", "from": "Ranger", "drop": ["Ranger_Quiver", "Ranger_Cape"], "team_hue": "blue",
+      "hold": { "axe": { "model": "axe_1handed", "slot": "handslot.r" } },
+      "clips": { "idle": "Idle_A", "walk": "Walking_A", "run": "Running_A", "attack": "Melee_1H_Attack_Chop", "death": "Death_A", "chop": "Chopping", "mine": "Pickaxing", "build": "Hammering", "farm": "Digging", "pick": "Working_A" }
+    },
+    "archer": {
+      "file": "unit_archer", "from": "Rogue_Hooded", "drop": [], "team_hue": "green",
+      "hold": { "bow": { "model": "bow_withString", "slot": "handslot.l" } },
+      "clips": { "idle": "Idle_B", "walk": "Running_HoldingBow", "attack": "Ranged_Bow_Release", "death": "Death_A" }
+    },
+    "spearman": {
+      "file": "unit_soldier", "from": "Knight", "drop": ["Knight_Head"], "team_hue": "red",
+      "hold": { "shield": { "model": "shield_square_color", "slot": "handslot.l" }, "sword": { "model": "sword_1handed", "slot": "handslot.r" } },
+      "clips": { "idle": "Idle_A", "walk": "Running_A", "attack": "Melee_1H_Attack_Stab", "slash": "Melee_1H_Attack_Chop", "death": "Death_A", "sit": "Sit_Chair_Idle" }
+    }
+  },
+  "buildings": {
+    "town_center": { "node": "building_church", "span": 3.6 },
+    "house": { "node": "building_home_A", "span": 1.75 },
+    "warehouse": { "node": "building_market", "span": 2.1 },
+    "barracks": { "node": "building_barracks", "span": 2.6 },
+    "range": { "node": "building_archeryrange", "span": 2.8 },
+    "stable": { "node": "building_home_B", "span": 2.4 },
+    "smith": { "node": "building_blacksmith", "span": 2.0 },
+    "tower": { "node": "building_tower_A", "span": 1.1 },
+    "workshop": { "node": "building_lumbermill", "span": 2.7 },
+    "castle": { "node": "building_castle", "span": 3.6 }
+  },
+  "props": [
+    "building_stage_A", "building_stage_B", "building_scaffolding", "building_destroyed",
+    "building_tower_catapult", "projectile_catapult", "tree_single_A", "tree_single_B", "tree_single_A_cut", "rock_single_A", "rock_single_C", "rock_single_D", "rock_single_E",
+    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target"
+  ]
+}

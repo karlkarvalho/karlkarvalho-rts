@@ -1,0 +1,304 @@
+# Jogo de estratégia em tempo real para telemóvel (PWA): design
+
+Data: 2026-12-26 · Estado: **aprovado** · Nome do jogo: por escolher
+
+Legenda: **[D]** decidido pelo dono do jogo · **[P]** proposta nossa, aberta a correção.
+Todos os números de equilíbrio são valores de partida, a afinar em testes, e vivem
+em ficheiros de dados, nunca no código.
+
+## 1. Intenção
+
+Um jogo no browser, instalável no telemóvel, inspirado no Age of Empires: recolher
+recursos, construir a civilização e derrotar o adversário [D]. Tem de ser
+extremamente simples de começar, para todos e sem complicações [D].
+
+Leitura nossa do porquê, apresentada e não corrigida [P]: jogar com amigos em
+segundos, sem contas nem instruções.
+
+### Objetivos
+- Abrir o endereço e estar numa partida com dois toques, no máximo.
+- Um amigo entra na sala só por abrir o link.
+- Partidas de 10–12 minutos [D] com decisões reais: economia, eras, composição do exército.
+- Aspeto profissional, divertido, low poly, com animações detalhadas, efeitos e sons [D].
+
+### Fora desta versão [P]
+Contas, classificações, progressão entre partidas, loja, chat, civilizações
+diferentes, barcos, muralhas, monges, Maravilha, modo sem internet, matchmaking para 4.
+
+### O que seria falhar, mesmo funcionando
+- Precisar de registo, tutorial obrigatório ou explicação para começar.
+- Obrigar a gerir aldeões um a um num ecrã pequeno.
+- Modelos de estilos misturados, ou unidades que deslizam sem animação.
+- Uma ligação que cai estragar a partida dos outros.
+
+## 2. Abordagens consideradas
+
+1. **Web em 3D com servidor a mandar: escolhida [D].** Arranque rápido, dificulta a
+   batota, torna simples voltar à partida e substituir jogadores por bots. Custa um
+   servidor sempre ligado.
+2. **Web com telemóveis sincronizados.** Servidor mais leve e exércitos maiores, mas uma
+   diferença mínima entre telemóveis estraga a partida, e regressar é difícil.
+3. **Unity exportado para web.** O pack pago entraria diretamente, mas o download e o
+   peso no telemóvel contrariam o arranque em segundos.
+
+## 3. Fluxo dos ecrãs
+
+### Início
+Nome do jogo, alcunha (gerada automaticamente, editável, guardada no telemóvel) e dois
+botões: **Jogar** e **Partida com amigos**. Som e definições num ícone. Nada mais.
+
+### Jogar [D]
+1. Entra na fila de 1 contra 1 e vê uma contagem de até 15 segundos, com "Cancelar".
+2. Aparece um oponente: a partida começa logo.
+3. Aos 15 segundos sem oponente: entra um bot. Aparece com um nome de jogador, diferente
+   em cada partida, e nada no ecrã diz que é um bot [D, 2026-12-26].
+4. Os modelos 3D descarregam durante a espera. O relógio só arranca quando ambos
+   carregaram, com limite de 30 segundos; quem falhar é substituído por um bot.
+
+### Partida com amigos [D]
+1. Tocar cria logo a sala, com código de 4 letras e botão **Convidar**, que abre a
+   partilha do telemóvel (WhatsApp, etc.) com o link. Até 3 convidados, 4 jogadores ao todo.
+2. Quem abre o link cai na sala. Só tem um botão: **Pronto**. Também se entra pelo código.
+3. O botão de modo na sala alterna **Todos contra todos** (por omissão) e **Equipas** [D].
+   Só o anfitrião o muda [P].
+4. Equipas: 4 pessoas jogam 2 contra 2; 2 pessoas jogam juntas contra 2 bots; com 3
+   pessoas, um bot completa a equipa de duas. Tocar num jogador troca-o de equipa [P].
+5. Todos contra todos: 2 a 4 lugares; o anfitrião pode acrescentar bots [P].
+6. Com pelo menos 2 participantes e todas as pessoas prontas, a partida começa após 3
+   segundos. Mudar o modo ou os lugares retira os "Pronto".
+7. Se o anfitrião sair, a sala passa ao jogador seguinte. Uma sala vazia fecha.
+8. Sala cheia, partida em curso ou código inválido: mensagem clara e botão para o início.
+
+### Fim
+Vitória ou derrota, pontos por categoria e **Jogar outra vez**, que na partida com
+amigos volta à mesma sala.
+
+## 4. Ecrã de jogo
+
+Telemóvel deitado [D], com esta disposição, aprovada em esboço:
+
+```
+[comida madeira ouro  Pop.] [Avançar de era]      7:42 [mini-mapa]
+
+                       mapa isométrico
+                                                       (Todos)
+(Construir) (Aldeões)                      (Treinar) (Atacar)
+```
+
+- Um dedo arrasta o mapa; dois fazem zoom.
+- Tocar numa tropa escolhe o grupo à volta dela (raio de 6 casas). Tocar no chão move;
+  tocar num inimigo ataca. Tocar em "Todos" escolhe o exército inteiro.
+- "Atacar" envia o exército todo contra a base adversária mais próxima.
+- Tocar duas vezes numa tropa escolhe todas as do mesmo tipo no ecrã, para mandar os
+  lanceiros contra a cavalaria ou deixar as catapultas atrás.
+- Tocar no mini-mapa salta para lá. Um ataque à base mostra um alerta que leva ao local.
+- **Construir:** abre a lista; escolhe-se, arrasta-se a sombra e confirma-se. Verde é
+  válido, vermelho não. Os aldeões livres mais próximos vão construir.
+- **Aldeões:** treinar mais e escolher a prioridade: Equilibrado, Comida, Madeira ou Ouro.
+- **Treinar:** mostra as tropas disponíveis, custo e o que cada uma vence. Escolhe o
+  edifício livre certo sem obrigar a procurá-lo.
+- Opções sem recursos ou era suficientes ficam apagadas e dizem o que falta.
+- Alvos de toque com pelo menos 44 px, fora das zonas do entalhe e dos cantos.
+- Telemóvel ao alto: mensagem "Roda o telemóvel". A partida continua.
+- Primeira partida: três dicas curtas, sem bloquear o jogo [P].
+
+## 5. Regras da partida
+
+### Eras (3)
+| Era | Custo e tempo | Requisito | Desbloqueia |
+|---|---|---|---|
+| Aldeia | — | — | Casa, Quinta, Armazém, Quartel, lanceiro |
+| Feudal | 300 comida, 20 s | Quartel | Campo de tiro, Estábulo, Torre, Ferreiro; arqueiro, cavaleiro |
+| Castelos | 500 comida + 300 ouro, 30 s | 2 edifícios da era Feudal | Castelo, Oficina de cerco; aríete, catapulta |
+
+O avanço acontece no Centro da Vila, que entretanto não treina aldeões. Os edifícios
+mudam de aspeto com a era.
+
+### Recursos
+Comida (arbustos, depois quintas), madeira (árvores) e ouro (minas). Sem pedra [P]. Um
+aldeão recolhe 1 por segundo (era 0,6; afinado com 200 partidas simuladas), carrega 10 e entrega no ponto mais próximo. Há uma mina
+pequena junto de cada base e minas grandes no centro. Arbustos, árvores e minas esgotam-se;
+quintas não. Cada quinta ocupa um aldeão. Tocar em "Quinta" coloca-a logo num lugar livre
+junto do Centro da Vila ou de um Armazém, sem arrastar. Sem arbustos nem quintas livres, os
+aldeões da comida passam para a madeira e o botão Construir assinala que faltam quintas.
+
+**Trabalho automático:** um aldeão sem tarefa vai para o recurso da prioridade escolhida.
+"Equilibrado" aponta para 45% comida, 35% madeira e 20% ouro. Mudar a prioridade reparte
+70% para o recurso escolhido e 15% para cada um dos outros. Sob ataque, os aldeões fogem
+para o Centro da Vila e voltam ao trabalho 5 segundos após o perigo passar.
+
+**Início:** Centro da Vila, 5 aldeões, 200 comida, 200 madeira, 0 ouro.
+
+### Edifícios
+| Edifício | Custo | Vida | Tempo | Função |
+|---|---|---|---|---|
+| Centro da Vila | — | 3000 | — | Aldeões, eras, entrega, 10 de população; dispara (20 de dano/s, alcance 7) |
+| Casa | 50 madeira | 400 | 10 s | +5 população |
+| Quinta | 60 madeira | 200 | 8 s | Comida sem fim |
+| Armazém | 80 madeira | 500 | 10 s | Entrega; melhorias de recolha |
+| Quartel | 120 madeira | 900 | 15 s | Lanceiros |
+| Campo de tiro | 140 madeira | 800 | 15 s | Arqueiros |
+| Estábulo | 140 madeira | 800 | 15 s | Cavaleiros |
+| Ferreiro | 120 madeira | 700 | 15 s | Melhorias de combate |
+| Torre | 100 madeira + 50 ouro | 700 | 15 s | Defesa, dano/s 8, alcance 7; máximo 4 |
+| Oficina de cerco | 200 madeira + 50 ouro | 900 | 20 s | Aríetes e catapultas |
+| Castelo | 300 madeira + 300 ouro | 2200 | 35 s | Dano/s 20, alcance 8, +10 população; máximo 1 |
+
+Os tempos são para um aldeão; cada ajudante acrescenta 50% de velocidade, até 4 aldeões.
+Os aldeões reparam por metade do custo. Cancelar uma construção devolve 75%. O Centro da
+Vila não pode ser reconstruído.
+
+### Tropas
+| Unidade | Custo | Treino | Vida | Dano/s | Alcance | Velocidade | Bónus |
+|---|---|---|---|---|---|---|---|
+| Aldeão | 50 comida | 10 s | 40 | 3 | 1 | 2,0 | — |
+| Lanceiro | 50 comida + 20 madeira | 10 s | 70 | 8 | 1 | 2,0 | ×2 contra cavaleiro |
+| Arqueiro | 40 madeira + 25 ouro | 12 s | 45 | 8 | 5 | 2,1 | ×1,75 contra lanceiro |
+| Cavaleiro | 80 comida + 40 ouro | 16 s | 130 | 12 | 1 | 3,4 | ×1,75 contra arqueiro |
+| Aríete | 150 madeira + 50 ouro | 20 s | 250 | 5 | 1 | 1,3 | ×10 contra edifícios; −70% dano de flechas |
+| Catapulta | 150 madeira + 120 ouro | 25 s | 90 | 12, em área de 1,5 | 8 | 1,2 | ×3 contra edifícios |
+
+Vida em pontos; alcance em casas; velocidade em casas por segundo. Só o cerco é
+eficaz contra edifícios: todas as outras tropas, aldeões e flechas causam-lhes 25% do dano.
+Assim, um ataque cedo serve para matar aldeões e atrasar o adversário. Sozinhos, são precisos
+cerca de 30 lanceiros para derrubar um Centro da Vila, mas bastam 3 aríetes com escolta.
+Os bónus da tabela comparam grupos do mesmo custo, não um contra um. População máxima: 50 por
+jogador, contando aldeões; cada unidade ocupa 1, o cerco 3. Tropas paradas atacam quem se
+aproxima e não perseguem mais de 8 casas. Cada edifício tem fila de 5.
+
+### Melhorias
+Uma vez por partida cada, 25 segundos:
+- Ferreiro: +20% dano (150 comida + 100 ouro); +20% vida das tropas (150 comida + 100 ouro).
+- Armazém: +20% recolha (100 comida + 100 madeira); segundo nível, +20% na era dos Castelos
+  (200 comida + 200 madeira).
+
+### Relíquia
+No centro exato do mapa. Quem tiver tropas a menos de 4 casas, sem inimigos nessa zona,
+durante 8 segundos fica a controlá-la, e mantém o controlo até outro a tomar. Dá 1 de ouro
+por segundo. Em equipa, cada membro recebe 0,5. É a versão simples das relíquias do Age of
+Empires.
+
+### Mapa
+Quadrado, simétrico, gerado a partir de uma semente: 64×64 casas para 2 jogadores e 88×88
+para 3 ou 4. Três cenários de cor: prado, outono e neve. O terreno vê-se todo desde o
+início; unidades e edifícios inimigos só dentro da visão das nossas tropas e edifícios.
+Edifícios já vistos ficam marcados [P]. A base adversária está sempre assinalada no mini-mapa.
+
+### Fim da partida
+- **Eliminação:** perder o Centro da Vila elimina o jogador; tudo o que é dele cai. Pode
+  ficar a assistir ou sair. Quem for eliminado de uma equipa também assiste.
+- **Vitória:** ser o último jogador ou a última equipa com Centro da Vila.
+- **12 minutos:** ganha quem tiver mais pontos; em equipas soma-se a equipa. Os eliminados
+  mantêm os pontos na soma da equipa, mas em todos contra todos não podem ganhar. Um empate
+  decide-se pela vida do Centro da Vila e, se persistir, é empate. Aviso aos 10 minutos.
+- **Desistir** está no menu e pede confirmação. Em 1 contra 1 e em todos contra todos, a base
+  cai e ninguém recebe pontos por isso. Em equipas, um bot assume o lugar.
+- Dois Centros destruídos no mesmo instante: decidem os pontos.
+
+**Pontos** = recursos recolhidos ÷ 10 + custo das tropas inimigas mortas ÷ 5 + custo dos
+edifícios inimigos destruídos ÷ 5 + 150 por era avançada + 300 por Centro da Vila destruído
++ 1 por cada 2 segundos com a relíquia. Quem dá o último golpe recebe os pontos.
+Quando um Centro cai, só ele dá pontos: o que desaba com ele não conta. Em equipa, os pontos da
+relíquia contam uma vez para a equipa, não uma vez por membro.
+
+Aliados partilham visão, não se ferem e não partilham recursos.
+
+## 6. Bots
+
+- Jogam pelas mesmas regras e ordens dos jogadores, sem recursos extra nem visão especial.
+- Três planos, escolhidos ao acaso: atacar cedo, avançar depressa de era e investir na
+  economia. São as estratégias clássicas do Age of Empires.
+- Uma dificuldade nesta versão, pensada para um principiante ganhar cerca de metade das
+  vezes. Reagem às tropas que viram do adversário e defendem a base.
+- Havendo mais pessoas ligadas, quem perde a ligação é substituído por um bot ao fim de 10 segundos. Pode voltar até ao
+  fim da partida, no mesmo telemóvel, e retoma o controlo de imediato.
+- Se nenhuma pessoa estiver ligada, a partida fica em pausa até 3 minutos, em vez de passar para
+  bots. Atender uma chamada contra um bot não faz perder. Depois disso, termina.
+- Quem desiste não pode voltar.
+
+## 7. Aspeto e som
+
+- **Direção [D]:** low poly, profissional, divertido, com animações detalhadas. O pedido
+  falava em "realista"; o dono viu a KayKit e aceitou o estilo "cartoon detalhado" [D].
+  Acrescentamos luz quente, sombras e cores menos saturadas [P].
+- **Base:** KayKit, livre para uso comercial. Medieval Hexagon para edifícios em 4 cores;
+  Adventurers para personagens; Character Animations para movimento.
+- **Por resolver com adaptação própria:** aldeões, cavaleiro com cavalo animado, aspeto dos
+  edifícios por era e em construção. Só se juntam peças de licença CC0, ajustadas à mesma
+  paleta. As versões "Extra" pagas só com autorização do dono. O orçamento de arte é zero até ele
+  dizer o contrário. Se faltar uma peça, modelamo-la nós sobre o esqueleto KayKit; no limite, a era
+  distingue-se por telhados, bandeiras e adereços sobre o mesmo edifício.
+- **Toony Tiny RTS (35 $):** só entra com autorização escrita do autor para uso na web. O
+  dono envia o pedido, que nós redigimos. O jogo não depende da resposta. Os modelos são
+  referidos por um catálogo, para poderem ser trocados.
+- **Animações mínimas:** parado, andar, morrer, atacar; nos aldeões, cortar, minerar,
+  cultivar, construir e carregar o recurso visível às costas.
+- **Efeitos:** pó de construção, lascas, faíscas do ouro, flechas com rasto, impacto,
+  fumo e fogo em edifícios danificados, queda do edifício, brilho ao avançar de era.
+- **Som:** só CC0 ou de produção própria. Uma ação, um som: cortar, minerar, martelar,
+  espada, flecha, cavalo, impacto, queda, alerta, toque de era, vitória e derrota. Uma música
+  calma e outra de combate. A procura dos sons de trabalho ainda está por fazer.
+- As cores de jogador têm também um símbolo, para quem distingue mal as cores.
+- Cada ficheiro fica registado com origem e licença.
+
+## 8. Construção
+
+- **Cliente:** TypeScript, Vite e Three.js, nas versões fixadas em
+  `docs/engine-reference/web/VERSION.md`. Interface em HTML por cima do 3D.
+- **Servidor:** Node e TypeScript, com salas e WebSocket. Colyseus é a escolha proposta, por
+  já trazer salas, sincronização e regresso à partida.
+- **Regras:** módulo próprio, sem gráficos nem rede, usado pelo servidor e pelos testes.
+- **Divisão:** regras · bots · servidor (fila, salas, partidas) · cliente (ligação, cena,
+  comandos, interface, som) · dados de equilíbrio · catálogo de modelos.
+- **Ritmo:** o servidor calcula 10 vezes por segundo; o cliente suaviza o movimento e mostra
+  de imediato que a ordem foi recebida.
+- O cliente só envia ordens. O servidor valida cada uma (dono, custo, era, lugar, limite de
+  frequência) e só envia a cada jogador o que ele pode ver.
+- **Sem base de dados:** nada persiste além da partida. Se o servidor reiniciar, as partidas
+  em curso perdem-se e o jogador volta ao início com uma mensagem.
+- Alcunhas limitadas a 16 caracteres, com filtro simples de insultos.
+- **Idioma:** português de Portugal, com os textos num só ficheiro.
+
+### Limites a respeitar
+- 60 imagens por segundo como meta e 30 como mínimo num telemóvel médio, com 4 jogadores e
+  200 unidades. A qualidade baixa sozinha quando for preciso.
+- Ecrã inicial utilizável em 3 segundos em 4G; até 15 MB de modelos e sons para jogar.
+- Chrome no Android e Safari no iPhone, nas duas últimas versões principais.
+- No iPhone a página não consegue forçar a rotação, o som só começa após um toque, e o link
+  de convite abre no browser e não na app instalada. O código da sala cobre esse caso.
+- A app instala-se com ícone e guarda os ficheiros para abrir mais depressa. Sem internet,
+  mostra uma mensagem.
+
+### Alojamento
+Um servidor sempre ligado, numa região europeia, entregue como contentor para poder mudar de
+fornecedor. O fornecedor e o custo escolhem-se com o dono antes de publicar. Até lá corre no
+computador e testa-se com telemóveis na mesma rede.
+
+## 9. Ordem de construção
+
+1. **Partida contra bot** com modelos KayKit, regras completas e controlos por toque.
+   Verificação: é divertida? Se não for, afina-se antes de avançar.
+2. **Jogar com pessoas:** servidor, fila de 15 segundos, sala com amigos, equipas, regresso.
+3. **Aspeto e som completos:** aldeões, cavaleiro, eras, efeitos, música.
+4. **App e publicação:** instalação, desempenho em telemóveis reais, alojamento.
+
+## 10. Como sabemos que está pronto
+
+- Da página inicial à partida em dois toques; bot em jogo no máximo 15 segundos depois,
+  mais o carregamento.
+- Quatro telemóveis entram por link, ficam prontos e acabam uma partida, em ambos os modos.
+- Desligar a rede a um jogador não para os outros, e ele consegue voltar.
+- Em 200 partidas simuladas entre bots: duração mediana entre 8 e 12 minutos, menos de 5% acabam
+  antes dos 5, e nenhum dos três planos ganha mais de 60%.
+- Em testes com 10 principiantes, entre 3 e 7 vencem o bot na segunda partida.
+- Com grupos do mesmo custo, lanceiros vencem cavaleiros, cavaleiros vencem arqueiros e arqueiros
+  vencem lanceiros, em testes automáticos.
+- Regras, custos, pontos, permissões das ordens e visão cobertos por testes automáticos.
+- Capturas de ecrã de cada ecrã e era guardadas em `production/qa/evidence/`.
+- Cinco pessoas que nunca viram o jogo começam uma partida sem ajuda.
+
+## 11. Deixado a quem constrói
+
+Procura de caminhos, formações, formato das mensagens de rede, técnica de desenho de muitas
+unidades, geração do mapa dentro das regras acima, disposição fina da interface, compressão
+dos modelos e valores finais de equilíbrio.
