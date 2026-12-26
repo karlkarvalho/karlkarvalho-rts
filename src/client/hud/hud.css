@@ -4,10 +4,13 @@
   --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(8px, env(safe-area-inset-top)); --b: max(10px, env(safe-area-inset-bottom));
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2a33; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1d130c; overscroll-behavior: none; }
 body { font: 600 15px/1.2 'Avenir Next', 'Segoe UI', Roboto, system-ui, sans-serif; color: var(--cream); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
+/* Installed on an iPhone held upright, the page is told a height that leaves out the status bar, and a
+   strip of that size stays empty at the bottom. Only lvh counts the whole screen. Not in a browser tab, whose bars it ignores. */
+@media (display-mode: standalone), (display-mode: fullscreen) { html, body, #ui, #game { height: 100lvh; } }
 #ui button, #ui .minimap, #ui .sheet, #ui .placing, #ui dialog, #ui .chosen { pointer-events: auto; }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }

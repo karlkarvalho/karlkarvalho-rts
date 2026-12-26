@@ -6,11 +6,11 @@ import type { PlayerView } from '../../src/sim/vision';
 
 test.use({ viewport: { width: 844, height: 390 } });
 
-async function open(page: Page): Promise<string[]> {
+async function open(page: Page, scene = 'match'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?seed=1&manual=1&scene=match`);
+  await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?seed=1&manual=1&scene=${scene}`);
   await expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 20_000 }).toBe('match');
   await step(page, 1);
   return errors;
@@ -107,4 +107,76 @@ for (const [width, height] of [[844, 390], [667, 375]]) test(`every button is bi
     }
     if (menu) await button(page, 'Fechar').click();
   }
+});
+
+/** The words that leave their card or button, or lie over other words of it. */
+const spilled = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const bad: string[] = [];
+  for (const box of document.querySelectorAll<HTMLElement>('#ui .card, #ui .choice, #ui .plain, #ui .age, #ui .round, #ui .stock, #ui .time')) {
+    if (!box.offsetParent) continue;
+    const b = box.getBoundingClientRect(), lines: { text: string; r: DOMRect }[] = [], walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const range = document.createRange(); range.selectNodeContents(n);
+      // The letters fill about the middle two thirds of the height a line reports.
+      if (n.textContent!.trim()) for (const r of range.getClientRects()) lines.push({ text: n.textContent!.trim(), r: new DOMRect(r.x, r.y + r.height / 6, r.width, r.height * 2 / 3) });
+    }
+    for (const { text, r } of lines) {
+      if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) bad.push(`"${text}" leaves "${box.textContent}"`);
+      for (const o of lines) if (o.r !== r && Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 1 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 1) bad.push(`"${text}" over "${o.text}"`);
+    }
+  }
+  return bad;
+});
+
+for (const [width, height] of [[667, 375], [874, 402], [932, 430]]) for (const scene of ['match', 'feudal', 'castles']) test(`no words leave their card at ${width}x${height}, ${scene}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await open(page, scene);
+  // An iPhone with an island keeps 62 points free at each side.
+  if (width > 700) await page.addStyleTag({ content: ':root { --l: 62px !important; --r: 62px !important; }' });
+  expect(await spilled(page), 'round the map').toEqual([]);
+  for (const menu of ['Construir', 'Aldeões', 'Treinar']) {
+    await button(page, menu).click(); await step(page, 1);
+    expect(await spilled(page), menu).toEqual([]);
+    if (process.env.EVIDENCE && width === 874) await page.screenshot({ path: `production/qa/evidence/26-textos-${scene}-${menu.normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase()}.png` });
+    await button(page, 'Fechar').click();
+  }
+});
+
+test('with the phone upright, only the request to turn it is seen', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await open(page);
+  const seen = await page.evaluate(() => { const t = document.querySelector('.turn')!, r = t.getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height], over: getComputedStyle(t).backgroundColor, page: getComputedStyle(document.documentElement).backgroundColor }; });
+  expect(seen.box).toEqual([0, 0, 402, 874]);
+  // Solid, and the colour of the page behind, so that no seam can show.
+  expect(seen.over).toBe('rgb(29, 19, 12)');
+  expect(seen.page).toBe(seen.over);
+});
+
+test('the panel of each building holds its words, even the longest', async ({ page }) => {
+  await page.setViewportSize({ width: 874, height: 402 });
+  await open(page, 'castles');
+  await page.addStyleTag({ content: ':root { --l: 62px !important; --r: 62px !important; }' });
+  const seen = new Set<string>(), titles = page.locator('.sheet h2');
+  // Each building where it can be touched: on open wall, clear of people, other buildings and the buttons.
+  const spots = await page.evaluate(() => {
+    const v = window.game!.state as PlayerView, all: { kind: string; x: number; y: number }[] = [];
+    for (const b of v.buildings) if (b.owner === v.me.id && b.kind !== 'farm') for (const d of [1, 0.4, 1.6, 2.4, 3.2]) {
+      const q = window.game!.toScreen!({ x: b.at.x + d, y: b.at.y + d });
+      if (document.elementFromPoint(q.x, q.y)?.id === 'game') all.push({ kind: b.kind, ...q });
+    }
+    return all;
+  });
+  for (const p of spots) {
+    if (seen.has(p.kind)) continue;
+    await page.mouse.click(p.x, p.y); await step(page, 1); await page.waitForTimeout(350);
+    if (!await titles.isVisible()) { const drop = button(page, 'Largar a seleção'); if (await drop.isVisible()) await drop.click(); continue; }
+    seen.add(p.kind);
+    expect(await spilled(page), p.kind).toEqual([]);
+    // The longest a card ever has to say.
+    await page.evaluate(() => { for (const n of document.querySelectorAll('.sheet .note')) n.textContent = 'Faltam 150 de comida e 100 de madeira'; });
+    expect(await spilled(page), `${p.kind}, longest`).toEqual([]);
+    if (process.env.EVIDENCE) await page.screenshot({ path: `production/qa/evidence/27-painel-${p.kind}.png` });
+    await button(page, 'Fechar').click(); await step(page, 1); await page.waitForTimeout(350);
+  }
+  expect([...seen]).toEqual(expect.arrayContaining(['townCenter', 'warehouse', 'smith', 'barracks', 'castle']));
 });

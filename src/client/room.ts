@@ -47,7 +47,7 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
   const modes = (['free', 'teams'] as const).map(m => button('mode', T[m], () => act.mode(m), el('span', '', T[m])));
   const pick = el('div', 'modes', '', ...modes); pick.setAttribute('role', 'group');
   const seats = el('div', 'seats'), status = el('p', 'room-status'); status.setAttribute('role', 'status');
-  const ready = button('primary ready', T.ready, () => act.ready(!mine()!.ready), el('span')), out = button('secondary', T.leave, act.leaveRoom, el('span', '', T.leave));
+  const ready = button('primary room-ready', T.ready, () => act.ready(!mine()!.ready), el('span')), out = button('secondary', T.leave, act.leaveRoom, el('span', '', T.leave));
   const main = el('main', 'room', '', el('div', 'panel room-box', '',
     el('section', 'room-side', '', el('small', '', T.roomCode), code, invite, told, pick), el('section', 'room-main', '', seats, status, el('div', 'room-buttons', '', out, ready))));
   main.hidden = true;

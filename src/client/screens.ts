@@ -94,7 +94,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   function next(): void { if (++at < T.tips.length) tipText.textContent = T.tips[at]; else { tip.hidden = true; try { localStorage.setItem(TIPS_KEY, 'vistas'); } catch { /* shown again next time */ } } }
   const news = el('p'), newsBox = ask(root, T.title, [news, choice('ok', T.ok)], () => {});
   const out = ask(root, T.fallen, [el('p', '', T.fallenWhy), choice('stay', T.watch), choice('go', T.leave, 'secondary')], c => { if (c === 'go') act.home(); });
-  const line = el('div', 'note panel'); line.hidden = true; line.setAttribute('role', 'status');
+  const line = el('div', 'notice panel'); line.hidden = true; line.setAttribute('role', 'status');
   root.append(home, look, wait, end, tip, dialog, line, turn);
   const words = (kind: string, title: string, why: string): void => { end.dataset.result = kind; result.textContent = title; reason.textContent = why; };
   const named = (): void => say(called, act.myName());

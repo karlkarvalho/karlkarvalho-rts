@@ -55,7 +55,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     const v = s.view(), next = v.me.age + 1;
     if (v.me.age >= 2) return T.lastAge;
     if (v.me.ageLeft !== null) return T.advancing[next];
-    return why(bad, { cost: balance.ages[next].cost, have: v.me.res, needs: next === 1 ? `um ${T.buildings.barracks}` : `${balance.castleAgeBuildings} edifícios da era Feudal` });
+    return why(bad, { cost: balance.ages[next].cost, have: v.me.res, needs: next === 1 ? `um ${T.buildings.barracks}` : `${balance.castleAgeBuildings} edifícios feudais` });
   };
   const map = createMinimap(cam, s.view().size), clock = el('b', 'clock'), scoreMine = el('span', 'mine'), scoreTheirs = el('span', 'theirs');
   const corner = el('div', 'corner', '', map.el, el('div', 'time panel', '', clock, el('span', 'scores', '', scoreMine, scoreTheirs)));

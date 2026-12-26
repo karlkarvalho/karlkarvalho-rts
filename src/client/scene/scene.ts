@@ -55,8 +55,10 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
 
   function resize(): void {
     renderer.setPixelRatio(Math.min(sharp, devicePixelRatio));
-    renderer.setSize(innerWidth, innerHeight);
-    camera.resize(innerWidth, innerHeight);
+    // The canvas itself, not the window: an installed iPhone reports a window shorter than the screen.
+    const { clientWidth: w, clientHeight: h } = renderer.domElement;
+    renderer.setSize(w, h, false);
+    camera.resize(w, h);
   }
   resize();
 
@@ -76,7 +78,7 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
     draw(s, sel) {
       const now = s.view(), prev = s.prevView(), alpha = s.alpha();
       seconds = (now.tick + alpha) * TICK + extra;
-      const w = innerWidth, h = innerHeight, margin = camera.scale * 3;
+      const { clientWidth: w, clientHeight: h } = renderer.domElement, margin = camera.scale * 3;
       const onScreen = (p: Vec): boolean => { const q = camera.toScreen(p); return q.x > -margin && q.y > -margin && q.x < w + margin && q.y < h + margin * 1.5; };
       light();
       terrain.draw(now, seconds);
