@@ -1,16 +1,22 @@
-// The sounds of stage 1, made in code from noise and tones until recorded ones take their
-// place. Nothing sounds before the first touch: phones do not allow it.
+// The sounds, the music and the air of the place, all made in code from noise and tones, so
+// there is nothing to download. Nothing sounds before the first touch: phones do not allow it.
 
 import { audioContext } from '../hook';
+import { balance } from '../sim/balance';
 import type { GameEvent, Vec } from '../sim/types';
+import type { PlayerView } from '../sim/vision';
+import { createMusic, type Music } from './music';
 
-const KEY = 'tres-eras.som';
+const KEY = 'tres-eras.som', MUSIC_KEY = 'tres-eras.musica';
+const AHEAD = 0.35; // seconds of music planned in advance
+const COOL = 7; // seconds for the heat of a battle to go
+const MUSIC = 0.8, AIR = { meadow: 0.018, autumn: 0.03, snow: 0.05 } as const; // how loud the music and the wind are
 const HEAR = 22; // tiles from the middle of the screen where a sound has faded out
 const VOICES = 7, WINDOW = 0.12; // sounds that may start in so many seconds
 const LOUD = 0.5;
 
 /** One sound's name. */
-export type Sound = 'tap' | 'order' | 'hit' | 'arrow' | 'stone' | 'death' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused';
+export type Sound = 'tap' | 'order' | 'hit' | 'arrow' | 'stone' | 'death' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
 /** The game's sounds. */
 export interface Sounds {
   readonly on: boolean;
@@ -20,15 +26,19 @@ export interface Sounds {
   wake(): void;
   /** Lets go of the sound while the page is hidden. */
   sleep(on: boolean): void;
+  readonly music: boolean;
+  turnMusic(on: boolean): void;
   play(s: Sound, volume?: number): void;
+  /** Every frame: the music goes on, and the place sounds of what is done in it. `v` null is the first screen. */
+  live(v: PlayerView | null, ear: Vec, dt: number): void;
   hear(events: readonly GameEvent[], me: number, ear: Vec): void;
 }
 
 /** Makes the sounds, silent until woken. */
 export function createSounds(): Sounds {
-  let ctx: AudioContext | null = null, out: GainNode, hiss: AudioBuffer, on = true, recent: number[] = [];
+  let ctx: AudioContext | null = null, out: GainNode, hiss: AudioBuffer, on = true, musicOn = true, recent: number[] = [], music: Music | null = null, wind: GainNode, heat = 0, beat = 0, bird = 4;
   const lastOf = new Map<Sound, number>();
-  try { on = localStorage.getItem(KEY) !== 'nao'; } catch { /* private browsing: the sound is simply on */ }
+  try { on = localStorage.getItem(KEY) !== 'nao'; musicOn = localStorage.getItem(MUSIC_KEY) !== 'nao'; } catch { /* private browsing: the sound is simply on */ }
 
   const tone = (t: number, from: number, to: number, time: number, vol: number, type: OscillatorType = 'sine'): void => {
     const o = ctx!.createOscillator(), g = ctx!.createGain();
@@ -58,16 +68,27 @@ export function createSounds(): Sounds {
     relic: (t, v) => { [880, 1109, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.5, 0.13 * v)); },
     victory: (t, v) => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => horn(t + i * 0.16, f, i === 5 ? 1.2 : 0.22, 0.12 * v)); },
     defeat: (t, v) => { [392, 370, 330, 247].forEach((f, i) => horn(t + i * 0.3, f, i === 3 ? 1.2 : 0.35, 0.1 * v)); },
+    chop: (t, v) => { noise(t, 900 + Math.random() * 300, 420, 0.07, 0.5 * v, 2.5); tone(t, 210, 130, 0.07, 0.16 * v, 'triangle'); },
+    pick: (t, v) => { tone(t, 2300 + Math.random() * 500, 1900, 0.12, 0.05 * v, 'triangle'); noise(t, 2600, 1500, 0.05, 0.28 * v, 4); },
+    hammer: (t, v) => { noise(t, 1300 + Math.random() * 200, 800, 0.05, 0.42 * v, 4); tone(t, 330, 240, 0.05, 0.1 * v, 'square'); },
+    bird: (t, v) => { const f = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4), up = Math.random() < 0.5 ? 1.25 : 0.8; for (let i = 0; i < n; i++) tone(t + i * 0.11, f, f * up, 0.075, 0.035 * v); },
+    message: (t, v) => { tone(t, 660, 660, 0.09, 0.16 * v, 'triangle'); tone(t + 0.09, 990, 990, 0.16, 0.14 * v, 'triangle'); },
   };
 
   return {
     get on() { return on; },
     turn(next) { on = next; try { localStorage.setItem(KEY, on ? 'sim' : 'nao'); } catch { /* not remembered, still obeyed */ } if (ctx) out.gain.value = on ? LOUD : 0; },
+    get music() { return musicOn; },
+    turnMusic(next) { musicOn = next; try { localStorage.setItem(MUSIC_KEY, next ? 'sim' : 'nao'); } catch { /* not remembered, still obeyed */ } music?.volume(next ? MUSIC : 0); },
     wake() {
       if (!ctx) {
         ctx = audioContext(); out = ctx.createGain(); out.gain.value = on ? LOUD : 0;
         const squeeze = ctx.createDynamicsCompressor(); out.connect(squeeze).connect(ctx.destination);
         hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        music = createMusic(ctx, out); music.volume(musicOn ? MUSIC : 0);
+        // The wind: the same noise, very low, coming and going.
+        const air = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gust = ctx.createOscillator(), sway = ctx.createGain(); wind = ctx.createGain(); wind.gain.value = 0;
+        air.buffer = hiss; air.loop = true; low.type = 'lowpass'; low.frequency.value = 420; gust.frequency.value = 0.11; sway.gain.value = 190; gust.connect(sway).connect(low.frequency); air.connect(low).connect(wind).connect(out); air.start(); gust.start();
       }
       if (ctx.state !== 'running') void ctx.resume();
     },
@@ -79,7 +100,24 @@ export function createSounds(): Sounds {
       if (recent.length >= VOICES || t - (lastOf.get(s) ?? -1) < 0.045) return;
       recent.push(t); lastOf.set(s, t); make[s](t, volume);
     },
+    live(v, ear, dt) {
+      if (!ctx || !on || ctx.state !== 'running') return;
+      heat = Math.max(0, heat - dt / COOL);
+      if (musicOn) music!.play(ctx.currentTime + AHEAD, v ? heat : 0);
+      wind.gain.setTargetAtTime(AIR[v?.theme ?? 'meadow'], ctx.currentTime, 0.8);
+      bird -= dt; if (bird <= 0) { bird = 2.5 + Math.random() * 7; if (v?.theme !== 'snow' && heat < 0.2) this.play('bird', 0.4 + Math.random() * 0.6); }
+      beat -= dt; if (!v || beat > 0) return;
+      beat = 0.24 + Math.random() * 0.2;
+      // One of those at work near the middle of the screen is heard at a time.
+      const at = v.units.filter(u => u.kind === 'villager' && (u.order.t === 'gather' || u.order.t === 'build' || u.order.t === 'repair') && Math.hypot(u.pos.x - ear.x, u.pos.y - ear.y) < 11), u = at[Math.floor(Math.random() * at.length)]; if (!u) return;
+      const vol = 0.42 * (1 - Math.hypot(u.pos.x - ear.x, u.pos.y - ear.y) / 13), o = u.order;
+      if (o.t === 'gather') {
+        const n = v.nodes.find(x => x.id === o.node); if (!n || Math.hypot(n.at.x + 0.5 - u.pos.x, n.at.y + 0.5 - u.pos.y) > 1.8) return;
+        if (n.kind === 'tree') this.play('chop', vol); else if (n.kind === 'mine') this.play('pick', vol);
+      } else if (o.t === 'build' || o.t === 'repair') { const b = v.buildings.find(x => x.id === o.building), h = b ? balance.buildings[b.kind].size / 2 : 0; if (b && Math.hypot(b.at.x + h - u.pos.x, b.at.y + h - u.pos.y) < h + 1.6) this.play('hammer', vol); }
+    },
     hear(events, me, ear) {
+      for (const e of events) if (e.t === 'hit' || e.t === 'shot' || e.t === 'collapse') heat = Math.min(1, heat + (e.t === 'collapse' ? 0.2 : 0.022) * Math.max(0.25, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR / 1.5));
       for (const e of events) {
         const near = Math.max(0, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR);
         if (e.t === 'shot') this.play(e.kind === 'catapult' ? 'stone' : 'arrow', near); else if (e.t === 'hit') this.play('hit', near); else if (e.t === 'death') this.play('death', near);

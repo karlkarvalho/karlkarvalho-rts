@@ -28,7 +28,7 @@ import { STAGES } from './stage';
 const ANSWER = 1.5; // seconds the server has to say that nobody was found
 const AFTERMATH = 2.6; // seconds between a match's end and the last screen
 const SLOW = 1 / 30, SAMPLE = 60, LOWEST = 1, STEP = 0.25; // when the picture gets less sharp, judged over how many frames
-const NOBODY: ReadonlySet<number> = new Set();
+const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
@@ -48,7 +48,7 @@ const screens = createScreens(ui, {
   again() { if (match?.friends || name === 'end' && inRoom) toRoom(); else play(); },
   card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
   resign() { match?.session.send({ t: 'resign' }); },
-  sound: on => sounds.turn(on), soundOn: () => sounds.on,
+  sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
   friends: () => run({ t: 'make' }), enter: code => run({ t: 'join', code }),
   leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
   swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
@@ -167,10 +167,10 @@ function backdropUp(): void {
 const HOME_SEED = 12; // a green map
 
 function draw(dt: number): void {
-  if (backdrop) { backdrop.scene.play(backdrop.session.takeEvents()); backdrop.scene.draw(backdrop.session, NOBODY); return; }
+  if (backdrop) { sounds.live(null, NOWHERE, dt); backdrop.scene.play(backdrop.session.takeEvents()); backdrop.scene.draw(backdrop.session, NOBODY); return; }
   if (!match) return;
   const { session, scene, hands, hud } = match, events = session.takeEvents(), v = session.view();
-  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center);
+  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center); sounds.live(v, scene.camera.center, dt);
   if (hud.alarmed()) sounds.play('alarm');
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');

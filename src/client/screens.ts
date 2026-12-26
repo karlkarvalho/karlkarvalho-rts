@@ -13,7 +13,7 @@ const TIPS_KEY = 'tres-eras.dicas';
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; retry(): void }
+export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -52,6 +52,10 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     return b;
   };
 
+  const musicText = el('span'), musicButton = button('secondary', '', () => { act.music(!act.musicOn()); paintMusic(); }, icon('music'), musicText);
+  const paintMusic = (): void => { const t = act.musicOn() ? T.musicOn : T.musicOff; say(musicText, t); musicButton.setAttribute('aria-label', t); };
+  paintMusic();
+
   const room = createRoom(root, act), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
   const friends = plainButton(T.friends, act.friends), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
   const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), soundButton('round home-sound'));
@@ -84,7 +88,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   // The match goes on behind the menu, as it must against somebody else.
   const resume = (): void => dialog.close();
   const dialog = el('dialog', 'panel'), pages = { menu: el('div', 'page'), sure: el('div', 'page') };
-  pages.menu.append(el('h2', '', T.menu), primary(T.resume, resume), soundButton('secondary'), plainButton(T.resign, () => { pages.menu.hidden = true; pages.sure.hidden = false; }));
+  pages.menu.append(el('h2', '', T.menu), primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), plainButton(T.resign, () => { pages.menu.hidden = true; pages.sure.hidden = false; }));
   pages.sure.append(el('h2', '', T.resignSure), el('p', '', T.resignWhy), primary(T.keepPlaying, resume), button('secondary danger', T.resign, () => { resume(); act.resign(); }, el('span', '', T.resign)));
   dialog.append(pages.menu, pages.sure);
   dialog.addEventListener('click', e => { if (e.target === dialog) resume(); });

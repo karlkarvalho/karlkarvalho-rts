@@ -40,7 +40,7 @@ export const T = {
   tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
   resume: 'Continuar', resign: 'Desistir', resignSure: 'Desistir da partida?', resignWhy: 'A tua vila cai e o adversário ganha.', keepPlaying: 'Continuar a jogar',
-  sound: 'Som', soundOn: 'Som ligado', soundOff: 'Som desligado',
+  sound: 'Som', soundOn: 'Som ligado', soundOff: 'Som desligado', musicOn: 'Música ligada', musicOff: 'Música desligada',
   victory: 'Vitória', defeat: 'Derrota', draw: 'Empate',
   ending: {
     conquest: { won: 'O Centro da Vila adversário caiu', lost: 'O teu Centro da Vila caiu' },
