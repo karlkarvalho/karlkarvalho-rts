@@ -104,7 +104,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   /** No rematch with whoever leaves, and the other is told. */
   function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
   function again(p: Person): void {
-    const x = p.rematch; if (!x || x.want.has(p)) return;
+    const x = p.rematch; if (!x) { if (!p.playing) tell(p, { t: 'alone' }); return; } if (x.want.has(p)) return;
     x.want.add(p);
     if (x.want.size < 2) { for (const o of x.two) if (o !== p) tell(o, { t: 'wants' }); return; }
     const [a, b] = x.two; a.rematch = b.rematch = null; begin([a, b], [a.name, b.name], [0, 1], 'free', null);
@@ -135,7 +135,11 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   }
 
   // People -----------------------------------------------------------------------------------
+  /** Takes a civilization. Another one changes the match to come, so whoever was ready may think again. */
+  function side(p: Person, raw: unknown): void { const civ = cleanCiv(raw); if (!civ || civ === p.civ) return; p.civ = civ; if (p.room && !p.room.playing) unsettle(p.room); }
   function greet(line: Line, m: Record<string, unknown>): void {
+    // A page of the first version says nothing while it searches: a room takes it out of the search, and then it shows why.
+    if (m.v === 1) line.send({ t: 'room', room: { code: '', mode: 'free', seats: [], me: 0, count: null, playing: false } });
     if (m.v !== PROTOCOL) { line.send({ t: 'no', why: 'version', back: false }); return; }
     if (typeof m.token !== 'string' || m.token.length < 16 || m.token.length > 64 || lines.has(line)) return;
     let p = people.get(m.token);
@@ -146,7 +150,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; old.send({ t: 'moved' }); old.close(); }
     p.name = cleanName(m.name) || p.name || `Jogador${100 + Math.floor(rng() * 900)}`;
     if (m.look !== undefined) p.look = cleanLook(m.look);
-    p.civ = cleanCiv(m.civ) ?? p.civ;
+    side(p, m.civ);
     p.line = line; p.absent = 0; lines.set(line, p);
     hello(p);
     const { room, playing } = p;
@@ -165,9 +169,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     switch (m.t) {
       case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
       case 'as': {
-        p.look = cleanLook(m.look); const civ = cleanCiv(m.civ);
-        // Another civilization changes the match to come, so whoever was ready may think again.
-        if (civ && civ !== p.civ) { p.civ = civ; if (r && !r.playing) unsettle(r); }
+        p.look = cleanLook(m.look); side(p, m.civ);
         if (r) show(r); break;
       }
       case 'again': again(p); break;

@@ -63,6 +63,13 @@ test('four friends meet by the link, play everyone against everyone, and go back
   await button(d, 'Início').click(); await expect(seats(a)).toHaveCount(3);
 });
 
+test('a match counts for whoever falls and leaves before its end', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b, c] = await party(browser, ['Rita', 'Bruno', 'Marta_77']); await expect(seats(a)).toHaveCount(3); for (const p of [a, b, c]) await button(p, 'Pronto').click(); await inMatch(a, b, c);
+  await giveUp(c); await c.locator('dialog[open]').getByRole('button', { name: 'Sair', exact: true }).click(); await expect.poll(() => scene(c)).toBe('home');
+  expect(await c.evaluate(() => (JSON.parse(localStorage.getItem('tres-eras.perfil') ?? '{}') as { played?: number }).played)).toBe(1); expect((await view(a)).result).toBeNull();
+});
+
 test('two friends side by side in teams, and one gives up', async ({ browser }) => {
   test.setTimeout(90_000);
   const [a, b] = await party(browser, ['Rita', 'Bruno']); await expect(seats(a)).toHaveCount(2);
@@ -70,8 +77,8 @@ test('two friends side by side in teams, and one gives up', async ({ browser }) 
   await expect(a.locator('.team')).toHaveCount(2); await a.screenshot({ path: `${SHOTS}/21-sala-equipas.png` });
   await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
   const shared = await a.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.some(u => u.owner === 1) && !v.units.some(u => u.owner > 1); }); expect(shared).toBe(true);
-  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
-  await button(a, 'Mensagens').click(); await a.screenshot({ path: `${SHOTS}/37-mensagens.png` }); await button(a, 'Fechar').first().click();
+  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(button(b, 'Mensagens')).toBeEnabled({ timeout: 4000 }); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
+  await button(a, 'Mensagens').click(); for (const w of [844, 667]) { await a.setViewportSize({ width: w, height: 375 }); await expect(button(a, 'Bom jogo!')).toBeInViewport({ ratio: 1 }); } await a.setViewportSize({ width: 844, height: 390 }); await a.waitForTimeout(600); await a.screenshot({ path: `${SHOTS}/37-mensagens.png` }); await button(a, 'Fechar').first().click();
   await giveUp(b); await expect(b.getByText('Desististe da partida')).toBeVisible(); await button(b, 'Voltar à sala').click(); await expect(b.getByText(/ainda decorre/)).toBeVisible();
   const before = (await view(a)).tick; await expect.poll(async () => (await view(a)).tick).toBeGreaterThan(before + 5); expect((await view(a)).result).toBeNull();
 });

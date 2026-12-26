@@ -9,6 +9,7 @@ import { ask, choice, createRoom, type RoomActions } from './room';
 import { PLAYER_COLORS } from './scene/paint';
 import type { Standing } from './challenges';
 import { type Lesson, LESSONS } from './guide';
+import { endedBy } from './profile';
 import type { Gain, Profile } from './profile';
 import { createCivScreen } from './civscreen';
 import type { Pictures } from './pictures';
@@ -32,7 +33,7 @@ export interface Screens {
   /** The menus' pictures are ready. */
   pictures(p: Pictures): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
-  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[]): void;
+  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean): void;
   /** How asking `rival` for a rematch stands. */
   rematch(state: RematchState, rival: string): void;
   /** The end for whoever gave up while the others go on. */
@@ -146,9 +147,9 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
     pictures: p => civs.pictures(p),
-    end(v, names, friends, gain, list) {
+    end(v, names, friends, gain, list, gaveUp) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
-      words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost']);
+      words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[endedBy(r.reason, won, gaveUp)][won ? 'won' : 'lost']);
       say(againText, T.rematch.open); again2.setAttribute('aria-label', T.rematch.open); other.hidden = friends; side.hidden = gainBox.hidden = false;
       say(gainLevel, T.level(gain.to.level)); say(gainWords, T.xp(gain.xp)); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
       aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
@@ -168,7 +169,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     },
     menu() { listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
     get newcomer() { return !guided; },
-    lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; say(tipText, T.lessons[l]); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
+    lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
     aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; if (show) listAims(aimList); },
     update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
     closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); civs.close(); tip.hidden = aimBox.hidden = true; },

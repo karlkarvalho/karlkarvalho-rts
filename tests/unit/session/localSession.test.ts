@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { localSession } from '../../../src/session/localSession';
 
 describe('localSession', () => {
+  it('can seat the player second, as the server does', () => {
+    const s = localSession(1, undefined, false, ['norse', 'moors'], 1), v = s.view(); expect(s.me).toBe(1); expect(v.me).toMatchObject({ id: 1, civ: 'moors' }); expect(s.send({ t: 'train', kind: 'villager' })).toBeNull();
+    for (let i = 0; i < 300; i++) s.update(0.1); expect(s.view().units.filter(u => u.owner === 1).length).toBe(6);
+  });
   it('moves at 10 steps a second, never more than a quarter second at a time', () => {
     const s = localSession(1);
     s.update(0.1); expect(s.view().tick).toBe(1);

@@ -14,5 +14,5 @@
     { "id": "feudalBy", "group": "pace", "goal": 1, "by": 240 },
     { "id": "castleBy", "group": "pace", "goal": 1, "by": 420 }
   ],
-  "rematch": { "asks_first": 0.35, "leaves": 0.2, "answer": [1.2, 3.8], "asks_after": [2, 6], "leaves_after": [7, 20] }
+  "rematch": { "asks_first": 0.35, "leaves": 0.2, "refuses": 0.15, "answer": [1.2, 7], "asks_after": [2, 6], "leaves_after": [7, 20] }
 }

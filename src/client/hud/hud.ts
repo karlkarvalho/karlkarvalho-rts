@@ -12,6 +12,7 @@ import { PLAYER_COLORS } from '../scene/paint';
 import { T, why } from '../strings';
 import { button, el, icon, say } from './dom';
 import type { Saying } from '../../net/protocol';
+import online from '../../../data/online.json' with { type: 'json' };
 import { buildingPanel, buildMenu, type Menu, type MenuHost, talkMenu, trainMenu, villagerMenu } from './menus';
 import { createMinimap } from './minimap';
 
@@ -34,6 +35,7 @@ export interface Hud {
   dispose(): void;
 }
 /** What only some matches have. */
+const HUSH = online.speak * 1000 + 300; // milliseconds
 export interface HudExtras { /** Says something to the others, among friends. */ speak?(what: Saying, at: Vec): void }
 
 /** The player's own points. */
@@ -69,7 +71,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const corner = el('div', 'corner', '', map.el, el('div', 'time panel', '', clock, el('span', 'scores', '', scoreMine, scoreTheirs)));
   const menuButton = button('round menu-button', T.menu, openMenu, icon('menu'));
   const { speak } = extras, partner = s.view().others.some(o => o.team === s.view().me.team);
-  const talkButton = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talkMenu(host, partner, w => speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }))); }, icon('talk')) : null;
+  /** The server lets nobody speak again at once, so the button rests too. */
+  const hush = (): void => { if (talkButton) { talkButton.disabled = true; setTimeout(() => { talkButton.disabled = false; }, HUSH); } };
+  const talkButton: HTMLButtonElement | null = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talkMenu(host, partner, w => { speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }); hush(); })); }, icon('talk')) : null;
   const top = el('div', 'top', '', stock, age, el('span', 'gap'), talkButton, menuButton, corner), heard = el('div', 'heard'); heard.setAttribute('role', 'log');
 
   // Below: the economy under the left thumb, the army under the right.

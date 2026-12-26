@@ -3,9 +3,8 @@
 
 import data from '../../data/progress.json' with { type: 'json' };
 import { CHOICES, cleanLook, type Look, LOOK_PARTS, PLAIN } from '../net/look';
-
 import { CIVS, cleanCiv } from '../sim/civs';
-import type { Civ } from '../sim/types';
+import type { Civ, Result } from '../sim/types';
 
 const KEY = 'tres-eras.perfil';
 /** What is kept. */
@@ -42,13 +41,16 @@ export function worth(o: Outcome): number {
   return Math.round(o.points / data.xp.points_per_xp) + (played ? data.xp.challenge * o.challenges : 0) + (played && !o.resigned ? data.xp.play : 0) + (played && o.won ? data.xp.win : 0);
 }
 
+/** Why a match ended, for this player: only whoever gave up is told so. */
+export function endedBy(reason: Result['reason'], won: boolean, gaveUp: boolean): Result['reason'] { return reason === 'resign' && !won && !gaveUp ? 'conquest' : reason; }
+
 const fresh = (): Kept => ({ xp: 0, played: 0, won: 0, challenges: 0, best: 0, fastest: null, run: 0, longestRun: 0, look: { ...PLAIN }, civ: CIVS[0] });
 
 /** Reads the profile kept on this phone, or starts one. */
 export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Profile {
   const now = fresh();
   try {
-    const raw = JSON.parse(store.getItem(KEY) ?? '{}') as Record<string, unknown>, count = (x: unknown): number => typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0;
+    const raw = JSON.parse(store.getItem(KEY) ?? '{}') as Record<string, unknown>, count = (x: unknown): number => typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.min(1e9, Math.floor(x)) : 0;
     for (const k of ['xp', 'played', 'won', 'challenges', 'best', 'run', 'longestRun'] as const) now[k] = count(raw[k]);
     now.fastest = count(raw.fastest) || null; now.look = cleanLook(raw.look); now.civ = cleanCiv(raw.civ) ?? CIVS[0];
   } catch { /* unreadable: start afresh */ }

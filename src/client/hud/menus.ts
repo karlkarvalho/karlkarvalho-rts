@@ -40,7 +40,7 @@ export function buildMenu(h: MenuHost): Menu {
         const b = balance.buildings[kind], n = mine.filter(x => x.kind === kind).length;
         // Away from the map, only age, number and price can stand in the way.
         const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : kind === 'farm' ? h.s.check({ t: 'buildFarm' }) : null;
-        c.set({ off: bad && (kind === 'farm' && bad === 'blocked' ? 'Sem lugar livre' : why(bad, { cost: b.cost, have: v.me.res, age: b.age })), note: T.buildingUse[kind], badge: n ? String(n) : undefined });
+        c.set({ off: bad && (kind === 'farm' && bad === 'blocked' ? 'Sem lugar livre' : why(bad, { cost: b.cost, have: v.me.res, age: b.age })), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
       }
     },
   };

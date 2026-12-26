@@ -35,6 +35,8 @@ import { STAGES } from './stage';
 
 const ANSWER = 1.5; // seconds the server has to say that nobody was found
 const AFTERMATH = 2.6; // seconds between a match's end and the last screen
+const PATIENCE = 120_000; // milliseconds the last screen waits for a rematch
+const AGAIN = 0.15; // seconds a rematch takes to load, as one from the server does
 const SLOW = 1 / 30, SAMPLE = 60, LOWEST = 1, STEP = 0.25; // when the picture gets less sharp, judged over how many frames
 const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 
@@ -42,13 +44,14 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = documen
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
 const self = createSelf(localStorage), profile = createProfile(localStorage);
 /** Who the match from Jogar is against; `here` when the computer plays them. */
-type Foe = { name: string; look: Look; civ: Civ | null; here: boolean };
+type Foe = { name: string; look: Look; civ: Civ | null; here: boolean; /** The player's own place against them. */ seat: 0 | 1 };
 /** A match on the server: its first news waits here until the models are loaded. */
 type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null; done: boolean };
+let again: { who: Foe; left: number } | null = null; // a rematch about to begin
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -66,7 +69,7 @@ const screens = createScreens(ui, {
   another: play, profile, sided() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); },
   dressed() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); if (backdrop) dressPlayers([profile.now.look]); },
   card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
-  resign() { match?.session.send({ t: 'resign' }); },
+  resign() { if (match) { match.gaveUp = true; match.session.send({ t: 'resign' }); } },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
   friends: () => run({ t: 'make' }), enter: code => run({ t: 'join', code }),
   leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
@@ -116,7 +119,7 @@ function hear(m: ToPage): void {
       if (name !== 'room') toRoom(); else showRoom(room);
       break;
     case 'out': inRoom = false; break;
-    case 'no': screens.note(''); if (search) { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } screens.sorry(T.sorry[m.why]); break;
+    case 'no': screens.note(''); if (search && m.why !== 'version') { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } screens.sorry(T.sorry[m.why]); break;
     case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
     case 'said': if (match && name === 'match') { match.hud.said(m.by, m.what, m.at); if (m.at) match.scene.mark(m.at, m.what === 'attack'); sounds.play('message'); } break;
     case 'stopped': if (search) search.asked = -1; break;
@@ -125,7 +128,7 @@ function hear(m: ToPage): void {
       if (match) leave();
       online = { go: m, news: [], session: null, done: false }; self.busy(true);
       if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
-      if (!m.friends) foe = { ...m.players[1 - m.me], here: false };
+      if (!m.friends) foe = { ...m.players[1 - m.me], here: false, seat: m.me as 0 | 1 };
       break;
     case 's': {
       const n: News = m; if (!online) break; if (n.d.end) online.done = true;
@@ -146,7 +149,9 @@ function arrive(): void {
 function go(to: ScreenName): void { name = to; screens.showScreen(to); }
 
 function leave(): void {
-  search = null; rematch = null;
+  search = null; rematch = null; again = null;
+  // Whoever has fallen, or leaves in the last moments, has played it all the same.
+  if (match) { const v = match.session.view(); if (v.result || !v.me.alive) count(false); }
   screens.closeAll();
   if (match) { match.hands.dispose(); match.hud.dispose(); match.scene.dispose(); match.session.dispose(); match = null; }
   if (backdrop) { backdrop.scene.dispose(); backdrop.session.dispose(); backdrop = null; }
@@ -171,19 +176,22 @@ function look(dt: number): void {
   if (!assets) { if (name !== 'loading') go('loading'); return; }
   const { foe: found, civ } = search;
   if (online) { search = null; go('loading'); arrive(); return; }
-  against({ name: found, look: opponents.look(), civ, here: true });
+  against({ name: found, look: opponents.look(), civ, here: true, seat: manual || Math.random() < 0.5 ? 0 : 1 });
 }
 /** A match against somebody played here. */
 function against(who: Foe): void {
-  foe = who; begin(localSession(nextSeed, undefined, screens.newcomer, [profile.now.civ, who.civ]), [self.name, who.name], false, [profile.now.look, who.look]);
+  const mine = { name: self.name, look: profile.now.look, civ: profile.now.civ }, two = who.seat ? [who, mine] : [mine, who];
+  foe = who; begin(localSession(nextSeed, undefined, screens.newcomer, two.map(x => x.civ), who.seat), two.map(x => x.name), false, two.map(x => x.look));
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
+/** The rematch, once its loading screen has been seen. */
+function resume(dt: number): void { if (again && (again.left -= dt) <= 0) { const { who } = again; again = null; against(who); } }
 function begin(session: Session, names: string[], friends: boolean, looks: Look[]): void {
   leave(); dressPlayers(looks); photograph(session.me);
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer ? createGuide() : null, aims = createChallenges(Math.random, lastAims); lastAims = aims.list.map(a => a.id);
-  match = { session, aims, guide, seen: -1, counted: false, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -195,8 +203,10 @@ function count(resigned: boolean): Gain | null {
   if (!match || match.counted) return null;
   match.counted = true;
   const v = match.session.view(), won = !!v.result?.winners.includes(match.session.me);
-  return profile.add({ won, resigned: resigned || (!won && v.result?.reason === 'resign'), points: Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), seconds: v.tick * TICK, challenges: match.aims.list.filter(a => a.done).length });
+  return profile.add({ won, resigned: resigned || match.gaveUp, points: Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), seconds: v.tick * TICK, challenges: match.aims.list.filter(a => a.done).length });
 }
+/** A last screen left open does not keep the other, or the server, waiting for ever. */
+function part(m: Match): void { setTimeout(() => { if (match === m && name === 'end' && rematch && rematch.state !== 'on') { rematch.hear('alone'); if (!foe?.here) hangUp(); } }, PATIENCE); }
 /** The first screen, over a map where the villagers are already at work. */
 function goHome(): void { hangUp(); leave(); go('home'); backdropUp(); }
 function backdropUp(): void {
@@ -217,14 +227,14 @@ function draw(dt: number): void {
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
     match.over += dt; if (match.over >= AFTERMATH) {
-      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
-      if (!match.friends) rematch ??= createRematch(foe?.here ?? true);
+      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
+      if (!match.friends) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); part(match); }
       if (online) { online = null; screens.note(''); if (!match.friends) self.busy(false); }
     }
   }
   if (online?.session === session) {
     for (const x of online.session.takeRefusals()) hud.toast(why(x.reason, { cost: 'kind' in x.command ? (x.command.t === 'train' ? balance.units[x.command.kind] : balance.buildings[x.command.kind]).cost : {}, have: v.me.res }));
-    if (link!.state === 'open') screens.note(v.tick === 0 ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
+    if (link!.state === 'open') screens.note(v.tick === 0 && match.friends ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
   }
   if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; sounds.play('defeat'); screens.fallen(); }
   if (v.tick !== match.seen) {
@@ -235,7 +245,8 @@ function draw(dt: number): void {
   screens.update(dt);
   if (name === 'end' && rematch) {
     rematch.update(dt); screens.rematch(rematch.state, foe?.name ?? '');
-    if (rematch.state === 'on' && foe?.here) { against(foe); return; }
+    if (rematch.state === 'on' && foe?.here) { const who = foe; leave(); screens.loading(1); go('loading'); again = { who, left: AGAIN }; return; }
+    if (rematch.state === 'alone' && foe && !foe.here && !match.friends && link?.state !== 'off') hangUp();
   }
   if (v.result) scene.linger(dt);
   hands.update(dt); hud.update(dt);
@@ -248,7 +259,7 @@ function frame(): void {
   last = now;
   if (document.hidden) return;
   (match ?? backdrop)?.session.update(dt);
-  look(Math.min(dt, 0.25)); arrive(); draw(Math.min(dt, 0.1));
+  look(Math.min(dt, 0.25)); resume(dt); arrive(); draw(Math.min(dt, 0.1));
   // A phone that cannot keep up gets a softer picture rather than a slower one.
   spent += dt;
   if (++frames < SAMPLE) return;
@@ -268,7 +279,7 @@ install({
   get drawn() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
   toScreen: at => match!.scene.camera.toScreen(at),
   press() {}, hold() {},
-  step(n = 1, show = true) { for (let i = 0; i < n; i++) (match ?? backdrop)?.session.update(TICK); look(TICK * n); arrive(); if (show) draw(TICK * n); },
+  step(n = 1, show = true) { for (let i = 0; i < n; i++) (match ?? backdrop)?.session.update(TICK); look(TICK * n); resume(TICK * n); arrive(); if (show) draw(TICK * n); },
 });
 go('home');
 // From a friend's link straight into the room; opened anew in the middle of something, back to it.

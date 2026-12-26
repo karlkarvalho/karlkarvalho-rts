@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newBot, PLANS } from '../../../src/bot/bot';
 import { createGuide, LESSONS } from '../../../src/client/guide';
+import { T } from '../../../src/client/strings';
+import { CIVS, kindFor } from '../../../src/sim/civs';
 import { addBuilding } from '../../../src/sim/map';
 import { step, startGame } from '../../../src/sim/step';
 import { viewFor } from '../../../src/sim/vision';
@@ -19,14 +21,19 @@ describe('the guided first match', () => {
     for (const b of [...s.buildings.values()]) if (b.kind === 'house') s.buildings.delete(b.id); expect(g.look(viewFor(s, 0))).toBe(false); expect(g.now).toBe('barracks');
   });
   /** When the other side's first soldier comes near, in seconds; the length of the look when none does. */
-  const near = (gentle: boolean, plan: number): number => {
+  const near = (gentle: boolean, plan: number, until = 3600): number => {
     const s = start(), bot = newBot(PLANS[plan], 5, gentle), home = s.players[0].base;
-    while (!s.result && s.tick < 3600) {
+    while (!s.result && s.tick < until) {
       step(s, s.tick % 10 ? [] : bot.think(viewFor(s, 1)).map(command => ({ player: 1, command })));
       if (s.tick % 10 === 0) for (const u of s.units.values()) if (u.owner === 1 && u.kind !== 'villager' && Math.hypot(u.pos.x - home.x, u.pos.y - home.y) < 14) return s.tick / 10;
     }
-    return 360;
+    return Infinity;
   };
-  it.each([0, 1, 2])('is played against somebody who leaves the player in peace for six minutes, plan %i', plan => expect(near(true, plan)).toBe(360));
+  it.each([0, 1, 2])('is played against somebody who leaves the player in peace for six minutes, plan %i', plan => expect(near(true, plan)).toBe(Infinity));
+  it('is still a match: that somebody comes in the end', () => expect(near(true, 0, 7000)).toBeLessThan(700));
+  it.each(CIVS)('speaks of the soldiers of %s', civ => {
+    expect(T.lessons.spearmen(civ)).toContain(T.troops[kindFor(civ, 'spearman')]);
+    for (const [b, k] of [['barracks', 'spearman'], ['range', 'archer'], ['stable', 'knight']] as const) expect(T.buildingUse(b, civ)).toBe(T.troops[kindFor(civ, k)]);
+  });
   it('is gentler than a match after it, where an early strike comes sooner', () => expect(near(false, 0)).toBeLessThan(360));
 });

@@ -1,10 +1,17 @@
 // Every word the player reads, in European Portuguese.
 
+import { kindFor } from '../sim/civs';
 import type { Saying } from '../net/protocol';
 import type { ChallengeId } from './challenges';
 import type { Lesson } from './guide';
 import type { BuildingKind, Civ, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
 
+/** What a building is for; one that trains names the player's own soldiers instead. */
+const USE = {
+    townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto', barracks: '', range: '',
+    stable: '', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
+  } satisfies Record<BuildingKind, string>;
+const TRAINS: Partial<Record<BuildingKind, UnitKind>> = { barracks: 'spearman', range: 'archer', stable: 'knight' };
 /** The names and lines of the game. */
 export const T = {
   title: 'Três Eras',
@@ -22,11 +29,9 @@ export const T = {
     townCenter: 'Centro da Vila', house: 'Casa', farm: 'Quinta', warehouse: 'Armazém', barracks: 'Quartel', range: 'Campo de tiro',
     stable: 'Estábulo', smith: 'Ferreiro', tower: 'Torre', workshop: 'Oficina de cerco', castle: 'Castelo',
   } satisfies Record<BuildingKind, string>,
-  buildingUse: {
-    townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto', barracks: 'Lanceiros', range: 'Arqueiros',
-    stable: 'Cavaleiros', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
-  } satisfies Record<BuildingKind, string>,
+  buildingUse: (k: BuildingKind, civ: Civ | null): string => { const role = TRAINS[k]; return role ? T.troops[kindFor(civ, role)] : USE[k]; },
   units: { villager: 'Aldeão', spearman: 'Lanceiro', archer: 'Arqueiro', knight: 'Cavaleiro', ram: 'Aríete', catapult: 'Catapulta', crossbow: 'Besteiro', berserker: 'Berserker', paladin: 'Paladino', horseArcher: 'Arqueiro montado' } satisfies Record<UnitKind, string>,
+  troops: { villager: 'Aldeões', spearman: 'Lanceiros', archer: 'Arqueiros', knight: 'Cavaleiros', ram: 'Aríetes', catapult: 'Catapultas', crossbow: 'Besteiros', berserker: 'Berserkers', paladin: 'Paladinos', horseArcher: 'Arqueiros montados' } satisfies Record<UnitKind, string>,
   beats: { villager: 'Recolhe e constrói', spearman: 'Vence cavaleiros', archer: 'Vence lanceiros', knight: 'Vence arqueiros', ram: 'Derruba edifícios', catapult: 'Vence grupos e edifícios', crossbow: 'Vence lanceiros', berserker: 'Vence cavaleiros', paladin: 'Vence arqueiros', horseArcher: 'Vence lanceiros' } satisfies Record<UnitKind, string>,
   civ: 'Civilização', chooseCiv: 'Escolhe a tua civilização', civs: { lusos: 'Lusos', norse: 'Nórdicos', franks: 'Francos', moors: 'Mouros' } satisfies Record<Civ, string>,
   civGift: { lusos: 'Recolhem mais 10% de madeira', norse: 'Treinam tropas 15% mais depressa', franks: 'Recolhem mais 10% de comida', moors: 'Recolhem mais 15% de ouro' } satisfies Record<Civ, string>,
@@ -61,9 +66,9 @@ export const T = {
   again: 'Jogar outra vez', home: 'Início',
   lessons: {
     villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',
-    spearmen: 'Quando o Quartel estiver pronto, toca em Treinar e pede 3 Lanceiros.', feudal: 'Junta 300 de comida e toca em Era Feudal, em cima. Ganhas tropas e edifícios novos.',
+    spearmen: (civ: Civ | null): string => `Quando o Quartel estiver pronto, toca em Treinar e pede 3 ${T.troops[kindFor(civ, 'spearman')]}.`, feudal: 'Junta 300 de comida e toca em Era Feudal, em cima. Ganhas tropas e edifícios novos.',
     relic: 'Toca em Todos e depois na taça dourada, a meio do mapa. Dá ouro e pontos a quem a segurar.', attack: 'Tens tropas? Toca em Atacar. Derruba o Centro da Vila adversário e ganhas.',
-  } satisfies Record<Lesson, string>, lessonOf: (n: number, all: number): string => `Passo ${n} de ${all}`, skip: 'Saltar', skipGuide: 'Saltar a explicação',
+  } satisfies Record<Lesson, string | ((civ: Civ | null) => string)>, lessonOf: (n: number, all: number): string => `Passo ${n} de ${all}`, skip: 'Saltar', skipGuide: 'Saltar a explicação',
   rematch: { open: 'Desforra', asked: (n: string): string => `À espera de ${n}`, wanted: 'Aceitar desforra', wants: (n: string): string => `${n} quer a desforra`, gone: (n: string): string => `${n} saiu` }, another: 'Outro adversário',
   profile: 'Perfil', level: (n: number): string => `Nível ${n}`, xp: (n: number): string => `+${n} de experiência`, toNext: (n: number): string => `Faltam ${n} para o próximo nível`,
   record: { played: 'Partidas', won: 'Vitórias', best: 'Melhor pontuação', fastest: 'Vitória mais rápida', run: 'Vitórias seguidas', challenges: 'Desafios cumpridos' }, newRecord: { best: 'Novo recorde de pontos', fastest: 'A tua vitória mais rápida' },

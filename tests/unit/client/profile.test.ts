@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createChallenges } from '../../../src/client/challenges';
-import { createProfile, levelOf, type Outcome, worth } from '../../../src/client/profile';
+import { createProfile, endedBy, levelOf, type Outcome, worth } from '../../../src/client/profile';
 import { createRematch } from '../../../src/client/rematch';
 import { startGame } from '../../../src/sim/step';
 import { makeRng } from '../../../src/sim/rng';
@@ -53,6 +53,13 @@ describe('the challenges of a match', () => {
   });
 });
 
+describe('a profile that was damaged', () => {
+  it('still opens', () => { const p = createProfile({ getItem: () => '{"xp":1e300,"best":1e300}', setItem: () => {} }); expect(p.level.level).toBeGreaterThan(100); expect(p.now.best).toBeLessThanOrEqual(1e9); });
+});
+describe('how a match is said to have ended', () => {
+  it('is giving up only for whoever gave up', () => { expect(endedBy('resign', false, true)).toBe('resign'); expect(endedBy('resign', false, false)).toBe('conquest'); expect(endedBy('resign', true, false)).toBe('resign'); expect(endedBy('time', false, false)).toBe('time'); });
+});
+
 describe('the civilization', () => {
   it('is one of the four from the start, and is remembered', () => {
     const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } };
@@ -67,8 +74,9 @@ describe('asking for a rematch', () => {
     const b = createRematch(false); b.hear('wants'); expect(b.state).toBe('wanted'); b.ask(); expect(b.state).toBe('on');
     const c = createRematch(false); c.hear('alone'); c.ask(); expect(c.state).toBe('alone');
   });
-  it('is answered by the computer within a few seconds, and never waits for ever', () => {
-    for (let k = 0; k < 60; k++) { const r = createRematch(true, makeRng(k)); r.ask(); r.update(1); expect(r.state).toBe('asked'); r.update(3); expect(r.state).toBe('on'); }
+  it('is answered by the computer in good time: mostly yes, and now and then it leaves instead', () => {
+    const ends = Array.from({ length: 200 }, (_, k) => { const r = createRematch(true, makeRng(k * 77)); r.ask(); r.update(1); expect(r.state).toBe('asked'); for (let i = 0; i < 150; i++) r.update(0.1); return r.state; });
+    const yes = ends.filter(e => e === 'on').length; expect(yes + ends.filter(e => e === 'alone').length).toBe(200); expect(yes).toBeGreaterThan(140); expect(yes).toBeLessThan(190);
   });
   it('is sometimes asked for by the computer, and sometimes it leaves', () => {
     const ends = Array.from({ length: 200 }, (_, k) => { const r = createRematch(true, makeRng(k * 77)); for (let i = 0; i < 300; i++) r.update(0.1); return r.state; });

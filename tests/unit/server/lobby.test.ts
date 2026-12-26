@@ -238,3 +238,18 @@ describe('the civilization of each', () => {
     begin(l, f); expect(['lusos', 'norse', 'franks', 'moors']).toContain(f[0].last('go')!.players[2].civ);
   });
 });
+
+describe('what the independent review found', () => {
+  it('stops the start when a page opened anew brings another civilization', () => {
+    const { l, f } = party(2); for (const x of f) x.say({ t: 'ready', on: true }); expect(f[0].room.count).toBe(3);
+    const third: Line & { heard: ToPage[] } = { heard: [], send(m) { this.heard.push(m); }, close() { /* nothing to close */ } };
+    l.hear(third, { t: 'hi', v: PROTOCOL, token: token(1), name: 'Amigo1', civ: 'moors' }); expect(f[0].room.count).toBeNull(); expect(f[0].room.seats.every(s => !s.ready)).toBe(true);
+  });
+  it('answers a wish for a rematch that can no longer be', () => {
+    const a = new Friend(lobby(), token(1), 'Rita'); a.say({ t: 'again' }); expect(a.last('alone')).toBeDefined();
+  });
+  it('gets a page of the first version out of its search, so that it shows why', () => {
+    const l = lobby(), heard: ToPage[] = [], old: Line = { send(m) { heard.push(m); }, close() { /* nothing to close */ } };
+    l.hear(old, { t: 'hi', v: 1, token: token(1), name: 'Rita', then: { t: 'find' } }); expect(heard.map(m => m.t)).toEqual(['room', 'no']); expect(heard[1]).toMatchObject({ why: 'version', back: false }); expect(l.size).toEqual({ rooms: 0, matches: 0, people: 0 });
+  });
+});

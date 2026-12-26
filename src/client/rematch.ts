@@ -23,11 +23,11 @@ export function createRematch(played: boolean, rng: () => number = Math.random):
   let asks = played && kind < D.asks_first ? between(D.asks_after) : Infinity, leaves = played && kind >= 1 - D.leaves ? between(D.leaves_after) : Infinity;
   return {
     get state() { return state; },
-    ask() { if (state === 'wanted') state = 'on'; else if (state === 'open') { state = 'asked'; if (played) answer = between(D.answer); } },
+    ask() { if (state === 'wanted') state = 'on'; else if (state === 'open') { state = 'asked'; if (played) { if (rng() < D.refuses) leaves = between(D.answer); else { answer = between(D.answer); leaves = Infinity; } } } },
     hear(what) { if (state === 'on') return; if (what === 'alone') state = 'alone'; else state = state === 'asked' ? 'on' : 'wanted'; },
     update(dt) {
       answer -= dt; asks -= dt; leaves -= dt;
-      if (state === 'asked' && answer <= 0) state = 'on'; else if (state === 'open' && leaves <= 0) state = 'alone'; else if (state === 'open' && asks <= 0) state = 'wanted';
+      if (state === 'asked' && answer <= 0) state = 'on'; else if ((state === 'open' || state === 'asked') && leaves <= 0) state = 'alone'; else if (state === 'open' && asks <= 0) state = 'wanted';
     },
   };
 }
