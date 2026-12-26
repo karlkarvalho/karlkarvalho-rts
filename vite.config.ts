@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => ({
   // The game's page only: other pages in the project (one-shots in prototypes/)
   // are not scanned for packages.
   optimizeDeps: { entries: ['index.html'] },
+  // With the game server also running (npm run server), rooms work here too.
+  server: { proxy: { '/jogo': { target: 'ws://localhost:8080', ws: true } } },
   build: {
     outDir: mode === 'single' ? 'dist-single' : 'dist',
     emptyOutDir: true,

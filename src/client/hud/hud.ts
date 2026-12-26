@@ -7,6 +7,7 @@ import type { Session } from '../../session/session';
 import type { Controls } from '../controls';
 import type { Pictures } from '../pictures';
 import type { CameraRig } from '../scene/camera';
+import type { PlayerView } from '../../sim/vision';
 import { PLAYER_COLORS } from '../scene/paint';
 import { T, why } from '../strings';
 import { button, el, icon, say } from './dom';
@@ -27,8 +28,17 @@ export interface Hud {
   dispose(): void;
 }
 
+/** The player's own points. */
+const own = (v: PlayerView): number => Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0));
+/** The points of the player's side, and of the best of the others with the player who leads it. */
+export function standings(v: PlayerView): { mine: number; best: { points: number; id: number } } {
+  const mine = own(v) + v.others.reduce((n, o) => n + (o.team === v.me.team ? o.score : 0), 0), sides = new Map<number, { points: number; id: number; top: number }>();
+  for (const o of v.others) if (o.team !== v.me.team) { const x = sides.get(o.team) ?? { points: 0, id: o.id, top: -1 }; x.points += o.score; if (o.score > x.top) { x.top = o.score; x.id = o.id; } sides.set(o.team, x); }
+  return { mine, best: [...sides.values()].reduce((a, b) => b.points > a.points ? b : a) };
+}
+
 /** Builds the interface. `openMenu` is for the button that leads out of the match. */
-export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Controls, pics: Pictures, foe: string, openMenu: () => void): Hud {
+export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Controls, pics: Pictures, names: readonly string[], openMenu: () => void): Hud {
   const me = PLAYER_COLORS[s.me], hud = el('div', 'hud'); hud.style.setProperty('--mine', me);
   root.append(hud);
 
@@ -71,6 +81,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const line = el('div', 'toast panel'); line.hidden = true; line.setAttribute('role', 'status');
   let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
   const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
+  // Who is who, when there are more than two.
+  const who = el('div', 'who'), rows = names.length > 2 ? names.map((name, id) => { const n = el('b'), row = el('span', id === s.me ? 'me' : '', '', el('i'), el('span', '', name), n); row.style.setProperty('--c', PLAYER_COLORS[id]); who.append(row); return { id, row, n }; }) : [];
+  corner.append(who);
   hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, line));
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
@@ -102,8 +115,10 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     say(pop, `${v.pop}/${v.popCap}`); pop.classList.toggle('full', v.pop >= v.popCap && v.popCap < balance.popMax);
     const t = Math.ceil(v.timeLeft - 1e-6);
     say(clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`); clock.classList.toggle('late', v.timeLeft <= balance.matchSeconds - balance.warningSeconds);
-    const total = Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), best = v.others.filter(o => o.team !== v.me.team).reduce((a, b) => b.score > a.score ? b : a);
-    say(scoreMine, String(total)); say(scoreTheirs, String(best.score)); scoreMine.style.color = me; scoreTheirs.style.color = PLAYER_COLORS[best.id];
+    const { mine, best } = standings(v);
+    say(scoreMine, String(mine)); say(scoreTheirs, String(best.points)); scoreMine.style.color = me; scoreTheirs.style.color = PLAYER_COLORS[best.id]; scoreTheirs.title = names[best.id] ?? '';
+    for (const { id, row, n } of rows) { const o = v.others.find(x => x.id === id); say(n, String(o ? o.score : own(v))); row.classList.toggle('out', !(o ?? v.me).alive); }
+    hud.classList.toggle('watching', !v.me.alive);
     if (v.me.age >= 2) { say(ageName, T.lastAge); say(ageNote, ''); age.className = 'age last'; age.setAttribute('aria-label', T.lastAge); }
     else if (v.me.ageLeft !== null) { say(ageName, `${T.ageOf[next]}: ${Math.ceil(v.me.ageLeft)} s`); say(ageNote, ''); ageFill.style.width = `${100 - v.me.ageLeft / balance.ages[next].time * 100}%`; age.className = 'age going'; age.setAttribute('aria-label', T.advancing[next]); }
     else { const bad = s.check({ t: 'advanceAge' }); ageFill.style.width = '0'; say(ageName, T.ageOf[next]); say(ageNote, bad ? ageWhy(bad) : 'Avançar'); age.className = bad ? 'age' : 'age ready'; age.setAttribute('aria-label', T.advanceTo[next]); }
@@ -151,8 +166,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
       for (const e of events) {
         const mine = e.player === v.me.id;
         if (e.t === 'underAttack' && mine) { trouble = e.at; if (quiet <= 0) { quiet = QUIET; troubleLeft = ALERT; rang = true; } }
-        else if (e.t === 'age') toast(T.newAge(mine, T.ageOf[mine ? v.me.age : v.others.find(o => o.id === e.player)?.age ?? 1], foe));
-        else if (e.t === 'relic') toast(T.relic(mine, foe));
+        else if (e.t === 'age') toast(T.newAge(mine, T.ageOf[mine ? v.me.age : v.others.find(o => o.id === e.player)?.age ?? 1], names[e.player!] ?? ''));
+        else if (e.t === 'relic') toast(T.relic(mine, names[e.player!] ?? ''));
         else if (e.t === 'built' && mine) toast(T.built(T.buildings[e.kind as BuildingKind]));
       }
     },

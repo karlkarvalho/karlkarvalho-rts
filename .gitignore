@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-single/
+dist-server/
 test-results/
 playwright-report/
 # Downloaded asset packs, as they came; the game ships only what tools/asset-pipeline makes of them.

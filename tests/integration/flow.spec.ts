@@ -32,8 +32,6 @@ const trees = (page: Page): Promise<string> => page.evaluate(() => (window.game!
 test('one touch on Jogar finds an opponent and leads to a match', async ({ page }) => {
   const errors = await open(page);
   await expect(page.getByRole('heading', { name: 'Três Eras' })).toBeVisible();
-  await expect(button(page, /Partida com amigos/)).toBeDisabled();
-  await expect(button(page, /Partida com amigos/)).toContainText('Em breve');
   await play(page);
   await expect(button(page, 'Construir')).toBeVisible();
   expect(errors).toEqual([]);

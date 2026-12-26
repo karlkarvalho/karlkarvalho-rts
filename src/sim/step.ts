@@ -9,7 +9,7 @@ import { separate } from './movement';
 import { stepProduction } from './production';
 import { stepRelic } from './relic';
 import { checkEnd } from './scoring';
-import type { Command, GameState, PlayerId } from './types';
+import type { Command, GameState, PlayerId, Reason } from './types';
 import { updateVision } from './vision';
 
 const LOOK_EVERY = 5; // steps between two looks round
@@ -21,12 +21,12 @@ export function startGame(opts: Parameters<typeof newGame>[0]): GameState {
   return s;
 }
 
-/** Moves a match on by one step, first carrying out the orders given. */
-export function step(s: GameState, commands: { player: PlayerId; command: Command }[]): void {
-  if (s.result) return;
+/** Moves a match on by one step, first carrying out the orders given; tells why each was refused, or null. */
+export function step(s: GameState, commands: { player: PlayerId; command: Command }[]): (Reason | null)[] {
+  if (s.result) return commands.map(() => 'gameOver');
   s.events = [];
-  for (const { player, command } of commands) applyCommand(s, player, command);
-  if (s.result) return;
+  const standing = s.players.filter(p => p.alive).length, answers = commands.map(({ player, command }) => applyCommand(s, player, command));
+  if (s.result) { updateVision(s); return answers; }
   stepProduction(s);
   stepConstruction(s);
   stepEconomy(s);
@@ -34,6 +34,8 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   separate(s);
   stepRelic(s);
   s.tick++;
-  if (s.tick % LOOK_EVERY === 0) updateVision(s);
   checkEnd(s);
+  // Whoever has just fallen sees at once what they may see from now on.
+  if (s.tick % LOOK_EVERY === 0 || s.result || s.players.filter(p => p.alive).length < standing) updateVision(s);
+  return answers;
 }

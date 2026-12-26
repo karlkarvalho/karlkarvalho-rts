@@ -245,8 +245,9 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 
 - **Cliente:** TypeScript, Vite e Three.js, nas versões fixadas em
   `docs/engine-reference/web/VERSION.md`. Interface em HTML por cima do 3D.
-- **Servidor:** Node e TypeScript, com salas e WebSocket. Colyseus é a escolha proposta, por
-  já trazer salas, sincronização e regresso à partida.
+- **Servidor:** Node e TypeScript, com salas e WebSocket. Colyseus tinha sido proposto, mas
+  sincroniza um estado igual para todos; aqui cada jogador vê uma parte diferente, por isso as
+  salas e as mensagens são nossas, sobre a biblioteca `ws`.
 - **Regras:** módulo próprio, sem gráficos nem rede, usado pelo servidor e pelos testes.
 - **Divisão:** regras · bots · servidor (fila, salas, partidas) · cliente (ligação, cena,
   comandos, interface, som) · dados de equilíbrio · catálogo de modelos.

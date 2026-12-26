@@ -1,0 +1,103 @@
+// People on their own phones, against the real server: rooms, matches, and lost connections.
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type ChildProcess, spawn } from 'node:child_process';
+import type { PlayerView } from '../../src/sim/vision';
+
+// Up to four pages draw at once: too much for a processor alone, so these use the graphics card where there is one.
+test.use({ viewport: { width: 844, height: 390 }, launchOptions: { ...(process.env.PAGE_SHOT_BROWSER ? { executablePath: process.env.PAGE_SHOT_BROWSER } : { channel: 'chrome' }), args: ['--enable-gpu', '--ignore-gpu-blocklist'] } });
+const SHOTS = 'production/qa/evidence';
+let server: ChildProcess, home = '';
+test.beforeAll(async ({}, info) => {
+  const port = 18080 + info.workerIndex; home = `http://localhost:${port}/`;
+  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(port), ROOT: 'dist' } });
+  await new Promise<void>((done, fail) => { server.stdout!.on('data', d => { if (String(d).includes('Três Eras em')) done(); }); server.on('exit', () => fail(new Error('the server did not start'))); });
+});
+test.afterAll(() => { server.kill(); });
+
+const errors: string[] = [];
+test.beforeEach(() => { errors.length = 0; }); test.afterEach(() => { expect(errors).toEqual([]); });
+/** One person with a phone of their own. */
+async function phone(browser: Browser, name: string, at = ''): Promise<Page> {
+  const c = await browser.newContext({ viewport: { width: 844, height: 390 } });
+  await c.addInitScript(n => { if (!localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); localStorage.setItem('tres-eras.dicas', 'vistas'); }, name);
+  const p = await c.newPage(); p.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  await p.goto(home + at); return p;
+}
+const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name, exact: typeof name === 'string' });
+const scene = (p: Page): Promise<string> => p.evaluate(() => window.game!.scene);
+const view = (p: Page): Promise<{ tick: number; me: number; alive: boolean; units: number; size: number; result: PlayerView['result']; others: number }> => p.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, me: v.me.id, alive: v.me.alive, units: v.units.filter(u => u.owner === v.me.id).length, size: v.size, result: v.result, others: v.others.length }; });
+const inMatch = async (...all: Page[]): Promise<void> => { for (const p of all) { await expect.poll(() => scene(p), { timeout: 40_000 }).toBe('match'); await expect.poll(async () => (await view(p)).tick, { timeout: 40_000 }).toBeGreaterThan(3); } };
+async function party(browser: Browser, names: string[]): Promise<Page[]> {
+  const host = await phone(browser, names[0]); await button(host, 'Partida com amigos').click();
+  const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
+  return [host, ...await Promise.all(names.slice(1).map(async n => phone(browser, n, `?sala=${await code.textContent()}`)))];
+}
+const seats = (p: Page) => p.locator('.seat-words b');
+async function giveUp(p: Page): Promise<void> { await button(p, 'Menu').click(); await button(p, 'Desistir').first().click(); await button(p, 'Desistir').last().click(); }
+
+test('four friends meet by the link, play everyone against everyone, and go back to the room', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const all = await party(browser, ['Rita', 'Bruno', 'Zé Pedro', 'Marta_77']), [a, b, c, d] = all;
+  await expect(seats(a)).toHaveText(['Rita', 'Bruno', 'Zé Pedro', 'Marta_77'].sort(() => 0), { timeout: 20_000 }).catch(async () => expect((await seats(a).allTextContents()).sort()).toEqual(['Bruno', 'Marta_77', 'Rita', 'Zé Pedro']));
+  expect(b.url()).not.toContain('sala');
+  await button(b, 'Pronto').click(); await expect(a.locator('.is-ready')).toHaveCount(1); await a.screenshot({ path: `${SHOTS}/18-sala.png` });
+  for (const p of [a, c, d]) await button(p, 'Pronto').click();
+  await expect(a.getByText(/Começa em/)).toBeVisible(); await inMatch(...all);
+  expect(new Set((await Promise.all(all.map(view))).map(v => v.me)).size).toBe(4); expect(await view(a)).toMatchObject({ size: 88, others: 3, units: 5 });
+  await expect(a.locator('.who > span')).toHaveCount(4); await a.waitForTimeout(500); await a.screenshot({ path: `${SHOTS}/19-quatro-jogadores.png` });
+  // An order is seen at once by whoever gives it.
+  await button(b, 'Treinar').click().catch(() => {}); await b.keyboard.press('Escape');
+  await giveUp(d); await expect(d.getByText('A tua vila caiu')).toBeVisible(); await button(d, 'Ficar a ver').click(); await expect(d.getByText('Estás a assistir')).toBeVisible(); await expect(d.locator('.bottom')).toBeHidden(); expect((await view(a)).result).toBeNull();
+  await giveUp(c); await expect(c.getByText('A tua vila caiu')).toBeVisible(); await giveUp(b);
+  for (const p of all) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
+  await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(4); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });
+  await button(a, 'Voltar à sala').click(); await expect(seats(a)).toHaveCount(4); await button(c, 'Voltar à sala').click(); await expect(button(c, 'Pronto')).toBeEnabled();
+  await button(d, 'Início').click(); await expect(seats(a)).toHaveCount(3);
+});
+
+test('two friends side by side in teams, and one gives up', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await party(browser, ['Rita', 'Bruno']); await expect(seats(a)).toHaveCount(2);
+  await expect(button(b, 'Equipas')).toBeDisabled(); await button(a, 'Equipas').click(); await expect(b.locator('.team')).toHaveCount(2); await expect(seats(b)).toHaveText(['Rita', 'Bruno', 'Computador 1', 'Computador 2']);
+  await expect(a.locator('.team')).toHaveCount(2); await a.screenshot({ path: `${SHOTS}/21-sala-equipas.png` });
+  await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
+  const shared = await a.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.some(u => u.owner === 1) && !v.units.some(u => u.owner > 1); }); expect(shared).toBe(true);
+  await giveUp(b); await expect(b.getByText('Desististe da partida')).toBeVisible(); await button(b, 'Voltar à sala').click(); await expect(b.getByText(/ainda decorre/)).toBeVisible();
+  const before = (await view(a)).tick; await expect.poll(async () => (await view(a)).tick).toBeGreaterThan(before + 5); expect((await view(a)).result).toBeNull();
+});
+
+test('a lost connection finds its way back, and so does a page opened anew', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await party(browser, ['Rita', 'Bruno']); await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
+  await b.reload(); await inMatch(b); expect((await view(b)).me).toBe(1); expect((await view(b)).units).toBeGreaterThan(3);
+  const at = (await view(b)).tick; await expect.poll(async () => (await view(b)).tick).toBeGreaterThan(at + 5);
+});
+
+test('an order shows its effect at once, and stays', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await party(browser, ['Rita', 'Bruno']); await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
+  await button(a, 'Treinar').click(); const food = (): Promise<number> => a.evaluate(() => (window.game!.state as PlayerView).me.res.food), queue = (): Promise<number> => a.evaluate(() => { const v = window.game!.state as PlayerView; return v.buildings.filter(x => x.owner === v.me.id).reduce((n, x) => n + x.queue.length, 0); });
+  await a.keyboard.press('Escape'); await button(a, 'Fechar').click().catch(() => {}); await button(a, 'Aldeões').click(); const had = await food(); await a.locator('.sheet .card').first().click(); expect(await queue()).toBe(1); expect(await food()).toBeLessThan(had);
+  await a.waitForTimeout(700); expect(await queue()).toBe(1);
+});
+
+test('Jogar brings two people together when both are looking', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]);
+  await expect(a.locator('.versus .theirs')).toHaveText('Bruno', { timeout: 10_000 }); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
+  await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Jogar outra vez')).toBeVisible();
+});
+
+test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); await inMatch(a); expect((await view(a)).others).toBe(1);
+});
+
+test('a wrong code says so, a name can be changed, and an insult cannot', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'); await a.screenshot({ path: `${SHOTS}/22-inicio.png` });
+  await button(a, 'Tenho um código').click(); await a.getByRole('textbox', { name: 'Código da sala' }).fill('zzzz'); await a.screenshot({ path: `${SHOTS}/23-codigo.png` }); await a.keyboard.press('Enter');
+  await expect(a.getByText(/Essa sala não existe/)).toBeVisible({ timeout: 15_000 }); await button(a, 'Está bem').click();
+  await button(a, /Mudar/).click(); const box = a.getByRole('textbox', { name: 'A tua alcunha' }); await box.fill('merda'); await button(a, 'Guardar').click(); await expect(a.getByText('Escolhe outra alcunha')).toBeVisible(); await box.fill('Rainha Rita'); await button(a, 'Guardar').click(); await expect(a.locator('.nick b')).toHaveText('Rainha Rita');
+  await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Rainha Rita'], { timeout: 15_000 }); await expect(button(a, 'Pronto')).toBeDisabled();
+});

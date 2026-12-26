@@ -3,13 +3,16 @@
 import type { PlayerView } from '../sim/vision';
 import { T } from './strings';
 import { button, el, icon, say } from './hud/dom';
+import type { RoomView } from '../net/protocol';
+import { ask, choice, createRoom, type RoomActions } from './room';
+import { PLAYER_COLORS } from './scene/paint';
 
 const TIPS_KEY = 'tres-eras.dicas';
 
 /** Which screen is up. */
-export type ScreenName = 'home' | 'search' | 'loading' | 'match' | 'end';
+export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions { play(): void; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; retry(): void }
+export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -17,7 +20,20 @@ export interface Screens {
   failed(): void;
   /** Shows the search: how long it has gone on, and who was found once someone is. */
   search(seconds: number, found: string): void;
-  end(v: PlayerView, foe: string): void;
+  /** The last screen; `names` by player number, `friends` when they go back to their room. */
+  end(v: PlayerView, names: readonly string[], friends: boolean): void;
+  /** The end for whoever gave up while the others go on. */
+  gaveUp(): void;
+  room(r: RoomView): void;
+  code(): void;
+  /** Bad news, with a way back. */
+  sorry(text: string): void;
+  /** Out of a match that goes on: stay and watch, or leave. */
+  fallen(): void;
+  /** A line over everything, while it lasts; '' takes it away. */
+  note(text: string): void;
+  /** The player's name changed. */
+  named(): void;
   menu(): void;
   /** The first match's tips; nothing in later ones. */
   tips(): void;
@@ -35,15 +51,17 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     return b;
   };
 
-  const friends = el('button', 'secondary', '', el('span', '', T.friends), el('small', '', T.soon)); friends.disabled = true;
-  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends)), soundButton('round home-sound'));
+  const room = createRoom(root, act), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
+  const friends = plainButton(T.friends, act.friends), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
+  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), soundButton('round home-sound'));
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
   const wait = el('div', 'wait', '', el('div', 'panel wait-box', '', waitText, el('div', 'wait-bar', '', fill), again));
   const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
   const cancel = plainButton(T.cancel, act.home), look = el('div', 'wait', '', el('div', 'panel wait-box', '', lookText, el('div', 'look-dots', '', el('i'), el('i'), el('i')), clock, versus, cancel));
   lookText.setAttribute('role', 'status');
+  const againText = el('span', '', T.again), again2 = button('primary', T.again, act.again, againText);
   const table = el('table'), result = el('h1'), reason = el('p');
-  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, el('div', 'end-buttons', '', primary(T.again, act.play), plainButton(T.home, act.home))), table));
+  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, el('div', 'end-buttons', '', again2, plainButton(T.home, act.home))), table));
   const turn = el('div', 'turn', '', el('div', 'turn-phone'), el('h2', '', T.rotate), el('p', '', T.rotateWhy));
   for (const x of [home, look, wait, end]) x.hidden = true;
 
@@ -58,27 +76,42 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const tipText = el('p'), tip = el('div', 'tip panel', '', tipText, button('primary got', T.gotIt, () => next(), el('span', '', T.gotIt))); tip.hidden = true;
   let at = 0;
   function next(): void { if (++at < T.tips.length) tipText.textContent = T.tips[at]; else { tip.hidden = true; try { localStorage.setItem(TIPS_KEY, 'vistas'); } catch { /* shown again next time */ } } }
-  root.append(home, look, wait, end, tip, dialog, turn);
+  const news = el('p'), newsBox = ask(root, T.title, [news, choice('ok', T.ok)], () => {});
+  const out = ask(root, T.fallen, [el('p', '', T.fallenWhy), choice('stay', T.watch), choice('go', T.leave, 'secondary')], c => { if (c === 'go') act.home(); });
+  const line = el('div', 'note panel'); line.hidden = true; line.setAttribute('role', 'status');
+  root.append(home, look, wait, end, tip, dialog, line, turn);
+  const words = (kind: string, title: string, why: string): void => { end.dataset.result = kind; result.textContent = title; reason.textContent = why; };
+  const named = (): void => say(called, act.myName());
+  named();
 
   return {
-    showScreen(name) { home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = true; },
+    named, code: room.askCode,
+    room(r) { room.show(r); this.showScreen('room'); },
+    sorry(text) { say(news, text); if (!newsBox.open) newsBox.showModal(); },
+    fallen() { if (!out.open) out.showModal(); },
+    note(text) { say(line, text); line.hidden = !text; },
+    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); table.replaceChildren(); say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
+    showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = true; },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found) { say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
-    end(v, foe) {
+    end(v, names, friends) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
-      end.dataset.result = draw ? 'draw' : won ? 'won' : 'lost';
-      result.textContent = draw ? T.draw : won ? T.victory : T.defeat;
-      reason.textContent = draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost'];
+      words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost']);
+      const label = friends ? T.backToRoom : T.again; say(againText, label); again2.setAttribute('aria-label', label);
       const row = (name: string, mine: number | string, theirs: number | string, cls = ''): HTMLElement => { const h = el('th', '', name); h.scope = 'row'; return el('tr', cls, '', h, el('td', '', String(mine)), el('td', '', String(theirs))); };
       const other = v.others[0], total = Object.values(v.me.score).reduce((a, b) => a + b, 0);
       const column = (cls: string, text: string): HTMLElement => { const h = el('th', cls, text); h.scope = 'col'; return h; };
-      table.replaceChildren(el('thead', '', '', el('tr', '', '', el('td', '', T.points), column('mine', T.you), column('theirs', foe))),
+      if (v.others.length > 1) { // more than two: everyone in order, the winners first
+        const all = [{ id: v.me.id, team: v.me.team, score: Math.round(total) }, ...v.others].sort((a, b) => Number(r.winners.includes(b.id)) - Number(r.winners.includes(a.id)) || b.score - a.score);
+        const head = column('', T.total); head.style.textAlign = 'right';
+        table.replaceChildren(el('thead', '', '', el('tr', '', '', el('td', '', T.place), head)), el('tbody', '', '', ...all.map(p => { const h = el('th', p.id === v.me.id ? 'me' : '', names[p.id] ?? ''); h.scope = 'row'; h.style.color = PLAYER_COLORS[p.id]; return el('tr', r.winners.includes(p.id) ? 'winner' : '', '', h, el('td', '', String(p.score))); })));
+      } else table.replaceChildren(el('thead', '', '', el('tr', '', '', el('td', '', T.points), column('mine', T.you), column('theirs', names[other.id] ?? ''))),
         el('tbody', '', '', ...(Object.keys(T.score) as (keyof typeof T.score)[]).map(k => row(T.score[k], Math.round(v.me.score[k]), '')), row(T.total, Math.round(total), other.score, 'total')));
-      dialog.close(); this.showScreen('end');
+      this.closeAll(); this.showScreen('end');
     },
     menu() { pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
     tips() { let seen = false; try { seen = localStorage.getItem(TIPS_KEY) === 'vistas'; } catch { /* then show them */ } if (seen) return; at = 0; tipText.textContent = T.tips[0]; tip.hidden = false; },
-    closeAll() { if (dialog.open) dialog.close(); tip.hidden = true; },
+    closeAll() { for (const d of [dialog, out]) if (d.open) d.close(); room.closeAll(); tip.hidden = true; },
   };
 }

@@ -1,0 +1,15 @@
+{
+  "seats": 4,
+  "countdown": 3,
+  "loading": 30,
+  "botAfter": 10,
+  "pauseFor": 180,
+  "holdSeat": 180,
+  "ordersPerStep": 8,
+  "ordersWaiting": 40,
+  "matches": 12,
+  "people": 400,
+  "messagesPerSecond": 30,
+  "silence": 12,
+  "beat": 4
+}

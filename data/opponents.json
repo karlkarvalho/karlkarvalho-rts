@@ -1,5 +1,5 @@
 {
-  "wait": { "shortest": 2.5, "longest": 9 },
+  "wait": { "shortest": 5, "longest": 11 },
   "found": 2.2,
   "remember": 400,
   "first": ["Tiago", "Rita", "Duarte", "Mariana", "Joana", "Nuno", "Ines", "Bruno", "Carla", "Diogo", "Sofia", "Rui", "Marta", "Andre", "Vasco", "Filipa", "Hugo", "Leonor", "Pedro", "Catia", "Miguel", "Teresa", "Goncalo", "Sara", "Ricardo", "Lara", "Fabio", "Helena", "Simao", "Bia", "Rafa", "Matilde", "Xavier", "Luana", "Caio", "Lucas", "Thiago", "Camila", "Pablo", "Lucia", "Marco", "Elena", "Jonas", "Emma", "Leo", "Nina"],

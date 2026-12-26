@@ -2,13 +2,14 @@
 
 Jogo de estratégia em tempo real para o browser do telemóvel, inspirado em Age of Empires. Recolhe comida, madeira e ouro, constrói a tua vila, avança três eras e derrota o adversário em 10 a 12 minutos.
 
-**Etapa 1 (esta versão):** partida completa para um jogador. Adversários online, partidas com amigos, jogar sem ligação e sons gravados são as etapas seguintes; estão descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
+**Nesta versão:** "Jogar" encontra um adversário em segundos; "Partida com amigos" abre uma sala para 2 a 4 pessoas, por link ou código, todos contra todos ou em equipas. Jogar sem ligação e sons gravados são as etapas seguintes, descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
 
 ## Jogar no computador ou no telemóvel
 
 ```sh
 npm install
-npm run dev      # neste computador
+npm run dev      # neste computador, sem partidas online
+npm run server   # o jogo completo, com salas, em http://localhost:8080
 npm run phone    # e em qualquer telemóvel na mesma rede: abre o endereço "Network" que aparece
 ```
 
@@ -30,13 +31,15 @@ Os testes no browser usam o Chrome instalado; outro browser indica-se em `PAGE_S
 ./deploy.sh
 ```
 
-Publica o que está nesta pasta, no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION` e `SERVICE` mudam o destino.
+Publica o que está nesta pasta (a página e o servidor das partidas, num só processo), no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION` e `SERVICE` mudam o destino. As salas vivem na memória: publicar uma versão nova termina as partidas que estiverem a decorrer.
 
 ## Onde está cada coisa
 
 | Pasta | O que tem |
 |---|---|
 | `src/sim/` | As regras: recursos, construção, eras, combate, pontos. Sem ecrã nem relógio, sempre com o mesmo resultado |
+| `server/` | As salas e as partidas online: valida cada ordem e manda a cada um só o que pode ver |
+| `src/net/` | As mensagens entre a página e o servidor |
 | `src/bot/` | O adversário, com três estratégias |
 | `src/session/` | A ligação entre quem joga e a partida |
 | `src/client/` | Cena 3D, toques, interface, ecrãs, efeitos e sons |

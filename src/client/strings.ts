@@ -35,7 +35,7 @@ export const T = {
   toBattle: 'Ao ataque!', built: (b: string): string => `${b}: pronto`,
   newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
   relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
-  play: 'Jogar', friends: 'Partida com amigos', soon: 'Em breve', loading: 'A preparar o campo de batalha',
+  play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
   tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
@@ -52,6 +52,16 @@ export const T = {
   again: 'Jogar outra vez', home: 'Início',
   tips: ['Toca em Aldeões para treinares mais: são eles que apanham tudo.', 'Toca em Construir. Um Quartel abre a porta à era Feudal.', 'Toca numa tropa e depois no chão ou num inimigo.'],
   gotIt: 'Percebi',
+  room: 'Sala', roomCode: 'Código da sala', invite: 'Convidar', inviteText: (code: string): string => `Joga Três Eras comigo. Código da sala: ${code}`, copied: 'Link copiado', notCopied: (code: string): string => `Não deu para copiar. Diz-lhes o código: ${code}`,
+  free: 'Todos contra todos', teams: 'Equipas', team: ['Equipa 1', 'Equipa 2'],
+  ready: 'Pronto', notReady: 'Ainda não', isReady: 'Pronto', isNot: 'A preparar-se', isAway: 'Sem ligação', host: 'Anfitrião', freeSeat: 'Lugar livre', addBot: 'Juntar computador', removeBot: 'Tirar computador', removeAway: 'Libertar o lugar', swap: 'Trocar de equipa',
+  startsIn: (n: number): string => `Começa em ${n}`, waitFriends: 'Convida pelo menos um amigo', waitReady: 'Começa quando todos estiverem prontos', stillPlaying: 'A partida ainda decorre. Espera aqui pela próxima.', leave: 'Sair',
+  enterCode: 'Escreve o código da sala', join: 'Entrar', connecting: 'A ligar', reconnecting: 'Sem ligação. A tentar outra vez…', waitOthers: 'À espera dos outros jogadores', backToRoom: 'Voltar à sala',
+  sorry: {
+    unknown: 'Essa sala não existe ou já fechou. Confirma o código.', full: 'A sala está cheia: já são quatro.', playing: 'Essa sala está a meio de uma partida. Tenta daqui a pouco.',
+    busy: 'Há demasiada gente a jogar agora. Tenta daqui a pouco.', version: 'Há uma versão nova do jogo. Fecha-o e volta a abrir.', offline: 'Não foi possível ligar. Verifica a internet e tenta outra vez.', lost: 'A partida ou a sala já não existe.', moved: 'Abriste o jogo noutro sítio. Só dá para jogar num de cada vez.',
+  },
+  fallen: 'A tua vila caiu', fallenWhy: 'Os outros continuam. Queres ver como acaba?', watch: 'Ficar a ver', watching: 'Estás a assistir', ok: 'Está bem', place: 'Jogador',
   loadFailed: 'Não foi possível carregar o jogo. Verifica a ligação e tenta outra vez.', retry: 'Tentar outra vez',
 };
 

@@ -1,0 +1,72 @@
+// What the page and the server say to each other, and the check of all that comes from outside.
+
+import type { Command, PlayerId, Reason, Vec } from '../sim/types';
+import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, UPGRADES } from '../sim/types';
+import type { Delta } from './wire';
+
+/** Changes whenever an old page could no longer talk to a new server. */
+export const PROTOCOL = 1;
+/** The address of the server's socket. */
+export const SOCKET_PATH = '/jogo';
+/** How a room plays: everyone for themselves, or two against two. */
+export type Mode = 'free' | 'teams';
+
+/** One place in a room, in the order (and so the colours) of the match. */
+export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean }
+/** A room as its people see it. */
+export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number; /** Whole seconds to the start. */ count: number | null; playing: boolean }
+/** Who plays, by player number. */
+export interface Rival { name: string; team: number }
+
+/** From the page. */
+export type ToServer =
+  | { t: 'hi'; v: number; token: string; name: string }
+  | { t: 'name'; name: string }
+  | { t: 'make' } | { t: 'join'; code: string } | { t: 'leave' }
+  | { t: 'ready'; on: boolean } | { t: 'mode'; mode: Mode } | { t: 'swap'; id: number } | { t: 'bots'; add: boolean } | { t: 'drop'; id: number }
+  | { t: 'find' } | { t: 'stop' }
+  | { t: 'loaded' } | { t: 'do'; n: number; c: Command };
+
+/** Why a room cannot be entered. */
+export type Refusal = 'unknown' | 'full' | 'playing' | 'busy' | 'version';
+/** From the server. */
+export type ToPage =
+  /** `back` is true when a room or a match was waiting for them; it follows. */
+  | { t: 'hi'; name: string; back: boolean }
+  | { t: 'beat' }
+  | { t: 'room'; room: RoomView } | { t: 'out' }
+  | { t: 'no'; why: Refusal }
+  | { t: 'stopped' }
+  | { t: 'go'; id: number; me: PlayerId; players: Rival[]; friends: boolean; mode: Mode }
+  | { t: 's'; a: number; d: Delta; x?: [number, Reason][] }
+  /** The match goes on without them, or was given up by everyone. */
+  | { t: 'left' }
+  /** The same person opened the game elsewhere. */
+  | { t: 'moved' };
+
+const MOST_UNITS = 200;
+const isId = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
+const ids = (x: unknown): number[] | null => Array.isArray(x) && x.length > 0 && x.length <= MOST_UNITS && x.every(isId) ? [...new Set(x)] : null;
+const point = (x: unknown): Vec | null => {
+  const v = x as Vec | null;
+  return typeof v === 'object' && v !== null && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
+};
+const one = <T>(list: readonly T[], x: unknown): T | null => list.includes(x as T) ? x as T : null;
+
+/** The order rebuilt from only what an order has, or null when it is not one. */
+export function cleanCommand(raw: unknown): Command | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  switch (r.t) {
+    case 'move': { const units = ids(r.units), to = point(r.to); return units && to && { t: 'move', units, to }; }
+    case 'attack': { const units = ids(r.units); return units && isId(r.target) ? { t: 'attack', units, target: r.target } : null; }
+    case 'gather': { const units = ids(r.units); return units && isId(r.node) ? { t: 'gather', units, node: r.node } : null; }
+    case 'build': { const kind = one(BUILDING_KINDS, r.kind), at = point(r.at); return kind && at && Number.isInteger(at.x) && Number.isInteger(at.y) ? { t: 'build', kind, at } : null; }
+    case 'cancelBuild': case 'repair': return isId(r.building) ? { t: r.t, building: r.building } : null;
+    case 'train': { const kind = one(UNIT_KINDS, r.kind); return kind && { t: 'train', kind }; }
+    case 'priority': { const value = one(['balanced', ...RESOURCES] as const, r.value); return value && { t: 'priority', value }; }
+    case 'research': { const up = one(UPGRADES, r.up); return up && { t: 'research', up }; }
+    case 'attackNearest': case 'buildFarm': case 'advanceAge': case 'resign': return { t: r.t };
+    default: return null;
+  }
+}

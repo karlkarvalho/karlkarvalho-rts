@@ -28,6 +28,8 @@ export function updateVision(s: GameState): void {
   };
   for (const u of s.units.values()) light(grids.get(s.players[u.owner].team)!, u.pos, balance.units[u.kind].vision);
   for (const b of s.buildings.values()) light(grids.get(s.players[b.owner].team)!, middle(b), balance.buildings[b.kind].vision + balance.buildings[b.kind].size / 2);
+  // Nothing is hidden from a fallen team, nor from anyone once it is over.
+  for (const [team, g] of grids) if (s.result || !s.players.some(p => p.alive && p.team === team)) g.fill(1);
   for (const p of s.players) {
     const g = grids.get(p.team)!;
     p.visible.set(g);

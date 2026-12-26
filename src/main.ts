@@ -10,22 +10,32 @@ import { createOpponents, FOUND_FOR } from './client/opponents';
 import { type Pictures, takePictures } from './client/pictures';
 import { createRenderer, createScene, type Scene } from './client/scene/scene';
 import { createScreens, type ScreenName } from './client/screens';
+import { createSelf } from './client/self';
 import { createSounds } from './client/sound';
+import { createLink } from './client/link';
+import { T, why } from './client/strings';
+import { PROTOCOL, SOCKET_PATH, type ToPage, type ToServer } from './net/protocol';
+import { type News, type RemoteSession, remoteSession } from './session/remoteSession';
 import { clock, install, manual, params, seedFrom } from './hook';
 import { localSession } from './session/localSession';
 import type { Session } from './session/session';
-import { TICK } from './sim/balance';
+import type { RoomView } from './net/protocol';
+import { balance, TICK } from './sim/balance';
 import { STAGES } from './stage';
 
+const ANSWER = 1.5; // seconds the server has to say that nobody was found
 const AFTERMATH = 2.6; // seconds between a match's end and the last screen
 const SLOW = 1 / 30, SAMPLE = 60, LOWEST = 1, STEP = 0.25; // when the picture gets less sharp, judged over how many frames
 const NOBODY: ReadonlySet<number> = new Set();
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
-let search: { spent: number; takes: number; foe: string } | null = null;
+const self = createSelf(localStorage);
+/** A match on the server: its first news waits here until the models are loaded. */
+type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null };
+let search: { spent: number; takes: number; foe: string; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; foe: string; over: number };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -33,9 +43,77 @@ let nextSeed = seedFrom(Math.floor(Math.random() * 1e9) + 1);
 
 const screens = createScreens(ui, {
   play, home: goHome, retry: () => location.reload(),
+  again() { if (match?.friends || name === 'end' && inRoom) toRoom(); else play(); },
   resign() { match?.session.send({ t: 'resign' }); },
   sound: on => sounds.turn(on), soundOn: () => sounds.on,
+  friends: () => run({ t: 'make' }), enter: code => run({ t: 'join', code }),
+  leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
+  swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
+  myName: () => self.name,
+  rename(to) { if (!self.rename(to)) return false; link?.send({ t: 'name', name: self.name }); screens.named(); return true; },
+  async invite(code) {
+    const url = `${location.origin}${location.pathname}?sala=${code}`;
+    // A phone opens its own sheet, with the apps where the friends are.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ title: T.title, text: T.inviteText(code), url }); return 'shared'; } catch (e) { if ((e as Error).name === 'AbortError') return 'shared'; }
+    try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'failed'; }
+  },
 });
+
+// The line to the server. Opened from a file there is none, and only the bot is there to play.
+const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name }), hear, state => {
+  if (state === 'lost' && (inRoom || online)) screens.note(T.reconnecting);
+  if (state === 'lost' && search) { if (errand) { errand = null; search.asked = -1; link!.stop(); } return; } // no server: the search ends as it always can
+  if (state === 'lost' && errand) { errand = null; link!.stop(); goHome(); screens.sorry(T.sorry.offline); }
+}) : null;
+/** Goes to the server for something: a room, or a way into one. */
+function run(m: ToServer): void {
+  if (!link) { screens.sorry(T.sorry.offline); return; }
+  if (link.send(m)) return;
+  errand = m; screens.note(T.connecting); link.start(); link.wake();
+}
+/** Done with the server, until next time. */
+function hangUp(): void { if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
+function toRoom(): void { leave(); backdropUp(); if (room) screens.room(room); name = 'room'; }
+let room: RoomView | null = null;
+
+function hear(m: ToPage): void {
+  switch (m.t) {
+    case 'hi': {
+      const lost = !m.back && (inRoom || online); screens.note('');
+      if (errand) { const e = errand; errand = null; link!.send(e); if (search && e.t === 'find') search.asked = 0; } else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
+      else if (lost) { goHome(); screens.sorry(T.sorry.lost); } else if (!m.back && !search) hangUp();
+      break;
+    }
+    case 'room':
+      room = m.room; inRoom = true; self.busy(true);
+      if (name === 'match' || name === 'end' || online) break;
+      if (name !== 'room') toRoom(); else screens.room(room);
+      break;
+    case 'out': inRoom = false; break;
+    case 'no': screens.note(''); inRoom = false; if (search) { search.asked = -1; break; } if (m.why !== 'busy' || !room) { hangUp(); goHome(); } screens.sorry(T.sorry[m.why]); break;
+    case 'stopped': if (search) search.asked = -1; break;
+    case 'go':
+      if (online?.go.id === m.id) break; // the same match, after a break
+      if (match) leave();
+      online = { go: m, news: [], session: null }; self.busy(true);
+      if (search) { search.foe = m.players[1 - m.me].name; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
+      break;
+    case 's': {
+      const n: News = m; if (!online) break;
+      if (online.session) online.session.hear(n); else { if (n.d.size) online.news = []; online.news.push(n); }
+      break;
+    }
+    case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; name = 'end'; screens.gaveUp(); } break;
+    case 'moved': inRoom = false; online = null; link!.stop(); goHome(); screens.sorry(T.sorry.moved); break;
+  }
+}
+/** Puts the server's match on the screen once there is something to show and the means to. */
+function arrive(): void {
+  if (!online || online.session || !online.news.length || !assets || !pictures || search) return;
+  const { go: g, news } = online, session = online.session = remoteSession(g.me, m => { link!.send(m); }, news[0]);
+  for (const n of news.slice(1)) session.hear(n);
+  begin(session, g.players.map(p => p.name), g.friends); link!.send({ t: 'loaded' });
+}
 function go(to: ScreenName): void { name = to; screens.showScreen(to); }
 
 function leave(): void {
@@ -47,31 +125,37 @@ function leave(): void {
 /** Looks for an opponent, over the first screen's map; the match starts when one is found. */
 function play(): void {
   if (!backdrop) goHome();
-  search = { spent: 0, takes: opponents.wait(), foe: '' }; screens.search(0, ''); go('search');
+  search = { spent: 0, takes: opponents.wait(), foe: '', asked: -1 }; screens.search(0, ''); go('search');
+  if (link) { if (link.send({ t: 'find' })) search.asked = 0; else { errand = { t: 'find' }; link.start(); link.wake(); } }
 }
 /** Moves the search on. The models load meanwhile; only a slow connection ever sees them do it. */
 function look(dt: number): void {
   if (!search) return;
   search.spent += dt;
-  if (!search.foe && search.spent >= search.takes) { search.foe = opponents.name(); sounds.play('relic'); }
+  if (!search.foe && search.spent >= search.takes) {
+    // Somebody may be coming this very moment: the server has the last word, if it answers soon.
+    if (search.asked === 0 && link?.send({ t: 'stop' })) search.asked = search.spent;
+    if (search.asked <= 0 || search.spent - search.asked > ANSWER) { search.foe = opponents.name(); search.takes = search.spent; sounds.play('relic'); hangUp(); }
+  }
   screens.search(search.spent, search.foe);
-  if (search.spent < search.takes + FOUND_FOR) return;
+  if (!search.foe || search.spent < search.takes + FOUND_FOR) return;
   if (!assets) { if (name !== 'loading') go('loading'); return; }
   const { foe } = search;
-  begin(localSession(nextSeed), foe);
+  if (online) { search = null; go('loading'); arrive(); return; }
+  begin(localSession(nextSeed), [self.name, foe], false);
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
-function begin(session: Session, foe: string): void {
+function begin(session: Session, names: string[], friends: boolean): void {
   leave();
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, chosen() { sounds.play('tap'); } });
-  match = { session, scene, hands, foe, hud: createHud(ui, session, scene.camera, hands, pictures!, foe, () => screens.menu()), over: 0 };
+  match = { session, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu()), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.tips(); draw(0);
 }
 /** The first screen, over a map where the villagers are already at work. */
-function goHome(): void {
-  leave(); go('home');
-  if (!assets) return;
+function goHome(): void { hangUp(); leave(); go('home'); backdropUp(); }
+function backdropUp(): void {
+  if (!assets || backdrop) return;
   const session = localSession(HOME_SEED), scene = createScene(renderer, assets, session); scene.sharpness(sharp);
   const { camera } = scene; camera.zoom(1.25, { x: innerWidth / 2, y: innerHeight / 2 }); camera.pan(innerWidth * 0.2, 0);
   backdrop = { session, scene }; draw(0);
@@ -86,8 +170,13 @@ function draw(dt: number): void {
   if (hud.alarmed()) sounds.play('alarm');
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
-    match.over += dt; if (match.over >= AFTERMATH) { screens.end(v, match.foe); name = 'end'; }
+    match.over += dt; if (match.over >= AFTERMATH) { screens.end(v, match.names, match.friends); name = 'end'; if (online) { online = null; screens.note(''); if (!match.friends) hangUp(); } }
   }
+  if (online?.session === session) {
+    for (const x of online.session.takeRefusals()) hud.toast(why(x.reason, { cost: 'kind' in x.command ? (x.command.t === 'train' ? balance.units[x.command.kind] : balance.buildings[x.command.kind]).cost : {}, have: v.me.res }));
+    if (link!.state === 'open') screens.note(v.tick === 0 ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
+  }
+  if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; sounds.play('defeat'); screens.fallen(); }
   if (v.result) scene.linger(dt);
   hands.update(dt); hud.update(dt);
   scene.draw(session, hands.sel);
@@ -99,14 +188,15 @@ function frame(): void {
   last = now;
   if (document.hidden) return;
   (match ?? backdrop)?.session.update(dt);
-  look(Math.min(dt, 0.25)); draw(Math.min(dt, 0.1));
+  look(Math.min(dt, 0.25)); arrive(); draw(Math.min(dt, 0.1));
   // A phone that cannot keep up gets a softer picture rather than a slower one.
   spent += dt;
   if (++frames < SAMPLE) return;
   if (spent / frames > SLOW && sharp > LOWEST) { sharp = Math.max(LOWEST, sharp - STEP); (match ?? backdrop)?.scene.sharpness(sharp); }
   frames = 0; spent = 0;
 }
-document.addEventListener('visibilitychange', () => { last = clock.now(); frames = 0; spent = 0; sounds.sleep(document.hidden); });
+document.addEventListener('visibilitychange', () => { last = clock.now(); frames = 0; spent = 0; sounds.sleep(document.hidden); if (!document.hidden) link?.wake(); });
+addEventListener('online', () => link?.wake());
 addEventListener('resize', () => { (match ?? backdrop)?.scene.resize(); draw(0); });
 // The first touch anywhere is what lets a phone make sound; every button then clicks.
 addEventListener('pointerup', () => sounds.wake(), { capture: true });
@@ -118,15 +208,18 @@ install({
   get drawn() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
   toScreen: at => match!.scene.camera.toScreen(at),
   press() {}, hold() {},
-  step(n = 1, show = true) { for (let i = 0; i < n; i++) (match ?? backdrop)?.session.update(TICK); look(TICK * n); if (show) draw(TICK * n); },
+  step(n = 1, show = true) { for (let i = 0; i < n; i++) (match ?? backdrop)?.session.update(TICK); look(TICK * n); arrive(); if (show) draw(TICK * n); },
 });
 go('home');
+// From a friend's link straight into the room; opened anew in the middle of something, back to it.
+const invited = params.get('sala');
+if (invited) { history.replaceState(null, '', location.pathname); run({ t: 'join', code: invited }); } else if (link && self.wasBusy()) link.start();
 if (!manual) renderer.setAnimationLoop(frame);
 
 try {
   assets = await loadAssets(share => screens.loading(share));
   pictures = takePictures(renderer, assets);
   const asked = params.get('scene');
-  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked]), opponents.name());
-  else if (!search) goHome();
+  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked]), [self.name, opponents.name()], false);
+  else if (!search) backdropUp();
 } catch (e) { console.error(e); go('loading'); screens.failed(); }

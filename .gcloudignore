@@ -11,6 +11,7 @@ tools/
 node_modules/
 dist/
 dist-single/
+dist-server/
 test-results/
 playwright-report/
 .env
