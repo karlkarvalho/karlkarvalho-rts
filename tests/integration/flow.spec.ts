@@ -175,3 +175,24 @@ test('sound waits for a touch and keeps quiet when told to', async ({ page }) =>
   await button(page, 'Construir').click(); await button(page, /^Quinta/).click(); await step(page, 5);
   expect((await heard()).played).toBe(before);
 });
+
+/** Counts the sounds taken from the recordings, which are the only ones cut out of a long file. */
+async function countRecorded(page: Page, broken: boolean): Promise<() => Promise<{ recorded: number; played: number }>> {
+  await page.addInitScript(broken => {
+    const w = window as unknown as { recorded: number; played: number }; w.recorded = 0; w.played = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: [number?, number?, number?]) { w.played++; if ((this.buffer?.duration ?? 0) > 10) w.recorded++; return start.apply(this, a); };
+    if (broken) BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('cannot read this'));
+  }, broken);
+  return () => page.evaluate(() => { const w = window as unknown as { recorded: number; played: number }; return { recorded: w.recorded, played: w.played }; });
+}
+test('the music is played by recorded instruments', async ({ page }) => {
+  const heard = await countRecorded(page, false); await open(page); await play(page);
+  await expect.poll(async () => { await step(page, 5); return (await heard()).recorded; }, { timeout: 20_000 }).toBeGreaterThan(3);
+});
+test('a phone that cannot read the recordings still hears the game', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  const heard = await countRecorded(page, true); await open(page); await play(page);
+  await expect.poll(async () => { await step(page, 5); return (await heard()).played; }, { timeout: 20_000 }).toBeGreaterThan(3);
+  expect((await heard()).recorded).toBe(0); expect(errors).toEqual([]);
+});

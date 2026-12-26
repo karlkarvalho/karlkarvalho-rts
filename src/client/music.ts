@@ -1,8 +1,12 @@
-// The music, written here note by note and played by instruments made in code. A lute and a
-// flute keep company with the village; drums and horns come in as the fighting grows.
+// The music, written here note by note. A harp and a flute keep company with the village; drums
+// and horns come in as the fighting grows. The instruments are recordings; until those arrive,
+// others made in code play the same notes.
 // The page asks for a little more of it every frame; nothing is ever planned far ahead.
 
+import type { Recordings } from './recordings';
+
 const STEP = 0.205; // seconds of one eighth; six to a bar
+const LEVEL = { harp: 1.45, flute: 0.42, horn: 1.6, drum: 1.6, tambourine: 0.7 }; // the recorded instruments next to the ones made in code
 const BARS = 4, PART = 6 * BARS;
 /** The bottom note of each bar's chord, and whether its third is minor. */
 type Chord = readonly [root: number, minor: boolean];
@@ -35,8 +39,8 @@ export interface Music {
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
-/** Sets the instruments up; everything goes to `to`. */
-export function createMusic(ctx: BaseAudioContext, to: AudioNode, rng: () => number = Math.random): Music {
+/** Sets the instruments up; everything goes to `to`. Without `real` they are the ones made in code. */
+export function createMusic(ctx: BaseAudioContext, to: AudioNode, rng: () => number = Math.random, real?: Recordings): Music {
   const out = ctx.createGain(), hall = ctx.createConvolver(), wet = ctx.createGain(), calm = ctx.createGain(), war = ctx.createGain();
   const echo = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.5), ctx.sampleRate);
   for (const k of [0, 1]) { const d = echo.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = (rng() * 2 - 1) * (1 - i / d.length) ** 3.2; }
@@ -49,10 +53,12 @@ export function createMusic(ctx: BaseAudioContext, to: AudioNode, rng: () => num
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.setValueAtTime(vol, t + Math.max(attack, time - 0.12)); g.gain.linearRampToValueAtTime(0.0001, t + time); g.connect(into); return g;
   };
   const pluck = (t: number, midi: number, vol: number, into: AudioNode = calm): void => {
+    if (real?.play('harp', t + rng() * 0.012, vol * LEVEL.harp * (0.85 + rng() * 0.3), into, { midi })) return;
     const s = strings.reduce((a, b) => Math.abs(b.midi - midi) < Math.abs(a.midi - midi) ? b : a), b = ctx.createBufferSource(), g = ctx.createGain();
     b.buffer = s.buffer; b.playbackRate.value = 2 ** ((midi - s.midi) / 12); g.gain.value = vol * (0.85 + rng() * 0.3); b.connect(g).connect(into); b.start(t + rng() * 0.012);
   };
   const flute = (t: number, midi: number, time: number): void => {
+    if (real?.play('flute', t, LEVEL.flute, calm, { midi, time })) return;
     const g = swell(t, 0.07, time, 0.085, calm), o = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain(), shiver = ctx.createOscillator(), depth = ctx.createGain(), air = ctx.createBufferSource(), band = ctx.createBiquadFilter(), ag = ctx.createGain(), f = hz(midi);
     o.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.18; shiver.frequency.value = 5.2; depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(time, 0.5));
     shiver.connect(depth); depth.connect(o.frequency); air.buffer = hiss; air.loop = true; band.type = 'bandpass'; band.frequency.value = f * 2; band.Q.value = 2; ag.gain.value = 0.12;
@@ -64,10 +70,12 @@ export function createMusic(ctx: BaseAudioContext, to: AudioNode, rng: () => num
     for (const [m, d] of [[midi - 12, 0.4], [midi - 12, -0.4], [midi - 5, 0]]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m) + d; o.connect(low); o.start(t); o.stop(t + time + 0.02); }
   };
   const drum = (t: number, vol: number, high: boolean): void => {
+    if (real?.play(high ? 'tambourine' : 'drum', t, vol * (high ? LEVEL.tambourine : LEVEL.drum), war)) return;
     if (high) { const b = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); b.buffer = hiss; f.type = 'bandpass'; f.frequency.value = 1500 + rng() * 300; f.Q.value = 0.9; g.gain.setValueAtTime(vol * 0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); b.connect(f).connect(g).connect(war); b.start(t, rng() * 0.8); b.stop(t + 0.1); return; }
     const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(135, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.16); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36); o.connect(g).connect(war); o.start(t); o.stop(t + 0.38);
   };
   const horns = (t: number, midi: number, time: number, vol: number): void => {
+    if (real?.play('horn', t, vol * LEVEL.horn, war, { midi, time })) { for (const m of [midi + 7, midi + 12]) real.play('horn', t, vol * LEVEL.horn * 0.7, war, { midi: m, time }); return; }
     const g = swell(t, 0.05, time, vol, war), low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.setValueAtTime(350, t); low.frequency.linearRampToValueAtTime(1300, t + 0.12); low.connect(g);
     for (const m of [midi, midi + 7, midi + 12]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m) * (1 + (rng() - 0.5) * 0.004); o.connect(low); o.start(t); o.stop(t + time + 0.02); }
   };

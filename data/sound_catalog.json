@@ -1,0 +1,22 @@
+{
+  "about": "Which recordings the game uses and how they are cut. After a change: node tools/asset-pipeline/build-sounds.mjs. 'seconds' is how much of each is kept, 'level' how loud it plays next to the others.",
+  "effects": {
+    "chop": { "seconds": 0.35, "level": 1, "files": ["kenney-rpg/chop.ogg", "kenney-impact/impactWood_medium_000.ogg", "kenney-impact/impactWood_medium_001.ogg", "kenney-impact/impactWood_medium_002.ogg"] },
+    "pick": { "seconds": 0.45, "level": 1, "files": ["kenney-impact/impactMining_000.ogg", "kenney-impact/impactMining_001.ogg", "kenney-impact/impactMining_002.ogg", "kenney-impact/impactMining_003.ogg", "kenney-impact/impactMining_004.ogg"] },
+    "hammer": { "seconds": 0.35, "level": 1, "files": ["wood-metal/hammer_01.ogg", "wood-metal/hammer_02.ogg", "wood-metal/hammer_03.ogg", "wood-metal/wood_hammer_01.ogg", "wood-metal/wood_hammer_02.ogg"] },
+    "hit": { "seconds": 0.4, "level": 1, "files": ["wood-metal/metal_hit_01.ogg", "wood-metal/metal_hit_02.ogg", "wood-metal/metal_hit_03.ogg", "kenney-impact/impactMetal_medium_000.ogg", "kenney-impact/impactMetal_medium_001.ogg", "kenney-impact/impactPlate_medium_000.ogg", "kenney-impact/impactPlate_medium_001.ogg", "kenney-rpg/knifeSlice.ogg", "kenney-rpg/knifeSlice2.ogg"] },
+    "thud": { "seconds": 0.45, "level": 1, "files": ["kenney-impact/impactPunch_heavy_000.ogg", "kenney-impact/impactPunch_heavy_001.ogg", "kenney-impact/impactPunch_heavy_002.ogg"] },
+    "fall": { "seconds": 0.4, "level": 1, "files": ["kenney-rpg/dropLeather.ogg"] },
+    "planks": { "seconds": 0.6, "level": 1, "files": ["kenney-impact/impactPlank_medium_000.ogg", "kenney-impact/impactPlank_medium_001.ogg", "kenney-impact/impactWood_heavy_000.ogg", "kenney-impact/impactWood_heavy_001.ogg", "kenney-impact/impactWood_heavy_002.ogg", "kenney-rpg/doorClose_4.ogg"] },
+    "creak": { "seconds": 0.8, "level": 1, "files": ["kenney-rpg/creak2.ogg"] },
+    "bell": { "seconds": 1.1, "level": 1, "files": ["kenney-impact/impactBell_heavy_000.ogg", "kenney-impact/impactBell_heavy_001.ogg"] },
+    "coins": { "seconds": 0.9, "level": 1, "files": ["kenney-rpg/handleCoins.ogg", "kenney-rpg/handleCoins2.ogg"] }
+  },
+  "instruments": {
+    "harp": { "seconds": 2.2, "level": 1, "pitched": true, "files": ["vcsl/EWHarp_Normal_F#1_v2_RR1.wav", "vcsl/EWHarp_Normal_C2_v2_RR1.wav", "vcsl/EWHarp_Normal_F#2_v2_RR1.wav", "vcsl/EWHarp_Normal_C3_v2_RR1.wav", "vcsl/EWHarp_Normal_F#3_v2_RR1.wav", "vcsl/EWHarp_Normal_C4_v2_RR1.wav", "vcsl/EWHarp_Normal_F#4_v2_RR1.wav"] },
+    "flute": { "seconds": 2.4, "level": 1, "pitched": true, "files": ["vcsl/TenRecorder_SusVib_G3_rr1_Main.wav", "vcsl/TenRecorder_SusVib_B3_rr1_Main.wav", "vcsl/TenRecorder_SusVib_D4_rr1_Main.wav", "vcsl/TenRecorder_SusVib_F#4_rr1_Main.wav", "vcsl/TenRecorder_SusVib_A4_rr1_Main.wav", "vcsl/TenRecorder_SusVib_B4_rr1_Main.wav"] },
+    "horn": { "seconds": 1.7, "level": 1, "pitched": true, "files": ["vsco/MOHorn_sus_G1_v2_1.wav", "vsco/MOHorn_sus_A#1_v2_1.wav", "vsco/MOHorn_sus_D2_v2_1.wav", "vsco/MOHorn_sus_F2_v2_1.wav", "vsco/MOHorn_sus_A2_v2_1.wav", "vsco/MOHorn_sus_C3_v2_1.wav", "vsco/MOHorn_sus_D4_v1_1.wav"] },
+    "drum": { "seconds": 0.9, "level": 1, "files": ["vcsl/BDrumNew_hit_v3_rr1_Sum.wav", "vcsl/BDrumNew_hit_v3_rr2_Sum.wav", "vcsl/BDrumNew_hit_v5_rr1_Sum.wav"] },
+    "tambourine": { "seconds": 0.35, "level": 1, "files": ["vcsl/tamb3_rr1.wav", "vcsl/tamb3_rr2.wav", "vcsl/tamb3_rr3.wav"] }
+  }
+}

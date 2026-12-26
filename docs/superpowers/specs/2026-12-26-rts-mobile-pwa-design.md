@@ -252,7 +252,10 @@ Aliados partilham visão, não se ferem e não partilham recursos.
   fumo e fogo em edifícios danificados, queda do edifício, brilho ao avançar de era.
 - **Som:** só CC0 ou de produção própria. Uma ação, um som: cortar, minerar, martelar,
   espada, flecha, cavalo, impacto, queda, alerta, toque de era, vitória e derrota. Uma música
-  calma e outra de combate. A procura dos sons de trabalho ainda está por fazer.
+  calma e outra de combate.
+  Ferramentas, aço, quedas e instrumentos são gravações CC0 em dois ficheiros (cerca de
+  570 KB), pedidos ao primeiro toque; enquanto não chegam, ou se o telemóvel não os lê, ouve-se
+  o som feito em código. Flecha, pássaros, vento e toques continuam feitos em código.
 - As cores de jogador têm também um símbolo, para quem distingue mal as cores.
 - Cada ficheiro fica registado com origem e licença.
 

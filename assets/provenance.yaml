@@ -59,3 +59,17 @@
   licence: {id: CC0-1.0}
   date: 2026-12-26
   ships: true
+- path: assets/sounds/effects.m4a
+  origin: cc0
+  tool: "tools/asset-pipeline/build-sounds.mjs"
+  source: {vendor: "Kenney; rubberduck", product: "RPG Audio, Impact Sounds 1.0; 100 CC0 metal and wood SFX (opengameart.org/content/100-cc0-metal-and-wood-sfx), from the CC0-Public-Domain-Sounds collection at f2b6264", url: "https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true
+- path: assets/sounds/instruments.m4a
+  origin: cc0
+  tool: "tools/asset-pipeline/build-sounds.mjs"
+  source: {vendor: "Versilian Studios", product: "VCSL at 7f9e4b5 (harp, recorder, drum, tambourine); VSCO 2 Community Edition at 52ceb82 (horn)", url: "https://github.com/sgossner/VCSL"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true

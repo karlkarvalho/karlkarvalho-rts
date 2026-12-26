@@ -1,11 +1,13 @@
-// The sounds, the music and the air of the place, all made in code from noise and tones, so
-// there is nothing to download. Nothing sounds before the first touch: phones do not allow it.
+// The sounds, the music and the air of the place. Work, steel and instruments are recordings;
+// each has a stand-in made in code from noise and tones, heard until the recordings arrive.
+// Nothing sounds before the first touch: phones do not allow it.
 
 import { audioContext } from '../hook';
 import { balance } from '../sim/balance';
 import type { GameEvent, Vec } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 import { createMusic, type Music } from './music';
+import { createRecordings, type Effect, type Recordings } from './recordings';
 
 const KEY = 'tres-eras.som', MUSIC_KEY = 'tres-eras.musica';
 const AHEAD = 0.35; // seconds of music planned in advance
@@ -14,6 +16,7 @@ const MUSIC = 0.8, AIR = { meadow: 0.018, autumn: 0.03, snow: 0.05 } as const; /
 const HEAR = 22; // tiles from the middle of the screen where a sound has faded out
 const VOICES = 7, WINDOW = 0.12; // sounds that may start in so many seconds
 const LOUD = 0.5;
+const HORN = 4; // the recorded horn next to the one made in code
 
 /** One sound's name. */
 export type Sound = 'tap' | 'order' | 'hit' | 'arrow' | 'stone' | 'death' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
@@ -36,7 +39,7 @@ export interface Sounds {
 
 /** Makes the sounds, silent until woken. */
 export function createSounds(): Sounds {
-  let ctx: AudioContext | null = null, out: GainNode, hiss: AudioBuffer, on = true, musicOn = true, recent: number[] = [], music: Music | null = null, wind: GainNode, heat = 0, beat = 0, bird = 4;
+  let ctx: AudioContext | null = null, out: GainNode, hiss: AudioBuffer, on = true, musicOn = true, recent: number[] = [], music: Music | null = null, wind: GainNode, recordings: Recordings, heat = 0, beat = 0, bird = 4;
   const lastOf = new Map<Sound, number>();
   try { on = localStorage.getItem(KEY) !== 'nao'; musicOn = localStorage.getItem(MUSIC_KEY) !== 'nao'; } catch { /* private browsing: the sound is simply on */ }
 
@@ -52,25 +55,28 @@ export function createSounds(): Sounds {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + time);
     b.connect(f).connect(g).connect(out); b.start(t, Math.random()); b.stop(t + time + 0.02);
   };
-  const horn = (t: number, f: number, time: number, vol: number): void => { tone(t, f, f, time, vol, 'sawtooth'); tone(t, f * 1.005, f, time, vol * 0.6, 'triangle'); };
+  /** A recording, a little higher or lower each time; false when it is not here. */
+  const real = (name: Effect, t: number, v: number, rate = 1): boolean => recordings.play(name, t, v, out, { rate: rate * (0.94 + Math.random() * 0.12) });
+  // The recorded horn plays an octave down, where a real one is at home.
+  const horn = (t: number, f: number, time: number, vol: number): void => { if (recordings.play('horn', t, vol * HORN, out, { midi: 57 + 12 * Math.log2(f / 440), time })) return; tone(t, f, f, time, vol, 'sawtooth'); tone(t, f * 1.005, f, time, vol * 0.6, 'triangle'); };
   const make: Record<Sound, (t: number, v: number) => void> = {
     tap: (t, v) => tone(t, 520, 380, 0.06, 0.18 * v, 'triangle'),
     refused: (t, v) => { tone(t, 210, 170, 0.12, 0.2 * v, 'triangle'); },
     order: (t, v) => { tone(t, 440, 440, 0.07, 0.16 * v, 'triangle'); tone(t + 0.06, 660, 660, 0.09, 0.16 * v, 'triangle'); },
-    hit: (t, v) => { noise(t, 3200 + Math.random() * 1400, 1800, 0.09, 0.32 * v, 3); tone(t, 1500 + Math.random() * 500, 900, 0.11, 0.07 * v, 'square'); },
-    arrow: (t, v) => noise(t, 1400, 4200, 0.13, 0.2 * v, 2),
-    stone: (t, v) => { noise(t, 500, 1400, 0.3, 0.25 * v, 1); tone(t + 0.55, 120, 45, 0.35, 0.5 * v); },
-    death: (t, v) => { tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
-    built: (t, v) => { for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
-    collapse: (t, v) => { noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },
+    hit: (t, v) => { if (real('hit', t, v)) return; noise(t, 3200 + Math.random() * 1400, 1800, 0.09, 0.32 * v, 3); tone(t, 1500 + Math.random() * 500, 900, 0.11, 0.07 * v, 'square'); },
+    arrow: (t, v) => noise(t, 1400, 4200, 0.13, 0.6 * v, 2),
+    stone: (t, v) => { noise(t, 500, 1400, 0.3, 0.25 * v, 1); tone(t + 0.55, 120, 45, 0.35, 0.5 * v); real('thud', t + 0.55, v, 0.7); },
+    death: (t, v) => { if (real('thud', t, v * 0.35, 0.85)) { real('fall', t + 0.12, v * 0.35, 0.9); return; } tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
+    built: (t, v) => { if (real('hammer', t, v * 0.7)) { real('hammer', t + 0.16, v * 0.7); real('bell', t + 0.34, v * 0.3); return; } for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
+    collapse: (t, v) => { if (real('creak', t, v * 0.7, 0.8)) for (const [k, name] of (['planks', 'thud', 'planks', 'pick', 'planks', 'planks'] as const).entries()) real(name, t + 0.12 + k * 0.13, v * (1 - k * 0.1), 0.72); noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },
     alarm: (t, v) => { for (const k of [0, 0.24, 0.48]) horn(t + k, k === 0.24 ? 392 : 523, 0.2, 0.13 * v); },
     age: (t, v) => { [392, 523, 659, 784].forEach((f, i) => horn(t + i * 0.13, f, i === 3 ? 0.8 : 0.2, 0.11 * v)); },
-    relic: (t, v) => { [880, 1109, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.5, 0.13 * v)); },
+    relic: (t, v) => { real('coins', t, v * 0.8); [880, 1109, 1319].forEach((f, i) => tone(t + i * 0.09, f, f, 0.5, 0.13 * v)); },
     victory: (t, v) => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => horn(t + i * 0.16, f, i === 5 ? 1.2 : 0.22, 0.12 * v)); },
     defeat: (t, v) => { [392, 370, 330, 247].forEach((f, i) => horn(t + i * 0.3, f, i === 3 ? 1.2 : 0.35, 0.1 * v)); },
-    chop: (t, v) => { noise(t, 900 + Math.random() * 300, 420, 0.07, 0.5 * v, 2.5); tone(t, 210, 130, 0.07, 0.16 * v, 'triangle'); },
-    pick: (t, v) => { tone(t, 2300 + Math.random() * 500, 1900, 0.12, 0.05 * v, 'triangle'); noise(t, 2600, 1500, 0.05, 0.28 * v, 4); },
-    hammer: (t, v) => { noise(t, 1300 + Math.random() * 200, 800, 0.05, 0.42 * v, 4); tone(t, 330, 240, 0.05, 0.1 * v, 'square'); },
+    chop: (t, v) => { if (real('chop', t, v)) return; noise(t, 900 + Math.random() * 300, 420, 0.07, 0.5 * v, 2.5); tone(t, 210, 130, 0.07, 0.16 * v, 'triangle'); },
+    pick: (t, v) => { if (real('pick', t, v)) return; tone(t, 2300 + Math.random() * 500, 1900, 0.12, 0.05 * v, 'triangle'); noise(t, 2600, 1500, 0.05, 0.28 * v, 4); },
+    hammer: (t, v) => { if (real('hammer', t, v)) return; noise(t, 1300 + Math.random() * 200, 800, 0.05, 0.42 * v, 4); tone(t, 330, 240, 0.05, 0.1 * v, 'square'); },
     bird: (t, v) => { const f = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4), up = Math.random() < 0.5 ? 1.25 : 0.8; for (let i = 0; i < n; i++) tone(t + i * 0.11, f, f * up, 0.075, 0.035 * v); },
     message: (t, v) => { tone(t, 660, 660, 0.09, 0.16 * v, 'triangle'); tone(t + 0.09, 990, 990, 0.16, 0.14 * v, 'triangle'); },
   };
@@ -85,7 +91,7 @@ export function createSounds(): Sounds {
         ctx = audioContext(); out = ctx.createGain(); out.gain.value = on ? LOUD : 0;
         const squeeze = ctx.createDynamicsCompressor(); out.connect(squeeze).connect(ctx.destination);
         hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        music = createMusic(ctx, out); music.volume(musicOn ? MUSIC : 0);
+        recordings = createRecordings(ctx); music = createMusic(ctx, out, Math.random, recordings); music.volume(musicOn ? MUSIC : 0);
         // The wind: the same noise, very low, coming and going.
         const air = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gust = ctx.createOscillator(), sway = ctx.createGain(); wind = ctx.createGain(); wind.gain.value = 0;
         air.buffer = hiss; air.loop = true; low.type = 'lowpass'; low.frequency.value = 420; gust.frequency.value = 0.11; sway.gain.value = 190; gust.connect(sway).connect(low.frequency); air.connect(low).connect(wind).connect(out); air.start(); gust.start();
