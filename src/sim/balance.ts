@@ -39,7 +39,7 @@ export interface Balance {
   upgrades: Record<Upgrade, { cost: Cost; time: number; at: BuildingKind; age: Age; bonus: number }>;
   gather: { rate: number; carry: number; balanced: Record<Resource, number>; focus: number; other: number; dangerRadius: number; calmSeconds: number; reach: Record<NodeKind, number> };
   build: { helperBonus: number; maxBuilders: number; cancelRefund: number; repairCost: number; farmRadius: number; autoBuilders: number };
-  nodes: { bush: number; tree: number; baseMine: number; centerMine: number; bushesPerBase: number };
+  nodes: { bush: number; tree: number; baseMine: number; centerMine: number; sideMine: number; bushesPerBase: number };
   combat: { vsBuildings: number; chase: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };

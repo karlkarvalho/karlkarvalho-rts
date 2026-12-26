@@ -26,7 +26,7 @@ function flood(s: GameState, from: Vec): Set<number> {
 
 describe('newGame', () => {
   it('sizes the map by the number of players', () => {
-    expect([2, 3, 4].map(n => make(1, n).size)).toEqual([64, 88, 88]);
+    expect([2, 3, 4].map(n => make(1, n).size)).toEqual([64, 104, 104]);
   });
 
   it('gives every player the same start on every seed', () => {
@@ -41,6 +41,28 @@ describe('newGame', () => {
         expect(near('mine', 12)).toBe(1);
         expect(near('tree', 14)).toBeGreaterThanOrEqual(20);
       }
+    }
+  });
+
+  it('puts gold halfway between neighbours, as far from one as from the other', () => {
+    for (const seed of SEEDS) for (const n of [3, 4]) {
+      const s = make(seed, n), mines = [...s.nodes.values()].filter(x => x.kind === 'mine');
+      for (let a = 0; a < n; a++) {
+        const A = center(s, a), B = center(s, (a + 1) % n);
+        const between = mines.filter(m => { const at = { x: m.at.x + 0.5, y: m.at.y + 0.5 }, d = dist(at, A); return Math.abs(d - dist(at, B)) < 2 && d < dist(A, B) * 0.65; });
+        // One towards the middle, one out by the shore.
+        expect(between).toHaveLength(2);
+        for (const m of between) expect(m.left).toBeGreaterThan(600);
+      }
+    }
+  });
+
+  it('puts three players at the same distance from each other and from the relic', () => {
+    for (const seed of SEEDS) {
+      const s = make(seed, 3), c = [0, 1, 2].map(p => center(s, p)), apart = [dist(c[0], c[1]), dist(c[1], c[2]), dist(c[2], c[0])], out = c.map(x => dist(x, s.relic.at));
+      expect(Math.max(...apart) - Math.min(...apart)).toBeLessThan(2);
+      expect(Math.max(...out) - Math.min(...out)).toBeLessThan(1.5);
+      expect(apart[0]).toBeGreaterThan(58);
     }
   });
 

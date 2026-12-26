@@ -6,9 +6,13 @@ import { noStats } from './types';
 import type { Building, BuildingKind, GameState, NodeKind, Player, PlayerId, Unit, UnitKind, Vec } from './types';
 
 /** Side of the map in tiles, by number of players. */
-const SIZE = { small: 64, large: 88 } as const;
+const SIZE = { small: 64, large: 104 } as const;
 /** How far a base sits from its corner, as a share of the map. */
 const BASE_AT = 0.2;
+/** The same for three, whose bases stand on a circle, as far apart as four's are. */
+const THIRD_AT = 0.255;
+/** How far from the shore the gold between two neighbours is, as a share of the map. */
+const SIDE_AT = 0.13;
 
 /** True when nothing can walk on the tile (outside the map included). */
 export function isBlocked(s: GameState, x: number, y: number): boolean {
@@ -75,16 +79,20 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   }));
 
   // Everything is placed once and repeated by turning the map: half turns for two
-  // players, quarter turns for four (three play on four's map, one corner empty).
-  const turns = n <= 2 ? 2 : 4;
+  // players, thirds of a turn for three, quarter turns for four.
+  const turns = Math.max(2, n);
   const turn = (v: Vec, k: number, span: number): Vec => { // span: size for points, size - 1 for tiles
     if (turns === 2) return k ? { x: span - v.x, y: span - v.y } : v;
+    if (turns === 3) {
+      const a = k * Math.PI * 2 / 3, h = span / 2, dx = v.x - h, dy = v.y - h, r = { x: h + dx * Math.cos(a) - dy * Math.sin(a), y: h + dx * Math.sin(a) + dy * Math.cos(a) };
+      return span === size || !k ? k ? r : v : { x: Math.round(r.x), y: Math.round(r.y) }; // thirds do not fall on whole tiles
+    }
     let r = v;
     for (let i = 0; i < k; i++) r = { x: span - r.y, y: r.x };
     return r;
   };
 
-  const c = Math.round(size * BASE_AT), base = { x: c, y: c }, mid = size / 2;
+  const c = Math.round(size * (turns === 3 ? THIRD_AT : BASE_AT)), base = { x: c, y: c }, mid = size / 2;
   const reserved = new Uint8Array(size * size);
   const reserve = (at: Vec, r: number): void => {
     for (let k = 0; k < turns; k++) {
@@ -98,7 +106,9 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
     for (let i = 0; i <= steps; i++) reserve({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }, r);
   };
   const place = (kind: NodeKind, at: Vec, left: number, force = false): boolean => {
-    const spots = Array.from({ length: turns }, (_, k) => turn(at, k, size - 1));
+    let spots = Array.from({ length: turns }, (_, k) => turn(at, k, size - 1));
+    // A corner turned by a third falls outside the map: a wood there simply has no twin.
+    if (kind === 'tree') spots = spots.filter(p => p.x >= 0 && p.y >= 0 && p.x < size && p.y < size);
     const free = spots.every(p => !isBlocked(s, p.x, p.y) && (force || !reserved[p.y * size + p.x]));
     if (!free) return false;
     for (const p of spots) {
@@ -114,11 +124,11 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   lane(base, { x: mid, y: mid }, 2);
   // The turned copies of a building's top-left tile: turn its middle, then step back.
   for (const p of s.players) {
-    const m = turn(base, p.id, size);
+    const t = turn(base, p.id, size), m = { x: Math.round(t.x), y: Math.round(t.y) };
     p.base = { ...m };
     addBuilding(s, p.id, 'townCenter', { x: m.x - 2, y: m.y - 2 });
     for (let i = 0; i < balance.start.villagers; i++) {
-      const v = turn({ x: c - 1.5 + i, y: c + 2.7 }, p.id, size);
+      const v = turns === 3 ? { x: m.x - 1.5 + i, y: m.y + 2.7 } : turn({ x: c - 1.5 + i, y: c + 2.7 }, p.id, size); // a third of a turn would put some inside
       addUnit(s, p.id, 'villager', v);
     }
   }
@@ -130,8 +140,11 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
     return flip ? { x: v.y, y: v.x } : v;
   };
   const bush = flank(1, -7.5), mine = flank(-7, 6);
-  for (let i = 0; i < balance.nodes.bushesPerBase; i++)
-    place('bush', { x: Math.floor(bush.x) + (flip ? i % 2 : i % 3), y: Math.floor(bush.y) + (flip ? Math.floor(i / 2) : Math.floor(i / 3)) }, balance.nodes.bush, true);
+  // Two by three; a third of a turn may put two on one tile, and then one more is found beside them.
+  for (let i = 0, left = balance.nodes.bushesPerBase; left && i < 18; i++) {
+    const extra = i - 6, long = i < 6 ? Math.floor(flip ? i / 2 : i % 3) : -1 - Math.floor(extra / 2), short = i < 6 ? Math.floor(flip ? i % 2 : i / 3) : extra % 2;
+    if (place('bush', { x: Math.floor(bush.x) + (flip ? short : long), y: Math.floor(bush.y) + (flip ? long : short) }, balance.nodes.bush, true)) left--;
+  }
   place('mine', { x: Math.floor(mine.x), y: Math.floor(mine.y) }, balance.nodes.baseMine, true);
   reserve(bush, 3.5); reserve(mine, 2.5);
   lane(base, bush, 1.5); lane(base, mine, 1.5);
@@ -148,11 +161,17 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   grove(flank(-9, -4), 3, 14);
 
   // The rich mines stand off the straight road between the bases.
-  const off = turns === 2 ? 11 : 13, a = turns === 2 ? -Math.PI / 4 : Math.PI / 2;
+  const off = turns === 2 ? 11 : 13, a = turns === 2 ? -Math.PI / 4 : turns === 3 ? -Math.PI * 5 / 12 : Math.PI / 2;
   const rich = { x: Math.floor(mid + Math.cos(a) * off), y: Math.floor(mid + Math.sin(a) * off) };
   place('mine', rich, balance.nodes.centerMine, true);
   reserve(rich, 3);
   lane({ x: mid, y: mid }, rich, 1.5);
+  // With more than two there is also gold on the way from each base to the next, out near the shore.
+  if (turns > 2) {
+    const out = mid - size * SIDE_AT, side = { x: Math.floor(mid + Math.cos(a) * out), y: Math.floor(mid + Math.sin(a) * out) };
+    place('mine', side, balance.nodes.sideMine, true);
+    reserve(side, 3); lane(rich, side, 1.5);
+  }
 
   const groves = Math.round(size * size / 420);
   for (let i = 0; i < groves; i++) grove({ x: rng() * size, y: rng() * size }, 2 + rng() * 2.5, 22);

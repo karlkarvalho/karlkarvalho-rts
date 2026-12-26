@@ -81,7 +81,8 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
       const { clientWidth: w, clientHeight: h } = renderer.domElement, margin = camera.scale * 3;
       const onScreen = (p: Vec): boolean => { const q = camera.toScreen(p); return q.x > -margin && q.y > -margin && q.x < w + margin && q.y < h + margin * 1.5; };
       light();
-      terrain.draw(now, seconds);
+      const { right, top } = camera.camera;
+      terrain.draw(now, seconds, { center: camera.center, reach: Math.hypot(right, top / 0.66) + 1 });
       buildings.draw(now, onScreen);
       const drawn = units.draw(prev, now, alpha, seconds, onScreen);
       marks.draw(now, drawn, sel, camera.camera, seconds, onScreen);

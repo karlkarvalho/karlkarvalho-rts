@@ -32,7 +32,7 @@ export function botOrders(s: GameState, bots: ReadonlyMap<PlayerId, Bot>): { pla
 
 /** Makes a bot; the same seed always plays the same way. */
 export function newBot(plan: Plan, seed: number): Bot {
-  const rng = makeRng(seed), way = balance.bot.plans[plan];
+  const rng = makeRng(seed), way = balance.bot.plans[plan], taste = makeRng(seed + 7919)() * 97;
   const memory: { t: number; foes: Unit[] }[] = [];
   let enemyArmy: Partial<Record<UnitKind, number>> = {};
   let wave = way.firstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
@@ -241,7 +241,9 @@ export function newBot(plan: Plan, seed: number): Bot {
       prey = null;
       // Newcomers wait at home for the next wave instead of walking into the fight one by one.
       const away = own.filter(u => dist(u.pos, me.base) > 14).map(u => u.id), ids = away.length >= 3 ? away : all;
-      const foe = v.others.filter(o => o.alive && o.team !== me.team).sort((a, b) => dist(a.base, me.base) - dist(b.base, me.base))[0];
+      // Of those about as near, each bot has its own first choice: or all would go for the same one.
+      const far = (o: { id: PlayerId; base: Vec }): number => Math.round(dist(o.base, me.base) / 10) * 10 + (o.id * taste) % 1;
+      const foe = v.others.filter(o => o.alive && o.team !== me.team).sort((a, b) => far(a) - far(b))[0];
       if (engines > 0 || !foe) { out.push({ t: 'attackNearest' }); return; }
       const lead = own[0].pos, close = (a: Vec, b: Vec): number => dist(a, lead) - dist(b, lead);
       const worker = v.units.filter(u => u.owner === foe.id && u.kind === 'villager' && outside(u.pos)).sort((a, b) => close(a.pos, b.pos))[0];

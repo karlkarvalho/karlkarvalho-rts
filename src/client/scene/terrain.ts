@@ -1,7 +1,7 @@
 // The ground of the map, the water round it, and the small things that grow on it.
 
 import * as THREE from 'three';
-import type { GameState } from '../../sim/types';
+import type { GameState, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
@@ -15,6 +15,8 @@ export const LOOKS: Record<GameState['theme'], Look> = {
   snow: { grass: '#dfe8ef', worn: '#c9d5de', rich: '#eef4f8', shore: '#c4cdd2', sky: '#7fb4cf', tuft: '#93a7a0' },
 };
 const SHORE = 5; // tiles of beach outside the map
+const PIECE = 19; // tiles across each piece of ground, so that only those in sight are drawn
+const STRAY = 4; // tiles the view may move before the small plants are chosen again
 
 /** A repeatable number from 0 to 1 for a point of the map. */
 export function speck(x: number, y: number, salt = 0): number {
@@ -28,7 +30,7 @@ function patch(x: number, y: number, size: number): number {
 }
 
 /** The ground of one match. */
-export interface Terrain { draw(v: PlayerView, seconds: number): void; dispose(): void }
+export interface Terrain { draw(v: PlayerView, seconds: number, view: { center: Vec; reach: number }): void; dispose(): void }
 
 /** Lays the ground out for a match. */
 export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, material: THREE.Material): Terrain {
@@ -55,17 +57,29 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
   }
   ground.setAttribute('color', new THREE.BufferAttribute(color, 4)); ground.setAttribute('_team', new THREE.BufferAttribute(team, 1));
   ground.computeVertexNormals();
-  const land = new THREE.Mesh(ground, material); land.receiveShadow = true;
+  // Cut in squares that share the same points; the card draws only those the camera sees.
+  const index = ground.index!, squares = new Map<number, number[]>(), pieces: THREE.Mesh[] = [];
+  for (let i = 0; i < index.count; i += 6) {
+    const quad = i / 6, col = quad % side, row = (quad - col) / side, key = Math.floor(row / PIECE) * 100 + Math.floor(col / PIECE), list = squares.get(key) ?? [];
+    for (let k = 0; k < 6; k++) list.push(index.getX(i + k));
+    squares.set(key, list);
+  }
+  for (const list of squares.values()) {
+    const g = new THREE.BufferGeometry(); for (const name of ['position', 'normal', 'color', '_team']) g.setAttribute(name, ground.attributes[name]);
+    g.setIndex(list);
+    const box = new THREE.Box3(), at = new THREE.Vector3(); for (const i of list) box.expandByPoint(at.fromBufferAttribute(p, i));
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const piece = new THREE.Mesh(g, material); piece.receiveShadow = true; pieces.push(piece);
+  }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(n * 4, n * 4).rotateX(-Math.PI / 2).translate(n / 2, -0.55, n / 2), new THREE.MeshBasicMaterial({ color: look.sky }));
-  group.add(land, water);
+  group.add(...pieces, water);
 
-  // Tufts, pebbles and flowers where nothing stands: fixed, so drawn once and for all.
+  // Tufts, pebbles and flowers where nothing stands, chosen again as the view moves.
   const taken = new Set(v.nodes.map(o => o.at.y * n + o.at.x));
   const tuft = new Batch(group, tuftShape(look.tuft), material), stone = new Batch(group, a.prop('rock_single_A'), material);
   const flower = v.theme === 'snow' ? null : new Batch(group, flowerShape(v.theme === 'autumn' ? '#e2572f' : '#fff3c4'), material);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const put = (b: Batch, x: number, y: number, size: number): void => { b.add(m.compose(new THREE.Vector3(x, 0, y), q.setFromAxisAngle(up, speck(x, y, 5) * 6.3), new THREE.Vector3(size, size, size))); };
-  for (const b of [tuft, stone, flower]) b?.begin();
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), plants: { b: Batch; x: number; y: number; m: THREE.Matrix4 }[] = [];
+  const put = (b: Batch, x: number, y: number, size: number): void => { plants.push({ b, x, y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, y), q.setFromAxisAngle(up, speck(x, y, 5) * 6.3), new THREE.Vector3(size, size, size)) }); };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     if (taken.has(y * n + x)) continue;
     const r = speck(x, y, 1), px = x + speck(x, y, 2), py = y + speck(x, y, 3), lush = patch(x, y, 7);
@@ -73,7 +87,14 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
     else if (r > 0.985) put(stone, px, py, 0.5 + speck(x, y, 4) * 0.6);
     else if (flower && r > 0.955 && lush > 0.55) put(flower, px, py, 0.8 + speck(x, y, 4) * 0.5);
   }
-  for (const b of [tuft, stone, flower]) b?.end();
+  let chosen = { x: -99, y: -99, reach: 0 };
+  function choose(at: Vec, reach: number): void {
+    if (reach === chosen.reach && Math.hypot(at.x - chosen.x, at.y - chosen.y) < STRAY) return;
+    chosen = { x: at.x, y: at.y, reach };
+    for (const b of [tuft, stone, flower]) b?.begin();
+    for (const o of plants) if (Math.hypot(o.x - at.x, o.y - at.y) < reach + STRAY) o.b.add(o.m);
+    for (const b of [tuft, stone, flower]) b?.end();
+  }
 
   // Sight, eased so that the dark opens and closes softly.
   const texels = new Uint8Array(n * n), eased = new Float32Array(n * n);
@@ -82,7 +103,8 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
   shared.uSight.value = sight; shared.uMapSize.value = n;
   let last = -1;
   return {
-    draw(now, seconds) {
+    draw(now, seconds, view) {
+      choose(view.center, view.reach);
       const step = last < 0 ? 1 : Math.min(1, Math.max(0, seconds - last) * 5);
       last = seconds;
       for (let i = 0; i < texels.length; i++) {
@@ -93,7 +115,7 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
       sight.needsUpdate = true;
     },
     dispose() {
-      parent.remove(group); sight.dispose(); ground.dispose(); water.geometry.dispose(); (water.material as THREE.Material).dispose();
+      parent.remove(group); sight.dispose(); for (const x of pieces) x.geometry.dispose(); ground.dispose(); water.geometry.dispose(); (water.material as THREE.Material).dispose();
       for (const b of [tuft, stone, flower]) b?.dispose();
     },
   };

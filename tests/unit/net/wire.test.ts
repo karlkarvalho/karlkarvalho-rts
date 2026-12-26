@@ -62,7 +62,7 @@ describe('what a player is sent', () => {
     for (let i = 0; i < 30; i++) { step(s, []); packer.pack(viewFor(s, 0)); }
     packer.reset();
     const v = unpack(null, over(packer.pack(viewFor(s, 0))));
-    expect(v.units).toHaveLength(viewFor(s, 0).units.length); expect(v.size).toBe(88);
+    expect(v.units).toHaveLength(viewFor(s, 0).units.length); expect(v.size).toBe(104);
   });
 
   it('remembers enemy buildings, so that they can still be attacked', () => {
