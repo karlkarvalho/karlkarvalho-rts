@@ -1,6 +1,7 @@
 // Many copies of one shape in one draw call. Each frame: begin, add each copy, end.
 
 import * as THREE from 'three';
+import { NOBODY } from './paint';
 
 /** A growing set of copies, redrawn from scratch each frame. */
 export class Batch {
@@ -31,7 +32,7 @@ export class Batch {
   begin(): void { this.n = 0; }
 
   /** One more copy: where, whose, and for a figure the pose's row and what it holds. */
-  add(matrix: THREE.Matrix4, player = 0, glow = 0, row = 0, holds = 0): void {
+  add(matrix: THREE.Matrix4, player = NOBODY, glow = 0, row = 0, holds = 0): void {
     if (this.n >= this.mesh.instanceMatrix.count) this.grow();
     const i = this.n++;
     this.mesh.setMatrixAt(i, matrix);

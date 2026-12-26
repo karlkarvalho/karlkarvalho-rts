@@ -13,14 +13,15 @@ import { dress } from './paint';
 
 const SIZE = 0.5; // a model's unit, in tiles
 const TURN = 12; // how fast bodies turn, per second
+const FLASH = 0.14; // seconds a struck body shines
 const LIE = 3, SINK = 1.5; // seconds a fallen body stays, then sinks
 const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer: 2.4, knight: 2.6, ram: 1.3, catapult: 1.2 }; // tiles a second the walk was made for
 
-interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number }
+interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number; hp: number; hurt: number }
 interface Fallen { kind: UnitKind; owner: number; at: Vec; face: number; since: number }
 
 /** Where a unit is drawn, for rings and bars. */
-export interface Drawn { unit: Unit; at: Vec; height: number; busy: { clip: string; at: Vec } | null }
+export interface Drawn { unit: Unit; at: Vec; height: number; moving: boolean; busy: { clip: string; at: Vec } | null }
 /** The figures of one match. */
 export interface Units {
   draw(prev: PlayerView, now: PlayerView, alpha: number, seconds: number, onScreen: (v: Vec) => boolean): Drawn[];
@@ -39,9 +40,9 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
   const bodies = new Map<EntityId, Body>(), fallen: Fallen[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(SIZE, SIZE, SIZE);
   let lastTime = 0, lastTick = -1;
-  const put = (kind: UnitKind, owner: number, at: Vec, y: number, face: number, clip: string, t: number, holds: number): void => {
+  const put = (kind: UnitKind, owner: number, at: Vec, y: number, face: number, clip: string, t: number, holds: number, glow = 0): void => {
     const f = a.units[kind], c = f.clips[clip] ?? f.clips.idle;
-    batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, 0, rowAt(c, t), holds);
+    batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, glow, rowAt(c, t), holds);
   };
 
   return {
@@ -54,8 +55,9 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
         const old = before.get(u.id) ?? u, dx = u.pos.x - old.pos.x, dy = u.pos.y - old.pos.y, speed = Math.hypot(dx, dy) / TICK;
         const at = { x: old.pos.x + dx * alpha, y: old.pos.y + dy * alpha };
         let b = bodies.get(u.id);
-        if (!b) bodies.set(u.id, b = { at, face: spread(u.id) * 6.3, clip: 'idle', since: seconds - spread(u.id) * 2, gait: spread(u.id), seen: seconds, swing: -9 });
+        if (!b) bodies.set(u.id, b = { at, face: spread(u.id) * 6.3, clip: 'idle', since: seconds - spread(u.id) * 2, gait: spread(u.id), seen: seconds, swing: -9, hp: u.hp, hurt: -9 });
         b.at = at; b.seen = seconds;
+        if (u.hp < b.hp - 0.5) b.hurt = seconds; b.hp = u.hp;
         // Moving: face the way. Still: face the work or the enemy.
         const moving = speed > 0.3, target = moving ? null : workplace(u, nodes, buildings, others);
         const want = moving ? Math.atan2(dx, dy) : target ? Math.atan2(target.x - at.x, target.y - at.y) : b.face;
@@ -66,8 +68,8 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
         if (clip !== b.clip) { b.clip = clip; b.since = clip === 'attack' ? b.swing : seconds; }
         if (moving) b.gait += dt * speed / WALK_AT[u.kind];
         if (!onScreen(at)) continue;
-        put(u.kind, u.owner, at, 0, b.face, clip, clip === 'walk' ? b.gait : clip === 'attack' ? seconds - b.swing : seconds - b.since, holds);
-        out.push({ unit: u, at, height: a.heights[u.kind], busy: u.kind === 'villager' && target && !moving ? { clip, at: target } : null });
+        put(u.kind, u.owner, at, 0, b.face, clip, clip === 'walk' ? b.gait : clip === 'attack' ? seconds - b.swing : seconds - b.since, holds, Math.max(0, 1 - Math.abs(seconds - b.hurt) / FLASH) * 1.1);
+        out.push({ unit: u, at, height: a.heights[u.kind], moving, busy: u.kind === 'villager' && target && !moving ? { clip, at: target } : null });
       }
       for (const [id, b] of bodies) if (seconds - b.seen > 1) bodies.delete(id);
       for (let i = fallen.length; i--;) {

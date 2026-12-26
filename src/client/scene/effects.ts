@@ -8,9 +8,11 @@ import type { PlayerView } from '../../sim/vision';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
 import { center } from './buildings';
+import type { CameraRig } from './camera';
+import { speck } from './terrain';
 import type { Drawn } from './units';
 
-const MOST = 200; // particles at once
+const MOST = 300; // particles at once
 const FLIGHT = 13, LOB = 9; // tiles a second an arrow and a stone fly
 const RUBBLE = 9; // seconds the remains of a building stay
 const EMBER = 0.35, SMOKE = 0.65; // share of health below which a building burns, and smokes
@@ -28,7 +30,7 @@ export interface Effects {
 }
 
 /** Makes the effects. */
-export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE.Material): Effects {
+export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE.Material, cam: CameraRig, shake: (tiles: number) => void): Effects {
   const group = new THREE.Group(); parent.add(group);
   const make = (g: THREE.BufferGeometry, m: THREE.Material, n: number): THREE.InstancedMesh => { const x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; x.count = 0; group.add(x); return x; };
   const puff = make(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), MOST); puff.setColorAt(0, new THREE.Color());
@@ -36,10 +38,14 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
   const trails = make(new THREE.BoxGeometry(0.03, 0.03, 1.5).translate(0, 0, -1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }), 64);
   const stones = make(new THREE.DodecahedronGeometry(0.2), new THREE.MeshLambertMaterial({ color: '#8b9099', flatShading: true }), 32);
   const ring = make(new THREE.RingGeometry(0.72, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false }), 8); ring.setColorAt(0, new THREE.Color());
+  const flames = make(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), 96); flames.setColorAt(0, new THREE.Color());
   const ruins = new Batch(parent, a.prop('building_destroyed'), material, { shadow: true });
   const bits: Bit[] = [], shots: Shot[] = [], rings: { at: Vec; born: number; css: string; size: number; life: number }[] = [], fallen: { at: Vec; size: number; born: number }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), ahead = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
   let now = 0, last = 0;
+  const toCamera = new THREE.Vector3().setFromMatrixColumn(cam.camera.matrixWorld, 2); // it never turns
+  /** The nearer to the middle of the screen, the harder the ground shakes. */
+  const quake = (at: Vec, tiles: number): void => { const near = 1 - Math.hypot(at.x - cam.center.x, at.y - cam.center.y) / 18; if (near > 0) shake(tiles * near); };
   const any = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 
   const burst = (at: Vec, up: number, n: number, css: readonly string[], o: { speed?: number; size?: number; life?: number; fall?: number; grow?: number; wide?: number; rise?: number } = {}): void => {
@@ -57,10 +63,14 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         if (e.t === 'shot' && e.to) {
           const stone = e.kind === 'catapult', d = Math.hypot(e.to.x - e.at.x, e.to.y - e.at.y);
           shots.push({ from: new THREE.Vector3(e.at.x, height(e.kind!), e.at.y), to: new THREE.Vector3(e.to.x, stone ? 0.1 : 0.55, e.to.y), at: now, time: Math.max(0.12, d / (stone ? LOB : FLIGHT)), arc: stone ? d * 0.32 : d * 0.08, stone });
-        } else if (e.t === 'hit') burst(e.to ?? e.at, 0.65, 4, e.kind === 'ram' ? CHIPS : ['#ffffff', '#ffe9a8'], { speed: 2, life: 0.28, size: 0.06 });
-        else if (e.t === 'death') burst(e.at, 0.2, 7, DUST, { speed: 0.9, size: 0.12, fall: 1, grow: 1 });
+        } else if (e.t === 'hit') {
+          const at = e.to ?? e.at, ram = e.kind === 'ram';
+          burst(at, 0.65, ram ? 9 : 6, ram ? CHIPS : ['#ffffff', '#ffe9a8', '#ffcf3d'], { speed: ram ? 2.6 : 2.4, life: 0.32, size: ram ? 0.09 : 0.06 });
+          if (ram) { burst(at, 0.2, 5, DUST, { speed: 1.2, size: 0.15, life: 0.7, fall: 1, grow: 1 }); quake(at, 0.07); }
+        }
+        else if (e.t === 'death') burst(e.at, 0.2, e.kind === 'knight' || e.kind === 'ram' || e.kind === 'catapult' ? 14 : 8, DUST, { speed: 1, size: 0.13, fall: 1, grow: 1 });
         else if (e.t === 'built') { const n = balance.buildings[e.kind as BuildingKind].size; burst(e.at, 0.1, 18, DUST, { wide: n * 0.55, speed: 1.4, size: 0.17, life: 0.9, fall: 1.2, grow: 1 }); burst(e.at, n * 0.6, 8, SPARKS, { wide: n * 0.4, speed: 1.3, life: 0.8 }); }
-        else if (e.t === 'collapse') { const n = balance.buildings[e.kind as BuildingKind].size; burst(e.at, 0.4, 34, [...DUST, ...STONE], { wide: n * 0.55, speed: 2.6, size: 0.3, life: 1.5, fall: 3, grow: 0.8 }); if (e.kind !== 'farm') fallen.push({ at: e.at, size: n, born: now }); }
+        else if (e.t === 'collapse') { const n = balance.buildings[e.kind as BuildingKind].size; burst(e.at, 0.4, 26, [...DUST, ...STONE], { wide: n * 0.55, speed: 2.6, size: 0.26, life: 1.5, fall: 3, grow: 0.8 }); burst(e.at, 0.15, 22, DUST, { wide: n * 0.6, speed: 3.4, rise: 0.5, size: 0.34, life: 1.9, fall: 0.2, grow: 1.2 }); if (e.kind !== 'farm') { rings.push({ at: e.at, born: now, css: '#e8d8b6', size: n * 1.3, life: 0.6 }); quake(e.at, 0.07 * n + (e.kind === 'townCenter' || e.kind === 'castle' ? 0.1 : 0)); } if (e.kind !== 'farm') fallen.push({ at: e.at, size: n, born: now }); }
         else if (e.t === 'age') { const mine = e.player === v.me.id, at = mine ? v.me.base : v.others.find(o => o.id === e.player)?.base; if (at && (mine || v.visible[Math.floor(at.y) * v.size + Math.floor(at.x)])) { burst(at, 0.4, 60, SPARKS, { wide: 2.8, speed: 0.7, rise: 4.4, size: 0.11, life: 1.9, fall: 1.6 }); for (const k of [0, 0.25]) rings.push({ at, born: now + k, css: '#ffcf3d', size: 6, life: 1.1 }); } }
         else if (e.t === 'relic') { burst(e.at, 1.2, 30, SPARKS, { wide: 0.5, speed: 1.8, rise: 3, size: 0.09, life: 1.4, fall: 2.5 }); rings.push({ at: e.at, born: now, css: '#ffcf3d', size: balance.relic.radius, life: 1 }); }
       }
@@ -81,6 +91,24 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         if (share < EMBER) burst(at, n * 0.4, 3, FIRE, { wide: n * 0.35, speed: 0.2, rise: 1.5, size: 0.17, life: 0.6, fall: -1 });
       }
 
+      // Hooves and wheels raise dust.
+      if (beat && dt > 0) for (const u of units) if ((u.unit.kind === 'knight' || u.unit.kind === 'ram' || u.unit.kind === 'catapult') && u.moving && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, 0.08, 2, DUST, { wide: 0.3, speed: 0.5, size: 0.11, life: 0.8, fall: 0.3, grow: 1.4 });
+
+      // Tongues of fire on what is about to fall.
+      let f = 0;
+      for (const b of v.buildings) if (b.progress >= 1 && !b.stale && b.kind !== 'farm') {
+        const share = b.hp / balance.buildings[b.kind].hp, at = center(b), side = balance.buildings[b.kind].size;
+        if (share >= SMOKE || !onScreen(at)) continue;
+        const many = Math.min(9, Math.ceil((SMOKE - share) / SMOKE * side * 2.6));
+        for (let i = 0; i < many && f < 94; i++) {
+          const a = speck(b.id, i) * 6.3, r = Math.sqrt(speck(b.id, i, 1)) * side * 0.4, lick = 0.75 + 0.25 * Math.sin(now * (9 + i) + i * 2) + 0.15 * Math.sin(now * 23 + i), big = (0.3 + speck(b.id, i, 2) * 0.28) * (share < EMBER ? 1.4 : 0.95);
+          // Nearer to the camera by the building's size: the same place on the screen, but never lost inside a wall.
+          p.set(at.x + Math.cos(a) * r, side * (0.2 + speck(b.id, i, 3) * 0.35), at.y + Math.sin(a) * r).addScaledVector(toCamera, side * 0.8);
+          for (const [k, css] of [[1, '#ff6a1f'], [0.55, '#ffe06a']] as const) { flames.setMatrixAt(f, m.compose(p, q.identity(), s.set(big * k, big * 2.1 * k * lick, big * k))); flames.setColorAt(f++, c.set(css)); }
+        }
+      }
+      finish(flames, f);
+
       let n = 0;
       for (let i = bits.length; i--;) {
         const b = bits[i], t = (now - b.born) / b.life;
@@ -96,7 +124,7 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         const o = shots[i], t = (now - o.at) / o.time;
         if (t >= 1 || t < 0) {
           shots.splice(i, 1);
-          if (t >= 1) { const at = { x: o.to.x, y: o.to.z }; if (o.stone) { burst(at, 0.15, 14, [...STONE, ...DUST], { speed: 2.6, size: 0.14, life: 0.7, wide: 0.4 }); rings.push({ at, born: now, css: '#fff1c0', size: 1.5, life: 0.35 }); } else burst(at, 0.55, 2, ['#ffffff', '#ffe9a8'], { speed: 1.2, life: 0.22, size: 0.05 }); }
+          if (t >= 1) { const at = { x: o.to.x, y: o.to.z }; if (o.stone) { burst(at, 0.15, 14, [...STONE, ...DUST], { speed: 2.6, size: 0.14, life: 0.7, wide: 0.4 }); rings.push({ at, born: now, css: '#fff1c0', size: 1.5, life: 0.35 }); quake(at, 0.1); } else burst(at, 0.55, 2, ['#ffffff', '#ffe9a8'], { speed: 1.2, life: 0.22, size: 0.05 }); }
           continue;
         }
         p.lerpVectors(o.from, o.to, t); p.y += Math.sin(t * Math.PI) * o.arc;
@@ -120,11 +148,11 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
       for (let i = fallen.length; i--;) {
         const o = fallen[i], t = now - o.born;
         if (t > RUBBLE) { fallen.splice(i, 1); continue; }
-        if (onScreen(o.at)) ruins.add(m.compose(p.set(o.at.x, -Math.max(0, t - RUBBLE + 2) * 0.5, o.at.y), q.identity(), s.setScalar(o.size * 0.6)));
+        if (t > 0.7 && onScreen(o.at)) ruins.add(m.compose(p.set(o.at.x, -Math.max(0, t - RUBBLE + 2) * 0.5, o.at.y), q.identity(), s.setScalar(o.size * 0.6)));
       }
       ruins.end();
     },
-    dispose() { parent.remove(group); ruins.dispose(); for (const x of [puff, arrows, trails, stones, ring]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); x.dispose(); } },
+    dispose() { parent.remove(group); ruins.dispose(); for (const x of [puff, arrows, trails, stones, ring, flames]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); x.dispose(); } },
   };
 }
 

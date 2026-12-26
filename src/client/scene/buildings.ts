@@ -2,34 +2,45 @@
 
 import * as THREE from 'three';
 import { balance } from '../../sim/balance';
-import { type Building, BUILDING_KINDS, type BuildingKind, type Vec } from '../../sim/types';
+import { type Building, BUILDING_KINDS, type BuildingKind, type EntityId, type GameEvent, type Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
-import { dress } from './paint';
+import { dress, NOBODY, PLAYER_FLAGS } from './paint';
+import { FLAG_KINDS, flagShape } from './flags';
 import { speck } from './terrain';
+
+const FALL = 1.1; // seconds a building takes to come down
+const FLASH = 0.16; // seconds a struck building shines
+/** How tall the flag before each kind of building is; those not here have none. */
+const FLAGS: Partial<Record<BuildingKind, number>> = { townCenter: 1.15, barracks: 0.85, castle: 1.3 };
 
 /** The middle of a building on the ground. */
 export function center(b: Pick<Building, 'kind' | 'at'>): Vec { const h = balance.buildings[b.kind].size / 2; return { x: b.at.x + h, y: b.at.y + h }; }
 
 /** The buildings and resources of one match. */
 export interface Buildings {
-  draw(now: PlayerView, onScreen: (v: Vec) => boolean): void;
+  draw(now: PlayerView, seconds: number, onScreen: (v: Vec) => boolean): void;
+  /** Those brought down fall before they are gone. */
+  hear(events: readonly GameEvent[], seconds: number): void;
   /** Shows where a building would go, or nothing. */
   ghost(g: { kind: BuildingKind; at: Vec; ok: boolean } | null): void;
   dispose(): void;
 }
 
 /** Makes the batches; `yaw` is the camera's, so that fronts face the player. */
-export function createBuildings(parent: THREE.Object3D, a: Assets, theme: PlayerView['theme'], yaw: number, material: THREE.Material): Buildings {
+export function createBuildings(parent: THREE.Object3D, a: Assets, theme: PlayerView['theme'], yaw: number, material: THREE.Material, me: number): Buildings {
   const front = Math.round((yaw + Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2);
   const make = (g: THREE.BufferGeometry): Batch => new Batch(parent, g, material, { shadow: true });
   const kinds = Object.fromEntries(BUILDING_KINDS.map(k => [k, make(a.buildings[k])])) as Record<BuildingKind, Batch>;
   const stages = ['building_stage_A', 'building_stage_B', 'building_scaffolding'].map(n => ({ batch: make(a.prop(n)), span: spanOf(a.prop(n)) }));
-  const trees = [make(a.tree(theme, 0)), make(a.tree(theme, 1))], bush = make(a.bush), mine = make(a.mine);
-  const all = [...Object.values(kinds), ...stages.map(s => s.batch), ...trees, bush, mine];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3();
-  const put = (b: Batch, at: Vec, turn: number, across: number, tall = across, owner = 0, glow = 0): void => {
+  const breeze = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), undefined, 'crown'), cloth = dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), undefined, 'cloth');
+  const flags = Object.fromEntries(FLAG_KINDS.map(k => [k, new Batch(parent, flagShape(k), cloth, { shadow: true })])), strokes = new Map<EntityId, { hp: number; at: number }>();
+  let falls: { kind: BuildingKind; at: Vec; owner: number; born: number }[] = [];
+  const trees = [0, 1].map(k => new Batch(parent, a.tree(theme, k as 0 | 1), breeze, { shadow: true })), bush = make(a.bush), mine = make(a.mine);
+  const all = [...Object.values(kinds), ...stages.map(s => s.batch), ...trees, bush, mine, ...Object.values(flags)];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(), tilt = new THREE.Euler();
+  const put = (b: Batch, at: Vec, turn: number, across: number, tall = across, owner = NOBODY, glow = 0): void => {
     b.add(m.compose(pos.set(at.x, 0, at.y), q.setFromAxisAngle(up, turn), scale.set(across, tall, across)), owner, glow);
   };
   const plan = dress(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -39,12 +50,19 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
   let shape: Batch | null = null, shown: BuildingKind | null = null;
 
   return {
-    draw(now, onScreen) {
+    draw(now, seconds, onScreen) {
       for (const b of all) b.begin();
       for (const b of now.buildings) {
         const at = center(b);
         if (!onScreen(at)) continue;
-        if (b.progress >= 1) { put(kinds[b.kind], at, front, 1, 1, b.owner); continue; }
+        if (b.progress >= 1) {
+          const was = strokes.get(b.id), stroke = was && b.hp < was.hp - 0.5 ? seconds : was?.at ?? -9; strokes.set(b.id, { hp: b.hp, at: stroke });
+          put(kinds[b.kind], at, front, 1, 1, b.owner, Math.max(0, 1 - Math.abs(seconds - stroke) / FLASH) * 0.45);
+          const tall = FLAGS[b.kind], half = balance.buildings[b.kind].size * 0.46;
+          // At the corner nearest to the player, clear of the walls.
+          if (tall) put(flags[PLAYER_FLAGS[b.owner]] ?? flags.plain, { x: at.x + Math.sin(yaw) * half * 1.05 + Math.cos(yaw) * half * 0.75, y: at.y + Math.cos(yaw) * half * 1.05 - Math.sin(yaw) * half * 0.75 }, yaw, tall, tall, b.owner);
+          continue;
+        }
         const size = balance.buildings[b.kind].size;
         if (b.kind === 'farm') { put(kinds.farm, at, front, 1, 0.15 + b.progress * 0.85, b.owner); continue; }
         const stage = b.progress < 0.3 ? stages[0] : b.progress < 0.6 ? stages[1] : stages[2];
@@ -59,8 +77,15 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
         else if (n.kind === 'bush') put(bush, at, turn, 0.75 + 0.45 * n.left / balance.nodes.bush);
         else put(mine, at, turn, 0.75 + 0.45 * Math.min(1, n.left / balance.nodes.baseMine));
       }
+      falls = falls.filter(f => seconds - f.born < FALL && seconds >= f.born);
+      for (const f of falls) {
+        // Down and to one side, faster and faster, shaking.
+        const t = (seconds - f.born) / FALL, deep = t * t, tall = balance.buildings[f.kind].size;
+        kinds[f.kind].add(m.compose(pos.set(f.at.x + Math.sin(seconds * 55) * 0.05, -deep * tall * 0.95, f.at.y), q.setFromEuler(tilt.set(deep * 0.35, front, deep * 0.22)), scale.setScalar(1)), f.owner, -0.15 * t);
+      }
       for (const b of all) b.end();
     },
+    hear(events, seconds) { for (const e of events) if (e.t === 'collapse' && e.kind !== 'farm') { falls.push({ kind: e.kind as BuildingKind, at: { ...e.at }, owner: e.player ?? NOBODY, born: seconds }); strokes.delete(e.entity!); } },
     ghost(g) {
       ghost.visible = g !== null;
       if (!g) return;
@@ -68,9 +93,9 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
       const at = center(g), size = balance.buildings[g.kind].size;
       pad.position.set(at.x, 0.04, at.y); pad.scale.set(size, 1, size);
       (pad.material as THREE.MeshBasicMaterial).color.set(g.ok ? '#4be36b' : '#ff4a3a');
-      shape!.begin(); shape!.add(m.compose(pos.set(at.x, 0, at.y), q.setFromAxisAngle(up, front), scale.setScalar(1)), 0, g.ok ? 0.2 : -0.35); shape!.end();
+      shape!.begin(); shape!.add(m.compose(pos.set(at.x, 0, at.y), q.setFromAxisAngle(up, front), scale.setScalar(1)), me, g.ok ? 0.2 : -0.35); shape!.end();
     },
-    dispose() { for (const b of all) b.dispose(); shape?.dispose(); parent.remove(ghost); plan.dispose(); },
+    dispose() { for (const b of all) b.dispose(); shape?.dispose(); parent.remove(ghost); plan.dispose(); breeze.dispose(); cloth.dispose(); pad.geometry.dispose(); (pad.material as THREE.Material).dispose(); },
   };
 }
 

@@ -76,7 +76,7 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
 
   // Tufts, pebbles and flowers where nothing stands, chosen again as the view moves.
   const taken = new Set(v.nodes.map(o => o.at.y * n + o.at.x));
-  const tuft = new Batch(group, tuftShape(look.tuft), material), stone = new Batch(group, a.prop('rock_single_A'), material);
+  const breeze = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), undefined, 'crown'), tuft = new Batch(group, tuftShape(look.tuft), breeze), stone = new Batch(group, a.prop('rock_single_A'), material);
   const flower = v.theme === 'snow' ? null : new Batch(group, flowerShape(v.theme === 'autumn' ? '#e2572f' : '#fff3c4'), material);
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), plants: { b: Batch; x: number; y: number; m: THREE.Matrix4 }[] = [];
   const put = (b: Batch, x: number, y: number, size: number): void => { plants.push({ b, x, y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, y), q.setFromAxisAngle(up, speck(x, y, 5) * 6.3), new THREE.Vector3(size, size, size)) }); };
@@ -115,7 +115,7 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
       sight.needsUpdate = true;
     },
     dispose() {
-      parent.remove(group); sight.dispose(); for (const x of pieces) x.geometry.dispose(); ground.dispose(); water.geometry.dispose(); (water.material as THREE.Material).dispose();
+      parent.remove(group); sight.dispose(); breeze.dispose(); for (const x of pieces) x.geometry.dispose(); ground.dispose(); water.geometry.dispose(); (water.material as THREE.Material).dispose();
       for (const b of [tuft, stone, flower]) b?.dispose();
     },
   };

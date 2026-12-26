@@ -6,6 +6,7 @@ import type { Vec } from '../../sim/types';
 
 const TILT = 0.72; // radians above the horizon
 const FAR = 90; // from the ground looked at to the camera; only clipping depends on it
+const JOLT = 0.3, SETTLE = 0.55; // the hardest jolt, in tiles, and the seconds it lasts
 const START = 17, CLOSEST = 9, WIDEST = 34; // tiles seen from top to bottom of the screen, before the tilt
 
 /** What the hands and the panels may do with the view. Screen points are in CSS pixels. */
@@ -22,6 +23,10 @@ export interface CameraRig {
   toGround(px: number, py: number): Vec;
   toScreen(v: Vec, height?: number): Vec;
   resize(width: number, height: number): void;
+  /** Jolts the picture by so many tiles, dying away at once. It never moves where a touch lands. */
+  shake(tiles: number): void;
+  /** Puts the jolt of this moment on the camera, just before the picture is taken. */
+  tremble(seconds: number): void;
 }
 
 /** Makes the view, starting over a player's base, which it keeps towards the bottom of the screen. */
@@ -33,6 +38,7 @@ export function createCamera(o: { size: number; base: Vec; width: number; height
   const squash = Math.sin(TILT);
   let width = o.width, height = o.height, span = START;
   const center = { ...o.base };
+  let jolt = 0, since = 0, lately = 0;
 
   function place(): void {
     center.x = Math.min(o.size, Math.max(0, center.x)); center.y = Math.min(o.size, Math.max(0, center.y));
@@ -71,6 +77,15 @@ export function createCamera(o: { size: number; base: Vec; width: number; height
       place();
     },
     centerOn(v) { center.x = v.x; center.y = v.y; place(); },
+    shake(tiles) { const left = jolt * Math.max(0, 1 - (lately - since) / SETTLE); if (tiles > left) { jolt = Math.min(tiles, JOLT); since = lately; } },
+    tremble(seconds) {
+      lately = seconds;
+      const left = jolt * Math.max(0, 1 - (seconds - since) / SETTLE) ** 2;
+      if (left <= 0 && !jolt) return;
+      if (left <= 0) jolt = 0;
+      place();
+      camera.position.x += Math.sin(seconds * 71) * left; camera.position.y += Math.sin(seconds * 53 + 1) * left; camera.updateMatrixWorld();
+    },
     resize(w, h) { width = Math.max(1, w); height = Math.max(1, h); place(); },
   };
 }

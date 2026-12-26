@@ -19,6 +19,15 @@ export const STAGES: Record<string, (s: GameState) => void> = {
       u.order = { t: 'attackMove', to: { x: x + (side ? -5 : 5), y: y + (side ? -5 : 5) } };
     }
   },
+  /** A town that is being brought down: some of it burns, and a house falls within the first second. */
+  siege(s) {
+    town(s, 0, 2); town(s, 1, 2);
+    const mine = [...s.buildings.values()].filter(b => b.owner === 0), of = (k: BuildingKind) => mine.filter(b => b.kind === k);
+    for (const [k, share] of [['barracks', 0.25], ['townCenter', 0.5], ['castle', 0.3]] as const) for (const b of of(k)) b.hp *= share;
+    of('house')[0].hp = 1;
+    for (const [i, b] of mine.filter(x => x.kind !== 'farm').entries()) if (i < 7) { const u = addUnit(s, 1, i % 2 ? 'ram' : 'knight', { x: b.at.x - 0.8, y: b.at.y + 1 }); u.order = { t: 'attack', target: b.id }; }
+    const h = of('house')[0], ram = addUnit(s, 1, 'ram', { x: h.at.x - 0.6, y: h.at.y + 1 }); ram.order = { t: 'attack', target: h.id };
+  },
   village(s) { town(s, 0, 0); }, feudal(s) { town(s, 0, 1); }, castles(s) { town(s, 0, 2); },
 };
 

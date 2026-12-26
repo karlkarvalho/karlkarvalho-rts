@@ -8,7 +8,9 @@ import type { Assets } from '../assets';
 import { type Buildings, createBuildings } from './buildings';
 import { type CameraRig, createCamera } from './camera';
 import { createEffects } from './effects';
+import { createLiving } from './living';
 import { createMarks } from './marks';
+import { shared } from './paint';
 import { createTerrain, LOOKS, stillMaterial } from './terrain';
 import { createUnits } from './units';
 
@@ -50,7 +52,8 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW, SHADOW); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
   root.add(sun, sun.target);
   const camera = createCamera({ size: v.size, base: v.me.base, width: innerWidth, height: innerHeight });
-  const terrain = createTerrain(root, v, a, still), buildings = createBuildings(root, a, v.theme, camera.yaw, still), units = createUnits(root, a), marks = createMarks(root), effects = createEffects(root, a, still);
+  const terrain = createTerrain(root, v, a, still), buildings = createBuildings(root, a, v.theme, camera.yaw, still, session.me), units = createUnits(root, a), marks = createMarks(root), effects = createEffects(root, a, still, camera, tiles => { if (!calm.matches) camera.shake(tiles); }), living = createLiving(root, v, still);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let seconds = 0, extra = 0, sharp = SHARPEST;
 
   function resize(): void {
@@ -83,17 +86,20 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
       light();
       const { right, top } = camera.camera;
       terrain.draw(now, seconds, { center: camera.center, reach: Math.hypot(right, top / 0.66) + 1 });
-      buildings.draw(now, onScreen);
+      shared.uTime.value = seconds;
+      buildings.draw(now, seconds, onScreen);
       const drawn = units.draw(prev, now, alpha, seconds, onScreen);
       marks.draw(now, drawn, sel, camera.camera, seconds, onScreen);
       effects.draw(now, drawn, seconds, onScreen);
+      living.draw(now, drawn, seconds, camera, onScreen);
+      camera.tremble(seconds);
       renderer.render(root, camera.camera);
     },
-    play(events) { units.play(events, seconds); effects.hear(events, session.view()); },
+    play(events) { units.play(events, seconds); buildings.hear(events, seconds); effects.hear(events, session.view()); },
     mark: effects.mark,
     linger(dt) { extra += dt; },
     sharpness(n) { sharp = n; resize(); },
     resize,
-    dispose() { terrain.dispose(); buildings.dispose(); units.dispose(); marks.dispose(); effects.dispose(); still.dispose(); sun.shadow.map?.dispose(); },
+    dispose() { terrain.dispose(); buildings.dispose(); units.dispose(); marks.dispose(); effects.dispose(); living.dispose(); still.dispose(); sun.shadow.map?.dispose(); },
   };
 }
