@@ -7,7 +7,7 @@ import { createPacker, type Delta, type Packer } from '../src/net/wire';
 import { TICK } from '../src/sim/balance';
 import { makeRng } from '../src/sim/rng';
 import { startGame, step } from '../src/sim/step';
-import type { Command, GameState, PlayerId, Reason } from '../src/sim/types';
+import type { Civ, Command, GameState, PlayerId, Reason } from '../src/sim/types';
 import { viewFor } from '../src/sim/vision';
 
 /** One step's news for one person: the last order seen, what changed, and the orders refused. */
@@ -37,7 +37,7 @@ export interface ServerMatch {
 interface Person { ready: boolean; here: boolean; gone: boolean; away: number; seen: number; waiting: { n: number; c: Command | null }[]; refused: [number, Reason][]; packer: Packer }
 
 /** Sets a match up; it stands still until everyone has loaded it. */
-export function createMatch(o: { seed: number; seats: { team: number; bot: boolean }[] }): ServerMatch {
+export function createMatch(o: { seed: number; seats: { team: number; bot: boolean; civ?: Civ | null }[] }): ServerMatch {
   const s = startGame({ seed: o.seed, players: o.seats }), rng = makeRng(o.seed), bots = new Map<PlayerId, Bot>(), people = new Map<PlayerId, Person>();
   const brain = (p: PlayerId): void => { if (!bots.has(p)) bots.set(p, newBot(PLANS[Math.floor(rng() * PLANS.length)], o.seed + p)); };
   o.seats.forEach((seat, p) => { if (seat.bot) brain(p); else people.set(p, { ready: false, here: true, gone: false, away: 0, seen: 0, waiting: [], refused: [], packer: createPacker() }); });

@@ -29,6 +29,8 @@ import { localSession } from './session/localSession';
 import type { Session } from './session/session';
 import type { RoomView } from './net/protocol';
 import { balance, TICK } from './sim/balance';
+import { cleanCiv } from './sim/civs';
+import type { Civ } from './sim/types';
 import { STAGES } from './stage';
 
 const ANSWER = 1.5; // seconds the server has to say that nobody was found
@@ -40,11 +42,11 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = documen
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
 const self = createSelf(localStorage), profile = createProfile(localStorage);
 /** Who the match from Jogar is against; `here` when the computer plays them. */
-type Foe = { name: string; look: Look; here: boolean };
+type Foe = { name: string; look: Look; civ: Civ | null; here: boolean };
 /** A match on the server: its first news waits here until the models are loaded. */
 type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null; done: boolean };
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
-let search: { spent: number; takes: number; foe: string; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
+let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
@@ -61,7 +63,8 @@ const screens = createScreens(ui, {
     rematch.ask(); if (foe && !foe.here) link?.send({ t: 'again' });
     screens.rematch(rematch.state, foe?.name ?? '');
   },
-  another: play, profile, dressed() { link?.send({ t: 'as', look: profile.now.look }); if (backdrop) dressPlayers([profile.now.look]); },
+  another: play, profile, sided() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); },
+  dressed() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); if (backdrop) dressPlayers([profile.now.look]); },
   card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
   resign() { match?.session.send({ t: 'resign' }); },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
@@ -79,7 +82,7 @@ const screens = createScreens(ui, {
 });
 
 // The line to the server. Opened from a file there is none, and only the bot is there to play.
-const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, look: profile.now.look, ...(errand ? { then: errand } : {}) }), hear, state => {
+const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, look: profile.now.look, civ: profile.now.civ, ...(errand ? { then: errand } : {}) }), hear, state => {
   if (state === 'lost' && foe && !foe.here) rematch?.hear('alone');
   if (state === 'lost' && (inRoom || online)) screens.note(T.reconnecting);
   if (state === 'lost' && search) { if (errand) { errand = null; search.asked = -1; link!.stop(); } return; } // no server: the search ends as it always can
@@ -101,7 +104,8 @@ function hear(m: ToPage): void {
   switch (m.t) {
     case 'hi': {
       const lost = !m.back && (inRoom || online); screens.note('');
-      if (errand) { if (search && errand.t === 'find') search.asked = 0; errand = null; } // it went with our first words else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
+      if (errand) { if (search && errand.t === 'find') search.asked = 0; errand = null; } // it went with our first words
+      else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
       else if (online && !online.done && !m.playing && m.back) { online = null; leave(); name = 'home'; screens.sorry(T.sorry.ended); } // the room follows
       else if (lost) { goHome(); screens.sorry(T.sorry.lost); } else if (!m.back && !search) hangUp();
       break;
@@ -120,7 +124,7 @@ function hear(m: ToPage): void {
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
       if (match) leave();
       online = { go: m, news: [], session: null, done: false }; self.busy(true);
-      if (search) { search.foe = m.players[1 - m.me].name; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
+      if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
       if (!m.friends) foe = { ...m.players[1 - m.me], here: false };
       break;
     case 's': {
@@ -150,7 +154,7 @@ function leave(): void {
 /** Looks for an opponent, over the first screen's map; the match starts when one is found. */
 function play(): void {
   if (!backdrop) goHome();
-  search = { spent: 0, takes: opponents.wait(), foe: '', asked: -1 }; screens.search(0, ''); go('search');
+  search = { spent: 0, takes: opponents.wait(), foe: '', civ: null, asked: -1 }; screens.search(0, '', null); go('search');
   if (link) { if (link.send({ t: 'find' })) search.asked = 0; else { errand = { t: 'find' }; link.renew(); } }
 }
 /** Moves the search on. The models load meanwhile; only a slow connection ever sees them do it. */
@@ -160,18 +164,18 @@ function look(dt: number): void {
   if (!search.foe && search.spent >= search.takes) {
     // Somebody may be coming this very moment: the server has the last word, if it answers soon.
     if (search.asked === 0 && link?.send({ t: 'stop' })) search.asked = search.spent;
-    if (search.asked <= 0 || search.spent - search.asked > ANSWER) { search.foe = opponents.name(); search.takes = search.spent; sounds.play('relic'); hangUp(); }
+    if (search.asked <= 0 || search.spent - search.asked > ANSWER) { search.foe = opponents.name(); search.civ = opponents.civ(); search.takes = search.spent; sounds.play('relic'); hangUp(); }
   }
-  screens.search(search.spent, search.foe);
+  screens.search(search.spent, search.foe, search.civ);
   if (!search.foe || search.spent < search.takes + FOUND_FOR) return;
   if (!assets) { if (name !== 'loading') go('loading'); return; }
-  const found = search.foe;
+  const { foe: found, civ } = search;
   if (online) { search = null; go('loading'); arrive(); return; }
-  against({ name: found, look: opponents.look(), here: true });
+  against({ name: found, look: opponents.look(), civ, here: true });
 }
 /** A match against somebody played here. */
 function against(who: Foe): void {
-  foe = who; begin(localSession(nextSeed, undefined, screens.newcomer), [self.name, who.name], false, [profile.now.look, who.look]);
+  foe = who; begin(localSession(nextSeed, undefined, screens.newcomer, [profile.now.civ, who.civ]), [self.name, who.name], false, [profile.now.look, who.look]);
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
 function begin(session: Session, names: string[], friends: boolean, looks: Look[]): void {
@@ -274,8 +278,8 @@ if (!manual) renderer.setAnimationLoop(frame);
 
 try {
   assets = await loadAssets(share => screens.loading(share));
-  pictures = takePictures(renderer, assets);
+  pictures = takePictures(renderer, assets); screens.pictures(pictures);
   const asked = params.get('scene');
-  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked]), [self.name, opponents.name()], false, [profile.now.look, PLAIN]);
+  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked], false, (params.get('civs') ?? '').split(',').map(cleanCiv)), [self.name, opponents.name()], false, [profile.now.look, PLAIN]);
   else if (!search) backdropUp();
 } catch (e) { console.error(e); go('loading'); screens.failed(); }

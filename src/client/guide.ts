@@ -1,6 +1,7 @@
 // The first match teaches by doing: one thing at a time, each gone as soon as it is done,
 // however it was done. Nothing is locked meanwhile, and it can be sent away.
 
+import { roleOf } from '../sim/civs';
 import type { BuildingKind, UnitKind } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
@@ -18,7 +19,7 @@ export interface Guide {
 
 const SPEARMEN = 3;
 const mine = (v: PlayerView, k: BuildingKind): number => v.buildings.filter(b => b.owner === v.me.id && b.kind === k).length;
-const waiting = (v: PlayerView, k: UnitKind): number => v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => q.kind === k).length : 0), 0);
+const waiting = (v: PlayerView, k: UnitKind): number => v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => roleOf(q.kind) === k).length : 0), 0);
 const LEARNT: Record<Lesson, (v: PlayerView) => boolean> = {
   villager: v => v.me.stats.villagers + waiting(v, 'villager') >= 1,
   house: v => mine(v, 'house') >= 1,

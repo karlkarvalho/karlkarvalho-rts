@@ -46,7 +46,7 @@ export function remoteSession(me: PlayerId, tell: (m: ToServer) => void, first: 
     for (const n of v.nodes) s.blocked[n.at.y * v.size + n.at.x] = 1;
     for (const b of v.buildings) setBlocked(s, b, true);
     s.players[me] = { ...v.me, bot: false, res: { ...v.me.res }, upgrades: [...v.me.upgrades], researching: v.me.researching.map(r => ({ ...r })), score: { ...v.me.score } };
-    for (const o of v.others) s.players[o.id] = { ...s.players[me], id: o.id, team: o.team, age: o.age, alive: o.alive, base: o.base, explored: blank, visible: blank, seenBuildings: new Map() } satisfies Player;
+    for (const o of v.others) s.players[o.id] = { ...s.players[me], id: o.id, team: o.team, civ: o.civ, age: o.age, alive: o.alive, base: o.base, explored: blank, visible: blank, seenBuildings: new Map() } satisfies Player;
     for (const g of given) if (g.n > now.ack && g.c.t !== 'resign') applyCommand(s, me, g.c);
     return trial = s;
   }

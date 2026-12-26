@@ -13,6 +13,9 @@ import { painted } from './scene/paint';
 /** What a villager can hold or carry, as the numbers the figures hide and show parts by. */
 export const PARTS = { axe: 1, pick: 2, hammer: 3, hoe: 4, food: 5, wood: 6, gold: 7 } as const;
 
+/** Those on horseback. */
+export const MOUNTED: ReadonlySet<string> = new Set<UnitKind>(['knight', 'paladin', 'horseArcher']);
+
 /** Everything the scene draws with. */
 export interface Assets {
   units: Record<UnitKind, Figure>;
@@ -29,6 +32,8 @@ const URLS = {
   villager: new URL('../../assets/models/unit_villager.glb', import.meta.url).href,
   archer: new URL('../../assets/models/unit_archer.glb', import.meta.url).href,
   soldier: new URL('../../assets/models/unit_soldier.glb', import.meta.url).href,
+  crossbow: new URL('../../assets/models/unit_crossbow.glb', import.meta.url).href,
+  berserker: new URL('../../assets/models/unit_berserker.glb', import.meta.url).href,
 };
 
 type Paint = { color: string; team?: boolean };
@@ -89,7 +94,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   let done = 0;
   const steps = Object.keys(URLS).length + 1;
   const load = async (url: string): Promise<GLTF> => { const g = await loader.loadAsync(url); onProgress(++done / steps); return g; };
-  const [town, villager, archer, soldier] = await Promise.all([load(URLS.town), load(URLS.villager), load(URLS.archer), load(URLS.soldier)]);
+  const [town, villager, archer, soldier, crossbow, berserker] = await Promise.all((['town', 'villager', 'archer', 'soldier', 'crossbow', 'berserker'] as const).map(k => load(URLS[k])));
 
   const props = new Map<string, THREE.Object3D>(town.scene.children.map(o => [o.name, o]));
   const piece = (name: string, x = 0, z = 0, size = 1, ry = 0): THREE.Object3D => {
@@ -124,12 +129,15 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   const seasons = new Map<string, THREE.BufferGeometry>();
 
   const units = {
-    villager: villagerFigure(villager, piece), archer: figureOf(archer, 'archer'),
-    spearman: spearman(soldier), knight: knight(soldier), ram: ram(), catapult: catapult(props.get('building_tower_catapult')!),
+    villager: villagerFigure(villager, piece), archer: figureOf(archer),
+    spearman: spearman(soldier), ram: ram(), catapult: catapult(props.get('building_tower_catapult')!),
+    knight: rider(soldier, { hide: HIDE, mane: MANE, strike: 'slash' }), paladin: rider(soldier, { hide: { color: '#efe9dc' }, mane: { color: '#cfc4ae' }, strike: 'slash', armour: true }),
+    horseArcher: rider(archer, { hide: { color: '#4a3a33' }, mane: { color: '#1e1714' }, strike: 'attack' }),
+    crossbow: figureOf(crossbow), berserker: berserk(berserker),
   };
   onProgress(1);
   return {
-    units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2 },
+    units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2, crossbow: 1.2, berserker: 1.35, paladin: 1.8, horseArcher: 1.75 },
     buildings, prop, bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
@@ -148,7 +156,14 @@ function movesOf(root: THREE.Object3D, clips: THREE.AnimationClip[], names: read
     return [n, clipMove(root, c, LOOPS.has(n))];
   }));
 }
-function figureOf(g: GLTF, kind: 'archer'): Figure { return bake(g.scene, movesOf(g.scene, g.animations, Object.keys(catalog.units[kind].clips))); }
+/** The northerner, in a cloak and a belt of his player's colour: his own clothes are all fur. */
+function berserk(g: GLTF): Figure {
+  const root = clone(g.scene), cloth = { color: '#fff', team: true };
+  root.getObjectByName('chest')!.add(shape(box(0.95, 1.15, 0.07), cloth, 0, -0.15, -0.5, 0.14), shape(box(1.02, 0.2, 0.75), cloth, 0, 0.36, -0.1));
+  root.getObjectByName('hips')!.add(shape(box(0.4, 0.55, 0.07), cloth, 0, -0.12, 0.42));
+  return figureOf({ scene: root, animations: g.animations });
+}
+function figureOf(g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): Figure { const root = clone(g.scene); return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death'])); }
 
 function villagerFigure(g: GLTF, piece: (name: string, x?: number, z?: number, size?: number) => THREE.Object3D): Figure {
   const hand = g.scene.getObjectByName('handslotr')!, back = g.scene.getObjectByName('chest')!;
@@ -175,19 +190,21 @@ function spearman(g: GLTF): Figure {
   return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death']));
 }
 
-/** The soldier on a horse of plain shapes: sitting still from the waist down, the arms his own. */
-function knight(g: GLTF): Figure {
+/** A soldier on a horse of plain shapes: sitting still from the waist down, the arms his own. `armour` dresses the horse for war. */
+function rider(g: GLTF, { hide: HIDE, mane: MANE, strike, armour = false }: { hide: Paint; mane: Paint; strike: 'slash' | 'attack'; armour?: boolean }): Figure {
   const rider = clone(g.scene), saddle = group('saddle', rider), S = 1.15;
   saddle.position.set(0, 0.95 * S, -0.1);
   const leg = (x: number, z: number): THREE.Group => { const l = group('leg', shape(box(0.26, 0.85, 0.28), HIDE, 0, -0.4), shape(box(0.28, 0.2, 0.32), MANE, 0, -0.86)); l.position.set(x, 1, z); return l; };
   const legs = [leg(-0.3, 0.75), leg(0.3, 0.75), leg(-0.3, -0.75), leg(0.3, -0.75)];
   const neck = group('neck', shape(box(0.36, 0.95, 0.46), HIDE, 0, 0.35, 0.12, 0.45), shape(box(0.34, 0.38, 0.8), HIDE, 0, 0.85, 0.52, 0.25), shape(box(0.12, 0.95, 0.3), MANE, 0, 0.5, -0.12, 0.45), shape(box(0.36, 0.2, 0.3), { color: '#4b2d1a' }, 0, 0.74, 0.85, 0.25));
   neck.position.set(0, 1.55, 0.85);
+  if (armour) neck.add(shape(box(0.4, 0.44, 0.5), GOLD, 0, 0.93, 0.5, 0.25), shape(new THREE.ConeGeometry(0.1, 0.42, 5), { color: '#fff', team: true }, 0, 1.25, 0.32, -0.2), shape(box(0.42, 0.7, 0.52), { color: '#fff', team: true }, 0, 0.22, 0.12, 0.45));
   const tail = group('tail', shape(box(0.18, 0.8, 0.18), MANE, 0, -0.35)); tail.position.set(0, 1.6, -1.08);
   const body = group('body', shape(box(0.85, 0.8, 2.05), HIDE, 0, 1.35), shape(box(0.96, 0.62, 1.1), { color: '#fff', team: true }, 0, 1.36, -0.12), shape(box(0.6, 0.12, 0.7), DARK, 0, 1.78, -0.1), neck, tail, saddle);
+  if (armour) body.add(shape(box(1, 0.95, 2.12), { color: '#fff', team: true }, 0, 1.12, 0), shape(box(1.03, 0.1, 2.15), GOLD, 0, 0.66, 0));
   const root = group('knight', body, ...legs); root.scale.setScalar(S);
   const lower = (b: string): boolean => /hips|leg|foot|toes|root/.test(b), clip = (n: string): THREE.AnimationClip => g.animations.find(c => c.name === n)!;
-  const sit = clipMove(rider, clip('sit'), true, lower), still = clipMove(rider, clip('idle'), true, b => !lower(b)), slash = clipMove(rider, clip('slash'), false, b => !lower(b));
+  const sit = clipMove(rider, clip('sit'), true, lower), still = clipMove(rider, clip('idle'), true, b => !lower(b)), slash = clipMove(rider, clip(strike), false, b => !lower(b));
   const move = (seconds: number, loop: boolean, gait: number, upper: Move, extra?: (f: number) => void): Move => ({
     seconds, loop, pose(t) {
       // Both of the rider's halves at once: one mixer would undo the other, so the legs come last.

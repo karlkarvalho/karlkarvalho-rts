@@ -3,7 +3,7 @@
 import type { Saying } from '../net/protocol';
 import type { ChallengeId } from './challenges';
 import type { Lesson } from './guide';
-import type { BuildingKind, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
+import type { BuildingKind, Civ, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
 
 /** The names and lines of the game. */
 export const T = {
@@ -26,8 +26,11 @@ export const T = {
     townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto', barracks: 'Lanceiros', range: 'Arqueiros',
     stable: 'Cavaleiros', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
   } satisfies Record<BuildingKind, string>,
-  units: { villager: 'Aldeão', spearman: 'Lanceiro', archer: 'Arqueiro', knight: 'Cavaleiro', ram: 'Aríete', catapult: 'Catapulta' } satisfies Record<UnitKind, string>,
-  beats: { villager: 'Recolhe e constrói', spearman: 'Vence cavaleiros', archer: 'Vence lanceiros', knight: 'Vence arqueiros', ram: 'Derruba edifícios', catapult: 'Vence grupos e edifícios' } satisfies Record<UnitKind, string>,
+  units: { villager: 'Aldeão', spearman: 'Lanceiro', archer: 'Arqueiro', knight: 'Cavaleiro', ram: 'Aríete', catapult: 'Catapulta', crossbow: 'Besteiro', berserker: 'Berserker', paladin: 'Paladino', horseArcher: 'Arqueiro montado' } satisfies Record<UnitKind, string>,
+  beats: { villager: 'Recolhe e constrói', spearman: 'Vence cavaleiros', archer: 'Vence lanceiros', knight: 'Vence arqueiros', ram: 'Derruba edifícios', catapult: 'Vence grupos e edifícios', crossbow: 'Vence lanceiros', berserker: 'Vence cavaleiros', paladin: 'Vence arqueiros', horseArcher: 'Vence lanceiros' } satisfies Record<UnitKind, string>,
+  civ: 'Civilização', chooseCiv: 'Escolhe a tua civilização', civs: { lusos: 'Lusos', norse: 'Nórdicos', franks: 'Francos', moors: 'Mouros' } satisfies Record<Civ, string>,
+  civGift: { lusos: 'Recolhem mais 10% de madeira', norse: 'Treinam tropas 15% mais depressa', franks: 'Recolhem mais 10% de comida', moors: 'Recolhem mais 15% de ouro' } satisfies Record<Civ, string>,
+  civUnit: { lusos: 'Dispara mais longe e com mais força', norse: 'Mais rápido e forte do que o lanceiro', franks: 'Aguenta mais do que o cavaleiro', moors: 'Dispara a cavalo e foge depressa' } satisfies Record<Civ, string>,
   upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
   done: 'Feito', underway: 'Em curso',

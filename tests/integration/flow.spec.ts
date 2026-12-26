@@ -149,6 +149,12 @@ test('a match counts for the profile, and levels open looks', async ({ page }) =
   await page.locator('.profile > .close').click(); await play(page); expect(await page.locator('.hud').evaluate(e => (e as HTMLElement).style.getPropertyValue('--mine'))).toBe('#a45bff'); await page.screenshot({ path: 'production/qa/evidence/35-roxo.png' });
 });
 
+test('a civilization is chosen once, kept, and brings its own soldier', async ({ page }) => {
+  await open(page); await button(page, /^Civilização: Lusos/).click(); await page.getByRole('button', { name: /^Nórdicos/ }).click(); await expect(button(page, /^Civilização: Nórdicos/)).toBeVisible();
+  await page.reload(); await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function'); await expect(button(page, /^Civilização: Nórdicos/)).toBeVisible();
+  await play(page); await button(page, 'Treinar').click(); await expect(page.locator('.card .name')).toHaveText(['Berserker', 'Arqueiro', 'Cavaleiro', 'Aríete', 'Catapulta']);
+});
+
 test('sound waits for a touch and keeps quiet when told to', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { made: number; played: number }; w.made = 0; w.played = 0;

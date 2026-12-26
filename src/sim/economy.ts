@@ -204,9 +204,10 @@ function gather(s: GameState, u: Unit, homes: Building[]): void {
     if (moveToward(s, u, at, reach) && dist(u.pos, at) > reach) u.order = { t: 'idle' }; // cut off
     return;
   }
-  const g = balance.gather, ups = s.players[u.owner].upgrades, res = node ? FROM[node.kind] : 'food';
+  const g = balance.gather, { upgrades: ups, civ } = s.players[u.owner], res = node ? FROM[node.kind] : 'food';
   let rate = 1;
   for (const up of ['gather1', 'gather2'] as const) if (ups.includes(up)) rate += balance.upgrades[up].bonus;
+  if (civ) rate += balance.civs[civ].gather?.[res] ?? 0;
   if (u.carry?.res !== res) u.carry = { res, amount: 0 };
   const take = Math.min(g.rate * rate * TICK, g.carry - u.carry.amount, node ? node.left : Infinity);
   u.carry.amount += take;

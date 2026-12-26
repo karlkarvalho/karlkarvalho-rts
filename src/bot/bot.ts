@@ -3,6 +3,7 @@
 // a list of wants; one it cannot pay for yet keeps its price aside.
 
 import { balance, TICK } from '../sim/balance';
+import { kindFor, roleOf } from '../sim/civs';
 import { makeRng } from '../sim/rng';
 import type { Building, BuildingKind, Command, Cost, GameState, PlayerId, Priority, Unit, UnitKind, Vec } from '../sim/types';
 import { RESOURCES } from '../sim/types';
@@ -45,7 +46,7 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
     while (memory.length > 1 && memory[1].t <= now - balance.bot.reactionSeconds) memory.shift();
     if (memory[0].t > now - balance.bot.reactionSeconds) return [];
     const seen: Partial<Record<UnitKind, number>> = {};
-    for (const u of memory[0].foes) if (BEATS[u.kind]) seen[u.kind] = (seen[u.kind] ?? 0) + 1;
+    for (const u of memory[0].foes) { const k = roleOf(u.kind); if (BEATS[k]) seen[k] = (seen[k] ?? 0) + 1; }
     if (Object.keys(seen).length) enemyArmy = seen;
     return memory[0].foes;
   }
@@ -66,8 +67,8 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
     const mine = v.buildings.filter(b => b.owner === me.id), units = v.units.filter(u => u.owner === me.id);
     const all = (k: BuildingKind): number => mine.filter(b => b.kind === k).length;
     const done = (k: BuildingKind): Building[] => mine.filter(b => b.kind === k && b.progress >= 1);
-    const coming = (k: UnitKind): number => mine.reduce((n, b) => n + b.queue.filter(q => q.kind === k).length, 0);
-    const have = (k: UnitKind): number => units.filter(u => u.kind === k).length + coming(k);
+    const coming = (k: UnitKind): number => mine.reduce((n, b) => n + b.queue.filter(q => roleOf(q.kind) === k).length, 0);
+    const have = (k: UnitKind): number => units.filter(u => roleOf(u.kind) === k).length + coming(k);
     const army = units.filter(u => u.kind !== 'villager'), villagers = have('villager');
     const soldiers = have('spearman') + have('archer') + have('knight'), siege = have('ram') + have('catapult');
     most = Math.max(most, soldiers); // the early strike is made once: its losses do not hold the next age back
@@ -142,7 +143,7 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
     return out.slice(0, haste);
 
     function train(kind: UnitKind): void {
-      const u = balance.units[kind];
+      const u = balance.units[kindFor(me.civ, kind)];
       if (done(u.trainedAt).some(b => b.queue.length < balance.queueMax) && v.pop + u.pop <= v.popCap) want(u.cost, { t: 'train', kind });
     }
 

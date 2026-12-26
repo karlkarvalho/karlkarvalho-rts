@@ -2,6 +2,7 @@
 // step land together at its end, so no side gains from being worked out first.
 
 import { balance, TICK } from './balance';
+import { roleOf } from './civs';
 import { removeBuilding } from './construction';
 import { gapTo } from './economy';
 import { middle } from './map';
@@ -19,7 +20,7 @@ export function damage(attacker: UnitKind | BuildingKind, target: UnitKind | Bui
   if (!isUnit(attacker)) return (balance.buildings[attacker].damage ?? 0) * (isUnit(target) ? balance.units[target].arrowTaken ?? 1 : balance.combat.vsBuildings);
   const a = balance.units[attacker], hit = a.damage * (up.attack && attacker !== 'villager' ? 1 + balance.upgrades.attack.bonus : 1);
   if (!isUnit(target)) return hit * (a.vsBuildings ?? balance.combat.vsBuildings);
-  return hit * (a.bonus?.[target] ?? 1) * (a.arrow ? balance.units[target].arrowTaken ?? 1 : 1);
+  return hit * (a.bonus?.[roleOf(target)] ?? 1) * (a.arrow ? balance.units[target].arrowTaken ?? 1 : 1);
 }
 
 /** The total of a cost, for the score. */

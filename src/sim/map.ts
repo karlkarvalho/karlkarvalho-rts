@@ -3,7 +3,7 @@
 import { balance } from './balance';
 import { makeRng } from './rng';
 import { noStats } from './types';
-import type { Building, BuildingKind, GameState, NodeKind, Player, PlayerId, Unit, UnitKind, Vec } from './types';
+import type { Building, BuildingKind, Civ, GameState, NodeKind, Player, PlayerId, Unit, UnitKind, Vec } from './types';
 
 /** Side of the map in tiles, by number of players. */
 const SIZE = { small: 64, large: 104 } as const;
@@ -64,7 +64,7 @@ export function addBuilding(s: GameState, owner: PlayerId, kind: BuildingKind, a
 }
 
 /** Starts a match. */
-export function newGame(opts: { seed: number; players: { team: number; bot: boolean }[] }): GameState {
+export function newGame(opts: { seed: number; players: { team: number; bot: boolean; civ?: Civ | null }[] }): GameState {
   const n = opts.players.length, size = n <= 2 ? SIZE.small : SIZE.large;
   const rng = makeRng(opts.seed);
   const s: GameState = {
@@ -73,7 +73,7 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
     relic: { at: { x: size / 2, y: size / 2 }, owner: null, claim: null }, nextId: 1, rng, events: [], result: null,
   };
   s.players = opts.players.map((p, id): Player => ({
-    id, team: p.team, bot: p.bot, res: { ...balance.start.resources }, age: 0, ageLeft: null, upgrades: [], researching: [],
+    id, team: p.team, bot: p.bot, civ: p.civ ?? null, res: { ...balance.start.resources }, age: 0, ageLeft: null, upgrades: [], researching: [],
     priority: 'balanced', alive: true, base: { x: 0, y: 0 }, score: { economy: 0, military: 0, ages: 0, relic: 0 }, stats: noStats(),
     explored: new Uint8Array(size * size), visible: new Uint8Array(size * size), seenBuildings: new Map(),
   }));

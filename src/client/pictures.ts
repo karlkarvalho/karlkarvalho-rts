@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { BUILDING_KINDS, type BuildingKind, UNIT_KINDS, type UnitKind } from '../sim/types';
-import type { Assets } from './assets';
+import { type Assets, MOUNTED } from './assets';
 import { Batch } from './scene/batch';
 import { rowAt } from './scene/figure';
 import { dress, shared } from './scene/paint';
@@ -58,9 +58,9 @@ function studio(renderer: THREE.WebGLRenderer, a: Assets, SIDE: number): { flat:
     b.dispose();
   }, unit = (k: UnitKind, player: number): void => {
     const f = a.units[k], mat = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), b = new Batch(scene, f.geometry, mat, { posed: true });
-    const size = k === 'knight' ? 5.2 : k === 'ram' || k === 'catapult' ? 3.6 : 2.9;
-    b.begin(); b.add(m.makeRotationY(k === 'knight' || k === 'ram' || k === 'catapult' ? 1 : 0.35), player, 0, rowAt(f.clips.idle, 0), k === 'villager' ? 1 : 0); b.end();
-    shoot(size, k === 'knight' ? 2.15 : k === 'ram' || k === 'catapult' ? 1.05 : 1.12);
+    const horse = MOUNTED.has(k), size = horse ? 5.2 : k === 'ram' || k === 'catapult' ? 3.6 : 2.9;
+    b.begin(); b.add(m.makeRotationY(horse || k === 'ram' || k === 'catapult' ? 1 : 0.35), player, 0, rowAt(f.clips.idle, 0), k === 'villager' ? 1 : 0); b.end();
+    shoot(size, horse ? 2.15 : k === 'ram' || k === 'catapult' ? 1.05 : 1.12);
     b.dispose(); mat.dispose();
   };
   return {

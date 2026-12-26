@@ -73,7 +73,8 @@ async function character(spec) {
   if (wanted.size) throw new Error(`${spec.from}: no clip named ${[...wanted.keys()].join(', ')}`);
   // Whatever is of the catalog's hue is worn in the player's colour.
   const hue = { red: 0, green: 1, blue: 2 }[spec.team_hue];
-  await paint(doc, (p, i, c) => c[hue] > 0.03 && c.every((v, k) => k === hue || c[hue] > v * 1.6));
+  const above = spec.team_above ?? 1.6; // how far that hue stands over the other two
+  await paint(doc, (p, i, c) => c[hue] > 0.03 && c.every((v, k) => k === hue || c[hue] > v * above));
   const ratio = UNIT_TRIANGLES / triangles(doc);
   await doc.transform(prune({ keepAttributes: true }), dedup(), resample(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.1 }), prune({ keepAttributes: true }), unpartition());
   return doc;

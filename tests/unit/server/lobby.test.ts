@@ -220,3 +220,21 @@ describe('how each looks', () => {
     begin(l, f); expect(f[0].last('go')!.players[1].look.town).toBe('clay');
   });
 });
+
+describe('the civilization of each', () => {
+  it('is shown in the room and played in the match, and an unknown one changes nothing', () => {
+    const { l, f } = party(2); expect(f[0].room.seats.map(s => s.civ)).toEqual(['lusos', 'lusos']);
+    f[1].say({ t: 'as', look: f[1].room.seats[1].look, civ: 'moors' }); expect(f[0].room.seats[1].civ).toBe('moors');
+    f[1].say({ t: 'as', look: f[1].room.seats[1].look, civ: 'constructor' } as never); expect(f[0].room.seats[1].civ).toBe('moors');
+    begin(l, f); expect(f[0].last('go')!.players.map(p => p.civ)).toEqual(['lusos', 'moors']); const whole = f[1].heard.find(m => m.t === 's' && m.d.size); expect(whole).toMatchObject({ d: { me: { civ: 'moors' }, o: [{ civ: 'lusos' }] } });
+  });
+  it('makes everyone say again that they are ready when it changes, but a new colour does not', () => {
+    const { f } = party(3); f[0].say({ t: 'ready', on: true }); const look = f[1].room.seats[1].look;
+    f[1].say({ t: 'as', look, civ: 'lusos' }); expect(f[0].room.seats[0].ready).toBe(true);
+    f[1].say({ t: 'as', look, civ: 'norse' }); expect(f[0].room.seats[0].ready).toBe(false);
+  });
+  it('is drawn for the computer when the match starts', () => {
+    const { l, f } = party(2); f[0].say({ t: 'bots', add: true }); expect(f[0].room.seats[2].civ).toBeNull();
+    begin(l, f); expect(['lusos', 'norse', 'franks', 'moors']).toContain(f[0].last('go')!.players[2].civ);
+  });
+});

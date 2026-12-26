@@ -46,6 +46,7 @@ test('four friends meet by the link, play everyone against everyone, and go back
   const all = await party(browser, ['Rita', 'Bruno', 'Zé Pedro', 'Marta_77']), [a, b, c, d] = all;
   await expect(seats(a)).toHaveText(['Rita', 'Bruno', 'Zé Pedro', 'Marta_77'].sort(() => 0), { timeout: 20_000 }).catch(async () => expect((await seats(a).allTextContents()).sort()).toEqual(['Bruno', 'Marta_77', 'Rita', 'Zé Pedro']));
   expect(b.url()).not.toContain('sala');
+  await button(c, 'Civilização').click(); await c.getByRole('button', { name: /^Mouros/ }).click(); await expect(a.locator('.seat-words').filter({ hasText: 'Mouros' })).toHaveCount(1); await expect(c.locator('dialog[open]')).toHaveCount(0);
   await button(b, 'Pronto').click(); await expect(a.locator('.is-ready')).toHaveCount(1); await a.screenshot({ path: `${SHOTS}/18-sala.png` });
   for (const p of [a, c, d]) await button(p, 'Pronto').click();
   await expect(a.getByText(/Começa em/)).toBeVisible(); await inMatch(...all);

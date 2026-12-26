@@ -6,6 +6,8 @@ import { cleanName } from '../src/net/names';
 import { cleanLook, type Look, PLAIN } from '../src/net/look';
 import { type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
+import { CIVS, cleanCiv } from '../src/sim/civs';
+import type { Civ } from '../src/sim/types';
 import { createMatch, type ServerMatch } from './match';
 
 /** A connection to one page. */
@@ -21,7 +23,7 @@ export interface Lobby {
   readonly size: { rooms: number; matches: number; people: number };
 }
 
-interface Person { id: number; token: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; look: Look; rematch: Rematch | null; spoke: number }
+interface Person { id: number; token: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; look: Look; civ: Civ; rematch: Rematch | null; spoke: number }
 /** Two who have just played each other, and which of them want another. */
 interface Rematch { two: [Person, Person]; want: Set<Person> }
 interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; names: string[]; looks: Look[]; room: Room | null; mode: Mode }
@@ -49,7 +51,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   function names(r: Room): string[] { let n = 0; const many = places(r).filter(x => !x.member).length > 1; return places(r).map(x => x.member ? x.member.who.name : many ? `Computador ${++n}` : 'Computador'); }
   const hostOf = (r: Room): Member => r.members.find(m => m.who.line) ?? r.members[0];
   function show(r: Room): void {
-    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === hostOf(r), look: m?.who.look ?? PLAIN }));
+    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === hostOf(r), look: m?.who.look ?? PLAIN, civ: m?.who.civ ?? null }));
     const count = r.told = r.count === null ? null : Math.max(1, Math.ceil(r.count - 1e-6));
     for (const m of r.members) tell(m.who, { t: 'room', room: { code: r.code, mode: r.mode, seats, me: m.who.id, count, playing: !!r.playing } satisfies RoomView });
   }
@@ -84,14 +86,14 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   // Matches ----------------------------------------------------------------------------------
   function begin(who: (Person | null)[], called: string[], teams: number[], mode: Mode, room: Room | null): boolean {
     if (matches.size >= data.matches) { for (const p of who) if (p) refuse(p, 'busy'); return false; }
-    const playing: Playing = { id: ids++, match: createMatch({ seed: 1 + Math.floor(rng() * 2147483000), seats: who.map((p, i) => ({ team: teams[i], bot: !p })) }), who, names: called, looks: who.map(p => p?.look ?? PLAIN), room, mode };
+    const playing: Playing = { id: ids++, match: createMatch({ seed: 1 + Math.floor(rng() * 2147483000), seats: who.map((p, i) => ({ team: teams[i], bot: !p, civ: p?.civ ?? CIVS[Math.floor(rng() * CIVS.length)] })) }), who, names: called, looks: who.map(p => p?.look ?? PLAIN), room, mode };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
     return true;
   }
   function invite(p: Person): void {
     const g = p.playing!, me = g.who.indexOf(p);
-    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i] })), friends: !!g.room, mode: g.mode });
+    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i], civ: g.match.state.players[i].civ })), friends: !!g.room, mode: g.mode });
     news(p);
   }
   function news(p: Person): void { const g = p.playing!, n = p.line && g.match.news(g.who.indexOf(p)); if (n) tell(p, { t: 's', ...n }); }
@@ -139,11 +141,12 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     let p = people.get(m.token);
     if (!p) {
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
-      people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, look: PLAIN, rematch: null, spoke: -1e9 });
+      people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9 });
     }
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; old.send({ t: 'moved' }); old.close(); }
     p.name = cleanName(m.name) || p.name || `Jogador${100 + Math.floor(rng() * 900)}`;
     if (m.look !== undefined) p.look = cleanLook(m.look);
+    p.civ = cleanCiv(m.civ) ?? p.civ;
     p.line = line; p.absent = 0; lines.set(line, p);
     hello(p);
     const { room, playing } = p;
@@ -161,7 +164,12 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && hostOf(r) === mine && !r.playing;
     switch (m.t) {
       case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
-      case 'as': p.look = cleanLook(m.look); if (r) show(r); break;
+      case 'as': {
+        p.look = cleanLook(m.look); const civ = cleanCiv(m.civ);
+        // Another civilization changes the match to come, so whoever was ready may think again.
+        if (civ && civ !== p.civ) { p.civ = civ; if (r && !r.playing) unsettle(r); }
+        if (r) show(r); break;
+      }
       case 'again': again(p); break;
       case 'say': speak(p, m.what, m.at); break;
       case 'make': part(p); open(p); break;

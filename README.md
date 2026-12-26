@@ -1,6 +1,6 @@
 # Três Eras
 
-Jogo de estratégia em tempo real para o browser do telemóvel, inspirado em Age of Empires. Recolhe comida, madeira e ouro, constrói a tua vila, avança três eras e derrota o adversário em 10 a 12 minutos.
+Jogo de estratégia em tempo real para o browser do telemóvel, inspirado em Age of Empires. Recolhe comida, madeira e ouro, constrói a tua vila, avança três eras e derrota o adversário em 10 a 12 minutos, com uma de quatro civilizações.
 
 **Nesta versão:** "Jogar" encontra um adversário em segundos; "Partida com amigos" abre uma sala para 2 a 4 pessoas, por link ou código, todos contra todos ou em equipas. Jogar sem ligação e sons gravados são as etapas seguintes, descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
 

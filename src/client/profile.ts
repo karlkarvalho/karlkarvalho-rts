@@ -4,9 +4,12 @@
 import data from '../../data/progress.json' with { type: 'json' };
 import { CHOICES, cleanLook, type Look, LOOK_PARTS, PLAIN } from '../net/look';
 
+import { CIVS, cleanCiv } from '../sim/civs';
+import type { Civ } from '../sim/types';
+
 const KEY = 'tres-eras.perfil';
 /** What is kept. */
-export interface Kept { xp: number; played: number; won: number; challenges: number; best: number; fastest: number | null; run: number; longestRun: number; look: Look }
+export interface Kept { xp: number; played: number; won: number; challenges: number; best: number; fastest: number | null; run: number; longestRun: number; look: Look; civ: Civ }
 /** One match, as the profile counts it. */
 export interface Outcome { won: boolean; resigned: boolean; points: number; seconds: number; challenges: number }
 /** What a match gave. */
@@ -23,6 +26,8 @@ export interface Profile {
   open(part: keyof Look, id: string): boolean;
   /** Takes a choice; false when it is still closed. */
   wear(part: keyof Look, id: string): boolean;
+  /** Takes a civilization for the next matches; all are open from the start. */
+  side(civ: Civ): void;
 }
 
 /** The level that so many points of experience make. */
@@ -37,7 +42,7 @@ export function worth(o: Outcome): number {
   return Math.round(o.points / data.xp.points_per_xp) + (played ? data.xp.challenge * o.challenges : 0) + (played && !o.resigned ? data.xp.play : 0) + (played && o.won ? data.xp.win : 0);
 }
 
-const fresh = (): Kept => ({ xp: 0, played: 0, won: 0, challenges: 0, best: 0, fastest: null, run: 0, longestRun: 0, look: { ...PLAIN } });
+const fresh = (): Kept => ({ xp: 0, played: 0, won: 0, challenges: 0, best: 0, fastest: null, run: 0, longestRun: 0, look: { ...PLAIN }, civ: CIVS[0] });
 
 /** Reads the profile kept on this phone, or starts one. */
 export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Profile {
@@ -45,7 +50,7 @@ export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Prof
   try {
     const raw = JSON.parse(store.getItem(KEY) ?? '{}') as Record<string, unknown>, count = (x: unknown): number => typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0;
     for (const k of ['xp', 'played', 'won', 'challenges', 'best', 'run', 'longestRun'] as const) now[k] = count(raw[k]);
-    now.fastest = count(raw.fastest) || null; now.look = cleanLook(raw.look);
+    now.fastest = count(raw.fastest) || null; now.look = cleanLook(raw.look); now.civ = cleanCiv(raw.civ) ?? CIVS[0];
   } catch { /* unreadable: start afresh */ }
   const save = (): void => { try { store.setItem(KEY, JSON.stringify(now)); } catch { /* kept for this visit only */ } };
   const open = (part: keyof Look, id: string): boolean => { const c = CHOICES[part].find(x => x.id === id); return !!c && c.level <= levelOf(now.xp).level; };
@@ -63,5 +68,6 @@ export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Prof
       return { xp, from, to, records, opened: LOOK_PARTS.flatMap(part => CHOICES[part].filter(c => c.level > from.level && c.level <= to.level).map(c => ({ part, id: c.id }))) };
     },
     wear(part, id) { if (!open(part, id)) return false; now.look = { ...now.look, [part]: id }; save(); return true; },
+    side(civ) { now.civ = civ; save(); },
   };
 }

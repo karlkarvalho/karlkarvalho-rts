@@ -53,6 +53,14 @@ describe('the challenges of a match', () => {
   });
 });
 
+describe('the civilization', () => {
+  it('is one of the four from the start, and is remembered', () => {
+    const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } };
+    const p = createProfile(store); expect(p.now.civ).toBe('lusos'); p.side('franks'); expect(createProfile(store).now.civ).toBe('franks');
+    kept.set('tres-eras.perfil', '{"civ":"atlantes","xp":300}'); expect(createProfile(store).now).toMatchObject({ civ: 'lusos', xp: 300 });
+  });
+});
+
 describe('asking for a rematch', () => {
   it('begins when both want it, whoever asked first', () => {
     const a = createRematch(false); a.ask(); expect(a.state).toBe('asked'); a.hear('wants'); expect(a.state).toBe('on');

@@ -2,7 +2,8 @@
 // itself up to date.
 
 import { balance } from '../../sim/balance';
-import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Priority, UNIT_KINDS, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
+import { roleOf, trainable } from '../../sim/civs';
+import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Priority, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
 import type { Session } from '../../session/session';
 import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
@@ -47,7 +48,7 @@ export function buildMenu(h: MenuHost): Menu {
 
 function unitCard(h: MenuHost, kind: UnitKind): { card: Card; update(): void } {
   const u = balance.units[kind], c = card({ name: T.units[kind], pic: picture(h.pics.units[kind]), cost: u.cost, refused: h.toast, act() { send(h, { t: 'train', kind }, T.units[kind]); } });
-  c.el.dataset.kind = kind;
+  c.el.dataset.kind = roleOf(kind);
   return {
     card: c,
     update() {
@@ -60,7 +61,7 @@ function unitCard(h: MenuHost, kind: UnitKind): { card: Card; update(): void } {
 
 /** Every soldier and engine; the right building is found by itself. */
 export function trainMenu(h: MenuHost): Menu {
-  const all = UNIT_KINDS.filter(k => k !== 'villager').map(k => unitCard(h, k));
+  const all = trainable(h.s.view().me.civ).filter(k => k !== 'villager').map(k => unitCard(h, k));
   return { title: T.train, body: el('div', 'cards', '', ...all.map(a => a.card.el)), update() { for (const a of all) a.update(); } };
 }
 
@@ -102,7 +103,7 @@ export function buildingPanel(h: MenuHost, id: number): Menu | null {
     const x = button('plain', name, () => { send(h, c, name); if (c.t === 'cancelBuild') h.close(); }, icon(i), el('span', '', name));
     cards.append(x); parts.push(() => { const f = find(); x.hidden = !f || !show(f); });
   };
-  for (const kind of UNIT_KINDS) if (balance.units[kind].trainedAt === b.kind) { const u = unitCard(h, kind); cards.append(u.card.el); parts.push(() => { u.card.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
+  for (const kind of trainable(h.s.view().me.civ)) if (balance.units[kind].trainedAt === b.kind) { const u = unitCard(h, kind); cards.append(u.card.el); parts.push(() => { u.card.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
   for (const up of UPGRADES) if (balance.upgrades[up].at === b.kind) { const u = upgradeCard(h, up); cards.append(u.el); parts.push(() => { u.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
   plain(T.repair, 'hammer', { t: 'repair', building: id }, x => x.progress >= 1 && x.hp < balance.buildings[x.kind].hp - 1);
   plain(T.cancelBuild, 'close', { t: 'cancelBuild', building: id }, x => x.progress < 1);

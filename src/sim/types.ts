@@ -8,8 +8,11 @@ export const RESOURCES: readonly Resource[] = ['food', 'wood', 'gold'];
 export type Cost = Partial<Record<Resource, number>>;
 /** 0 Aldeia, 1 Feudal, 2 Castelos. */
 export type Age = 0 | 1 | 2;
-export type UnitKind = 'villager' | 'spearman' | 'archer' | 'knight' | 'ram' | 'catapult';
-export const UNIT_KINDS: readonly UnitKind[] = ['villager', 'spearman', 'archer', 'knight', 'ram', 'catapult'];
+/** The last four are each of one civilization alone. */
+export type UnitKind = 'villager' | 'spearman' | 'archer' | 'knight' | 'ram' | 'catapult' | 'crossbow' | 'berserker' | 'paladin' | 'horseArcher';
+export const UNIT_KINDS: readonly UnitKind[] = ['villager', 'spearman', 'archer', 'knight', 'ram', 'catapult', 'crossbow', 'berserker', 'paladin', 'horseArcher'];
+/** Lusos, Nórdicos, Francos, Mouros. */
+export type Civ = 'lusos' | 'norse' | 'franks' | 'moors';
 export type BuildingKind = 'townCenter' | 'house' | 'farm' | 'warehouse' | 'barracks' | 'range'
   | 'stable' | 'smith' | 'tower' | 'workshop' | 'castle';
 export const BUILDING_KINDS: readonly BuildingKind[] = ['townCenter', 'house', 'farm', 'warehouse', 'barracks',
@@ -69,7 +72,10 @@ export const noStats = (): Stats => ({ gathered: { food: 0, wood: 0, gold: 0 }, 
 
 /** One side's own state. */
 export interface Player {
-  id: PlayerId; team: number; bot: boolean; res: Record<Resource, number>;
+  id: PlayerId; team: number; bot: boolean;
+  /** None has no advantage and only the common soldiers. */
+  civ: Civ | null;
+  res: Record<Resource, number>;
   age: Age; ageLeft: number | null; upgrades: Upgrade[]; researching: { up: Upgrade; left: number }[];
   priority: Priority; alive: boolean;
   /** The middle of the starting Town Centre; everyone knows where the bases are. */

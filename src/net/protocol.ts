@@ -1,6 +1,6 @@
 // What the page and the server say to each other, and the check of all that comes from outside.
 
-import type { Command, PlayerId, Reason, Vec } from '../sim/types';
+import type { Civ, Command, PlayerId, Reason, Vec } from '../sim/types';
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, UPGRADES } from '../sim/types';
 import type { Look } from './look';
 import type { Delta } from './wire';
@@ -13,11 +13,11 @@ export const SOCKET_PATH = '/jogo';
 export type Mode = 'free' | 'teams';
 
 /** One place in a room, in the order (and so the colours) of the match. */
-export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean; look: Look }
+export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean; look: Look; /** Null for the computer: drawn at the start. */ civ: Civ | null }
 /** A room as its people see it. */
 export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number; /** Whole seconds to the start. */ count: number | null; playing: boolean }
 /** Who plays, by player number. */
-export interface Rival { name: string; team: number; look: Look }
+export interface Rival { name: string; team: number; look: Look; civ: Civ | null }
 
 /** What can be said in a match among friends. The first ones are about the plan: only partners hear them, and they may point at a place. */
 export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game'] as const;
@@ -31,8 +31,8 @@ export const POINTING: readonly Saying[] = ['help', 'attack'];
 /** From the page. */
 export type ToServer =
   /** `then` is what they came for, if not to go back to where they were. */
-  | { t: 'hi'; v: number; token: string; name: string; look?: Look; then?: ToServer }
-  | { t: 'name'; name: string } | { t: 'as'; look: Look }
+  | { t: 'hi'; v: number; token: string; name: string; look?: Look; civ?: Civ; then?: ToServer }
+  | { t: 'name'; name: string } | { t: 'as'; look: Look; civ?: Civ }
   | { t: 'make' } | { t: 'join'; code: string } | { t: 'leave' }
   | { t: 'ready'; on: boolean } | { t: 'mode'; mode: Mode } | { t: 'swap'; id: number } | { t: 'bots'; add: boolean } | { t: 'drop'; id: number }
   | { t: 'find' } | { t: 'stop' }

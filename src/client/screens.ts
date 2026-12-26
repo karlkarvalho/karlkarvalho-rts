@@ -10,6 +10,9 @@ import { PLAYER_COLORS } from './scene/paint';
 import type { Standing } from './challenges';
 import { type Lesson, LESSONS } from './guide';
 import type { Gain, Profile } from './profile';
+import { createCivScreen } from './civscreen';
+import type { Pictures } from './pictures';
+import type { Civ } from '../sim/types';
 import { createProfileScreen, levelBar, swatch } from './profilescreen';
 import type { RematchState } from './rematch';
 
@@ -18,14 +21,16 @@ const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
   loading(share: number): void;
   failed(): void;
   /** Shows the search: how long it has gone on, and who was found once someone is. */
-  search(seconds: number, found: string): void;
+  search(seconds: number, found: string, civ: Civ | null): void;
+  /** The menus' pictures are ready. */
+  pictures(p: Pictures): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
   end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[]): void;
   /** How asking `rival` for a rematch stands. */
@@ -68,13 +73,13 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const paintMusic = (): void => { const t = act.musicOn() ? T.musicOn : T.musicOff; say(musicText, t); musicButton.setAttribute('aria-label', t); };
   paintMusic();
 
-  const room = createRoom(root, act), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
+  const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
   const friends = plainButton(T.friends, act.friends), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
-  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')));
+  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')), civs.button);
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
   const wait = el('div', 'wait', '', el('div', 'panel wait-box', '', waitText, el('div', 'wait-bar', '', fill), again));
-  const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
-  const cancel = plainButton(T.cancel, act.home), look = el('div', 'wait', '', el('div', 'panel wait-box', '', lookText, el('div', 'look-dots', '', el('i'), el('i'), el('i')), clock, versus, cancel));
+  const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), foeCiv = el('p', 'foe-civ'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
+  const cancel = plainButton(T.cancel, act.home), look = el('div', 'wait', '', el('div', 'panel wait-box', '', lookText, el('div', 'look-dots', '', el('i'), el('i'), el('i')), clock, versus, foeCiv, cancel));
   lookText.setAttribute('role', 'status');
   const againText = el('span', '', T.again), again2 = button('primary', T.again, act.again, againText);
   // The card is drawn when its window opens, so that sharing it is a single touch, as phones ask.
@@ -139,7 +144,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') profile.refresh(); },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
-    search(seconds, found) { say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
+    search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
+    pictures: p => civs.pictures(p),
     end(v, names, friends, gain, list) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost']);
@@ -165,6 +171,6 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; say(tipText, T.lessons[l]); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
     aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; if (show) listAims(aimList); },
     update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
-    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); tip.hidden = aimBox.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); civs.close(); tip.hidden = aimBox.hidden = true; },
   };
 }

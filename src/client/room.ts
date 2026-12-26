@@ -15,6 +15,8 @@ export interface RoomActions {
   /** Hands the link over: true when shared or copied, null when they changed their mind. */
   invite(code: string): Promise<'shared' | 'copied' | 'failed'>;
   enter(code: string): void;
+  /** Opens the choice of civilization. */
+  pickCiv(): void;
 }
 /** The room's screen and its windows. */
 export interface RoomScreen {
@@ -56,9 +58,10 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
   function row(r: RoomView, s: Seat, i: number, host: boolean): HTMLElement {
     const me = s.id === r.me, dot = el('i', 'dot'); dot.style.background = PLAYER_COLORS[i];
     const state = s.bot ? '' : !s.here ? T.isAway : s.ready ? T.isReady : T.isNot;
-    const words = el('span', 'seat-words', '', el('b', '', s.name), el('small', '', [me ? T.you : '', s.host ? T.host : '', state].filter(Boolean).join(', ')));
+    const words = el('span', 'seat-words', '', el('b', '', s.name), el('small', '', [me ? T.you : '', s.host ? T.host : '', s.civ ? T.civs[s.civ] : '', state].filter(Boolean).join(', ')));
     const line = el('div', `seat${s.ready && !s.bot ? ' is-ready' : ''}${s.here ? '' : ' is-away'}${me ? ' is-me' : ''}`, '', dot, words);
     if (me && !r.playing) line.append(button('seat-act', `${T.change}: ${T.nickname}`, askName, el('span', '', T.change)));
+    if (me && !r.playing) line.append(button('seat-act', T.civ, act.pickCiv, icon('helmet')));
     if (host && r.mode === 'teams' && !s.bot) line.append(button('seat-act', `${T.swap}: ${s.name}`, () => act.swap(s.id), el('span', '', '⇄')));
     if (host && s.bot && r.mode === 'free') line.append(button('seat-act', T.removeBot, () => act.bots(false), icon('close')));
     if (host && !s.bot && !s.here) line.append(button('seat-act', `${T.removeAway}: ${s.name}`, () => act.drop(s.id), icon('close')));

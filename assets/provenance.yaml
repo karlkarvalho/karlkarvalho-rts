@@ -45,3 +45,17 @@
   licence: {id: CC0-1.0}
   date: 2026-12-26
   ships: true
+- path: assets/models/unit_crossbow.glb
+  origin: cc0
+  tool: "tools/asset-pipeline/build-models.mjs"
+  source: {vendor: "Kay Lousberg", product: "KayKit Adventurers 2.0, Character Animations 1.1", url: "https://kaylousberg.itch.io/kaykit-adventurers"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true
+- path: assets/models/unit_berserker.glb
+  origin: cc0
+  tool: "tools/asset-pipeline/build-models.mjs"
+  source: {vendor: "Kay Lousberg", product: "KayKit Adventurers 2.0, Character Animations 1.1", url: "https://kaylousberg.itch.io/kaykit-adventurers"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true

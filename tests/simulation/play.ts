@@ -9,7 +9,7 @@ const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
 /** Plays every match asked for. */
 export async function playAll(ask: Ask): Promise<Played[]> {
-  const outDir = here(`../../node_modules/.cache/bot-matches-${ask.players}${ask.teams ? 't' : ''}`);
+  const outDir = here(`../../node_modules/.cache/bot-matches-${ask.players}${ask.teams ? 't' : ''}${ask.civs ? 'c' : ''}`);
   await build({ configFile: false, logLevel: 'error', build: { ssr: here('./match.ts'), outDir, emptyOutDir: true, rollupOptions: { output: { entryFileNames: 'match.mjs' } } } });
   const every = Math.max(1, availableParallelism() - 2), games: Played[] = [];
   await Promise.all(Array.from({ length: every }, (_, from) => new Promise<void>((ok, fail) => {

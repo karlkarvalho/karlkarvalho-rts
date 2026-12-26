@@ -2,6 +2,8 @@
 
 import data from '../../data/opponents.json' with { type: 'json' };
 
+import { CIVS } from '../sim/civs';
+import type { Civ } from '../sim/types';
 import { CHOICES, type Look, LOOK_PARTS, PLAIN } from '../net/look';
 
 /** The longest a search may take, in seconds. */
@@ -17,6 +19,8 @@ export interface Opponents {
   name(): string;
   /** How this one's town looks: most have changed nothing yet. */
   look(): Look;
+  /** Which civilization they play. */
+  civ(): Civ;
   /** Seconds the next search takes. */
   wait(): number;
 }
@@ -41,6 +45,7 @@ export function createOpponents(store: Pick<Storage, 'getItem' | 'setItem'>, rng
       return n;
     },
     look() { const out = { ...PLAIN }; if (rng() < DRESSED) for (const p of LOOK_PARTS) if (rng() < 0.6) out[p] = of(CHOICES[p].map(c => c.id)); return out; },
+    civ: () => CIVS[Math.floor(rng() * CIVS.length)],
     wait: () => data.wait.shortest + rng() * (data.wait.longest - data.wait.shortest),
   };
 }

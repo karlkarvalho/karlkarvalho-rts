@@ -2,6 +2,7 @@
 // before anything moves, so a refused one leaves the match exactly as it was.
 
 import { balance } from './balance';
+import { kindFor, trainingTime } from './civs';
 import { canPlace, cancelBuilding, count, findFarmSpot, placeBuilding, popCap, popUsed, sendBuilders } from './construction';
 import { canAfford, pay } from './economy';
 import { isBlocked, middle } from './map';
@@ -59,8 +60,9 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       return b.progress >= 1 && b.hp < balance.buildings[b.kind].hp ? null : 'alreadyDone';
     }
     case 'train': {
-      const u = balance.units[c.kind];
-      if (!u) return 'invalid';
+      const asked = balance.units[c.kind];
+      if (!asked || (asked.civ && asked.civ !== me.civ)) return 'invalid';
+      const u = balance.units[kindFor(me.civ, c.kind)];
       if (me.age < u.age) return 'age';
       const b = shortest(s, p, u.trainedAt);
       if (!b) return 'requirement';
@@ -114,9 +116,9 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
     case 'cancelBuild': cancelBuilding(s, s.buildings.get(c.building)!); break;
     case 'repair': sendBuilders(s, s.buildings.get(c.building)!, 'repair', REPAIR_CREW); break;
     case 'train': {
-      const u = balance.units[c.kind];
+      const kind = kindFor(me.civ, c.kind), u = balance.units[kind];
       pay(me, u.cost);
-      shortest(s, p, u.trainedAt)!.queue.push({ kind: c.kind, left: u.time });
+      shortest(s, p, u.trainedAt)!.queue.push({ kind, left: trainingTime(me.civ, kind) });
       break;
     }
     case 'priority':

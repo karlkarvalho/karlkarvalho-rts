@@ -22,8 +22,7 @@ segundos, sem contas nem instruções.
 - Aspeto profissional, divertido, low poly, com animações detalhadas, efeitos e sons [D].
 
 ### Fora desta versão [P]
-Contas, classificações, progressão entre partidas, loja, chat, civilizações
-diferentes, barcos, muralhas, monges, Maravilha, modo sem internet, matchmaking para 4.
+Contas, classificações, loja, conversa livre, barcos, muralhas, monges, Maravilha, modo sem internet, matchmaking para 4.
 
 ### O que seria falhar, mesmo funcionando
 - Precisar de registo, tutorial obrigatório ou explicação para começar.
@@ -45,7 +44,8 @@ diferentes, barcos, muralhas, monges, Maravilha, modo sem internet, matchmaking 
 
 ### Início
 Nome do jogo, alcunha (gerada automaticamente, editável, guardada no telemóvel) e dois
-botões: **Jogar** e **Partida com amigos**. Som e definições num ícone. Nada mais.
+botões: **Jogar** e **Partida com amigos**. Nos cantos, sem ser preciso tocar-lhes para jogar:
+som, perfil e civilização.
 
 ### Jogar [D]
 1. Entra na fila de 1 contra 1 e vê uma contagem de até 15 segundos, com "Cancelar".
@@ -166,6 +166,21 @@ Os bónus da tabela comparam grupos do mesmo custo, não um contra um. Populaç�
 jogador, contando aldeões; cada unidade ocupa 1, o cerco 3. Tropas paradas atacam quem se
 aproxima e não perseguem mais de 8 casas. Cada edifício tem fila de 5.
 
+### Civilizações
+Escolhe-se no início ou na sala, todas abertas desde a primeira partida; fica guardada no
+telemóvel. A tropa própria toma o lugar de uma das comuns e herda-lhe os bónus sofridos. Mudar de
+civilização na sala retira os "Pronto". Os bots recebem uma ao acaso.
+
+| Civilização | Vantagem | Tropa própria | No lugar de |
+|---|---|---|---|
+| Lusos | +10% de madeira recolhida | Besteiro: mais alcance e dano, mais lento | Arqueiro |
+| Nórdicos | Tropas treinadas em 15% menos tempo | Berserker: mais rápido e forte | Lanceiro |
+| Francos | +10% de comida recolhida | Paladino: mais vida, mais caro | Cavaleiro |
+| Mouros | +15% de ouro recolhido | Arqueiro montado: rápido, dispara a cavalo | Arqueiro |
+
+Os números estão em `data/game_balance.json`. `npm run sim` põe-nas umas contra as outras: cada uma
+tem de ganhar entre 42% e 58% das partidas entre bots.
+
 ### Melhorias
 Uma vez por partida cada, 25 segundos:
 - Ferreiro: +20% dano (150 comida + 100 ouro); +20% vida das tropas (150 comida + 100 ouro).
@@ -179,7 +194,7 @@ por segundo. Em equipa, cada membro recebe 0,5. É a versão simples das relíqu
 Empires.
 
 ### Mapa
-Quadrado, simétrico, gerado a partir de uma semente: 64×64 casas para 2 jogadores e 88×88
+Quadrado, simétrico, gerado a partir de uma semente: 64×64 casas para 2 jogadores e 104×104
 para 3 ou 4. Três cenários de cor: prado, outono e neve. O terreno vê-se todo desde o
 início; unidades e edifícios inimigos só dentro da visão das nossas tropas e edifícios.
 Edifícios já vistos ficam marcados [P]. A base adversária está sempre assinalada no mini-mapa.

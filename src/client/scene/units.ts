@@ -15,7 +15,7 @@ const SIZE = 0.5; // a model's unit, in tiles
 const TURN = 12; // how fast bodies turn, per second
 const FLASH = 0.14; // seconds a struck body shines
 const LIE = 3, SINK = 1.5; // seconds a fallen body stays, then sinks
-const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer: 2.4, knight: 2.6, ram: 1.3, catapult: 1.2 }; // tiles a second the walk was made for
+const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer: 2.4, knight: 2.6, ram: 1.3, catapult: 1.2, crossbow: 2.4, berserker: 2.5, paladin: 2.6, horseArcher: 2.6 }; // tiles a second the walk was made for
 
 interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number; hp: number; hurt: number }
 interface Fallen { kind: UnitKind; owner: number; at: Vec; face: number; since: number }

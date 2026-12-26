@@ -4,22 +4,27 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { botOrders, newBot, type Plan, PLANS } from '../../src/bot/bot';
 import { TICK } from '../../src/sim/balance';
 import { startGame, step } from '../../src/sim/step';
-import type { Result } from '../../src/sim/types';
+import { CIVS } from '../../src/sim/civs';
+import type { Civ, Result } from '../../src/sim/types';
 
 /** One match, played to its end. */
-export interface Played { plans: Plan[]; minutes: number; result: Result; ages: number[]; mined: number[] }
+export interface Played { plans: Plan[]; minutes: number; result: Result; ages: number[]; mined: number[]; civs: (Civ | null)[] }
 /** What is asked of every copy; `players` on their own, or two against two. */
-export interface Ask { matches: number; players: number; teams?: boolean }
+export interface Ask { matches: number; players: number; teams?: boolean; /** Every two different civilizations meet, sides swapped, with every pair of plans. */ civs?: boolean }
 
 /** Every pair of plans, sides swapped. */
 const PAIRS = PLANS.flatMap(a => PLANS.map((b): Plan[] => [a, b]));
 
-function play(i: number, { players, teams }: Ask): Played {
+const MEET = CIVS.flatMap(a => CIVS.filter(b => b !== a).map((b): Civ[] => [a, b]));
+
+function play(i: number, { players, teams, civs }: Ask): Played {
   const plans = players === 2 ? PAIRS[i % PAIRS.length] : Array.from({ length: players }, (_, k) => PLANS[(i + k * (1 + Math.floor(i / 3) % 2)) % PLANS.length]);
-  const s = startGame({ seed: i + 1, players: plans.map((_, k) => ({ team: teams ? Math.floor(k / 2) : k, bot: true })) });
+  const sides: (Civ | null)[] = civs ? MEET[i % MEET.length] : plans.map(() => null);
+  if (civs) plans.splice(0, 2, ...PAIRS[Math.floor(i / MEET.length) % PAIRS.length]);
+  const s = startGame({ seed: i + 1, players: plans.map((_, k) => ({ team: teams ? Math.floor(k / 2) : k, bot: true, civ: sides[k] })) });
   const bots = new Map(plans.map((p, k) => [k, newBot(p, i * players + k)]));
   while (!s.result) step(s, botOrders(s, bots));
-  return { plans, minutes: s.tick * TICK / 60, result: s.result, ages: s.players.map(p => p.age), mined: s.players.map(p => Math.round(p.stats.gathered.gold)) };
+  return { plans, minutes: s.tick * TICK / 60, result: s.result, ages: s.players.map(p => p.age), mined: s.players.map(p => Math.round(p.stats.gathered.gold)), civs: sides };
 }
 
 const { from, every, ask } = workerData as { from: number; every: number; ask: Ask };

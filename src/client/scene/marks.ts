@@ -10,7 +10,7 @@ import type { Drawn } from './units';
 import { PLAYER_COLORS } from './paint';
 
 const SIDES = [28, 4, 3, 6]; // each player's ring has its own shape, not only its own colour
-const RADIUS = { villager: 0.34, spearman: 0.38, archer: 0.36, knight: 0.55, ram: 0.7, catapult: 0.7 } as const;
+const RADIUS = { villager: 0.34, spearman: 0.38, archer: 0.36, knight: 0.55, ram: 0.7, catapult: 0.7, crossbow: 0.36, berserker: 0.4, paladin: 0.57, horseArcher: 0.55 } as const;
 const BAR = 0.11; // tiles thick
 /** With more units than this on the screen, each gets a plain dark disc instead of a cast shadow. */
 export const CROWD = 45;

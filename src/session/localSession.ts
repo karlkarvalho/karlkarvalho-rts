@@ -5,15 +5,15 @@ import { TICK } from '../sim/balance';
 import { applyCommand, checkCommand } from '../sim/commands';
 import { makeRng } from '../sim/rng';
 import { startGame, step } from '../sim/step';
-import type { GameEvent, GameState } from '../sim/types';
+import type { Civ, GameEvent, GameState } from '../sim/types';
 import { updateVision, viewFor } from '../sim/vision';
 import type { Session } from './session';
 
 const LONGEST = 0.25; // seconds a single update may move: a stall never fast-forwards the match
 
-/** Starts a match of one person against one bot; `prepare` sets a check's scene before the first step, `gentle` goes easy on a newcomer. */
-export function localSession(seed: number, prepare?: (s: GameState) => void, gentle = false): Session {
-  const s = startGame({ seed, players: [{ team: 0, bot: false }, { team: 1, bot: true }] }), me = 0;
+/** Starts a match of one person against one bot; `prepare` sets a check's scene before the first step, `gentle` goes easy on a newcomer, `civs` are the two sides' civilizations. */
+export function localSession(seed: number, prepare?: (s: GameState) => void, gentle = false, civs: readonly (Civ | null)[] = []): Session {
+  const s = startGame({ seed, players: [{ team: 0, bot: false, civ: civs[0] }, { team: 1, bot: true, civ: civs[1] }] }), me = 0;
   if (prepare) { prepare(s); updateVision(s); }
   const bots = new Map([[1, newBot(PLANS[Math.floor(makeRng(seed)() * PLANS.length)], seed, gentle)]]);
   let now = viewFor(s, me), before = now, fresh = true, acc = 0, paused = false, events: GameEvent[] = [];

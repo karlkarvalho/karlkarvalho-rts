@@ -2,6 +2,7 @@
 // ring where an order was given. All run on match time, so a pause stops them too.
 
 import * as THREE from 'three';
+import { MOUNTED } from '../assets';
 import { balance } from '../../sim/balance';
 import type { BuildingKind, GameEvent, UnitKind, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
@@ -68,7 +69,7 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
           burst(at, 0.65, ram ? 9 : 6, ram ? CHIPS : ['#ffffff', '#ffe9a8', '#ffcf3d'], { speed: ram ? 2.6 : 2.4, life: 0.32, size: ram ? 0.09 : 0.06 });
           if (ram) { burst(at, 0.2, 5, DUST, { speed: 1.2, size: 0.15, life: 0.7, fall: 1, grow: 1 }); quake(at, 0.07); }
         }
-        else if (e.t === 'death') burst(e.at, 0.2, e.kind === 'knight' || e.kind === 'ram' || e.kind === 'catapult' ? 14 : 8, DUST, { speed: 1, size: 0.13, fall: 1, grow: 1 });
+        else if (e.t === 'death') burst(e.at, 0.2, MOUNTED.has(e.kind!) || e.kind === 'ram' || e.kind === 'catapult' ? 14 : 8, DUST, { speed: 1, size: 0.13, fall: 1, grow: 1 });
         else if (e.t === 'built') { const n = balance.buildings[e.kind as BuildingKind].size; burst(e.at, 0.1, 18, DUST, { wide: n * 0.55, speed: 1.4, size: 0.17, life: 0.9, fall: 1.2, grow: 1 }); burst(e.at, n * 0.6, 8, SPARKS, { wide: n * 0.4, speed: 1.3, life: 0.8 }); }
         else if (e.t === 'collapse') { const n = balance.buildings[e.kind as BuildingKind].size; burst(e.at, 0.4, 26, [...DUST, ...STONE], { wide: n * 0.55, speed: 2.6, size: 0.26, life: 1.5, fall: 3, grow: 0.8 }); burst(e.at, 0.15, 22, DUST, { wide: n * 0.6, speed: 3.4, rise: 0.5, size: 0.34, life: 1.9, fall: 0.2, grow: 1.2 }); if (e.kind !== 'farm') { rings.push({ at: e.at, born: now, css: '#e8d8b6', size: n * 1.3, life: 0.6 }); quake(e.at, 0.07 * n + (e.kind === 'townCenter' || e.kind === 'castle' ? 0.1 : 0)); } if (e.kind !== 'farm') fallen.push({ at: e.at, size: n, born: now }); }
         else if (e.t === 'age') { const mine = e.player === v.me.id, at = mine ? v.me.base : v.others.find(o => o.id === e.player)?.base; if (at && (mine || v.visible[Math.floor(at.y) * v.size + Math.floor(at.x)])) { burst(at, 0.4, 60, SPARKS, { wide: 2.8, speed: 0.7, rise: 4.4, size: 0.11, life: 1.9, fall: 1.6 }); for (const k of [0, 0.25]) rings.push({ at, born: now + k, css: '#ffcf3d', size: 6, life: 1.1 }); } }
@@ -92,7 +93,7 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
       }
 
       // Hooves and wheels raise dust.
-      if (beat && dt > 0) for (const u of units) if ((u.unit.kind === 'knight' || u.unit.kind === 'ram' || u.unit.kind === 'catapult') && u.moving && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, 0.08, 2, DUST, { wide: 0.3, speed: 0.5, size: 0.11, life: 0.8, fall: 0.3, grow: 1.4 });
+      if (beat && dt > 0) for (const u of units) if ((MOUNTED.has(u.unit.kind) || u.unit.kind === 'ram' || u.unit.kind === 'catapult') && u.moving && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, 0.08, 2, DUST, { wide: 0.3, speed: 0.5, size: 0.11, life: 0.8, fall: 0.3, grow: 1.4 });
 
       // Tongues of fire on what is about to fall.
       let f = 0;
