@@ -12,7 +12,7 @@ const SIDE = 112; // CSS pixels
 const GROUND = { meadow: [118, 160, 72], autumn: [170, 146, 74], snow: [206, 218, 226] } as const, NODE = { tree: [54, 92, 48], bush: [214, 60, 70], mine: [255, 207, 61] } as const;
 
 /** The small map. */
-export interface Minimap { el: HTMLElement; update(v: PlayerView, blink: Vec | null): void }
+export interface Minimap { el: HTMLElement; update(v: PlayerView, blink: Vec | null, pin?: Vec | null): void }
 
 /** Makes it; touching or dragging on it moves the view. */
 export function createMinimap(cam: CameraRig, size: number): Minimap {
@@ -27,7 +27,7 @@ export function createMinimap(cam: CameraRig, size: number): Minimap {
   canvas.addEventListener('pointermove', e => { if (e.buttons) go(e); });
   return {
     el: root,
-    update(v, blink) {
+    update(v, blink, pin = null) {
       const n = v.size, d = px.data, base = GROUND[v.theme];
       for (let i = 0; i < n * n; i++) { const s = v.visible[i] ? 1 : v.me.explored[i] ? 0.72 : 0.48; for (let c = 0; c < 3; c++) d[i * 4 + c] = base[c] * s; d[i * 4 + 3] = 255; }
       for (const o of v.nodes) { const i = (o.at.y * n + o.at.x) * 4, s = v.visible[i / 4] ? 1 : 0.7; for (let c = 0; c < 3; c++) d[i + c] = NODE[o.kind][c] * s; }
@@ -40,6 +40,7 @@ export function createMinimap(cam: CameraRig, size: number): Minimap {
       for (const p of [{ id: v.me.id, base: v.me.base, alive: v.me.alive }, ...v.others]) if (p.alive) dot(p.base, 3.6, PLAYER_COLORS[p.id], '#fff');
       const r = turn(v.relic.at); g.fillStyle = v.relic.owner === null ? '#ffe98a' : PLAYER_COLORS[v.relic.owner]; g.strokeStyle = '#3a2a08'; g.lineWidth = 1; g.beginPath(); g.moveTo(r.x, r.y - 5); g.lineTo(r.x + 4, r.y); g.lineTo(r.x, r.y + 5); g.lineTo(r.x - 4, r.y); g.closePath(); g.fill(); g.stroke();
       if (blink) { const p = turn(blink); g.strokeStyle = '#ff4a3a'; g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, 5 + (v.tick % 8), 0, 7); g.stroke(); }
+      if (pin) { const p = turn(pin); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 4 + (v.tick % 10), 0, 7); g.stroke(); g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(p.x, p.y, 3, 0, 7); g.fill(); }
       const a = turn(cam.toGround(0, 0)), z = turn(cam.toGround(innerWidth, innerHeight));
       g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(a.x, a.y, z.x - a.x, z.y - a.y);
     },

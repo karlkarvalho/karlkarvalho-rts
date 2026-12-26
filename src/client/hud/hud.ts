@@ -11,10 +11,12 @@ import type { PlayerView } from '../../sim/vision';
 import { PLAYER_COLORS } from '../scene/paint';
 import { T, why } from '../strings';
 import { button, el, icon, say } from './dom';
-import { buildingPanel, buildMenu, type Menu, type MenuHost, trainMenu, villagerMenu } from './menus';
+import type { Saying } from '../../net/protocol';
+import { buildingPanel, buildMenu, type Menu, type MenuHost, talkMenu, trainMenu, villagerMenu } from './menus';
 import { createMinimap } from './minimap';
 
 const TOAST = 2.6, ALERT = 6, QUIET = 12; // seconds a line stays, the alarm stays, and between alarms
+const SPOKEN = 5; // seconds a message stays
 const EVERY = 0.2; // seconds between refreshes of an open menu
 
 /** The interface of one match. */
@@ -25,8 +27,14 @@ export interface Hud {
   toast(text: string): void;
   /** True once each time the alarm goes up, for its sound. */
   alarmed(): boolean;
+  /** Somebody said something, perhaps about a place. */
+  said(by: number, what: Saying, at?: Vec): void;
+  /** Makes what a lesson is about stand out; null for nothing. */
+  hint(lesson: string | null): void;
   dispose(): void;
 }
+/** What only some matches have. */
+export interface HudExtras { /** Says something to the others, among friends. */ speak?(what: Saying, at: Vec): void }
 
 /** The player's own points. */
 const own = (v: PlayerView): number => Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0));
@@ -38,7 +46,7 @@ export function standings(v: PlayerView): { mine: number; best: { points: number
 }
 
 /** Builds the interface. `openMenu` is for the button that leads out of the match. */
-export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Controls, pics: Pictures, names: readonly string[], openMenu: () => void): Hud {
+export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Controls, pics: Pictures, names: readonly string[], openMenu: () => void, extras: HudExtras = {}): Hud {
   const me = PLAYER_COLORS[s.me], hud = el('div', 'hud'); hud.style.setProperty('--mine', me);
   root.append(hud);
 
@@ -60,14 +68,16 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const map = createMinimap(cam, s.view().size), clock = el('b', 'clock'), scoreMine = el('span', 'mine'), scoreTheirs = el('span', 'theirs');
   const corner = el('div', 'corner', '', map.el, el('div', 'time panel', '', clock, el('span', 'scores', '', scoreMine, scoreTheirs)));
   const menuButton = button('round menu-button', T.menu, openMenu, icon('menu'));
-  const top = el('div', 'top', '', stock, age, el('span', 'gap'), menuButton, corner);
+  const { speak } = extras, partner = s.view().others.some(o => o.team === s.view().me.team);
+  const talkButton = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talkMenu(host, partner, w => speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }))); }, icon('talk')) : null;
+  const top = el('div', 'top', '', stock, age, el('span', 'gap'), talkButton, menuButton, corner), heard = el('div', 'heard'); heard.setAttribute('role', 'log');
 
   // Below: the economy under the left thumb, the army under the right.
   const big = (cls: string, name: string, i: Parameters<typeof icon>[0], act: () => void): HTMLButtonElement => button(`round ${cls}`, name, act, icon(i), el('span', '', name));
   const mark = el('i', 'mark', '!'); mark.hidden = true;
   const buildButton = big('big build', T.build, 'hammer', () => open('build')); buildButton.append(mark);
-  const workButton = big('mid', T.villagers, 'people', () => open('villagers')), idle = el('i', 'count'); workButton.append(idle);
-  const trainButton = big('mid', T.train, 'helmet', () => open('train')), allButton = big('small', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
+  const workButton = big('mid work', T.villagers, 'people', () => open('villagers')), idle = el('i', 'count'); workButton.append(idle);
+  const trainButton = big('mid drill', T.train, 'helmet', () => open('train')), allButton = big('small everyone', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
   const attackButton = big('big war', T.attack, 'swords', () => { const bad = s.send({ t: 'attackNearest' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
   const chosen = el('div', 'chosen panel'); chosen.hidden = true;
   const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton)));
@@ -79,12 +89,13 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const placing = el('div', 'placing panel', '', no, el('span', '', '', placeName, placeNote), yes); placing.hidden = true;
 
   const line = el('div', 'toast panel'); line.hidden = true; line.setAttribute('role', 'status');
+  let pin: Vec | null = null, pinLeft = 0; const words: { row: HTMLElement; left: number }[] = [];
   let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
   const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
   // Who is who, when there are more than two.
   const who = el('div', 'who'), rows = names.length > 2 ? names.map((name, id) => { const n = el('b'), row = el('span', id === s.me ? 'me' : '', '', el('i'), el('span', '', name), n); row.style.setProperty('--c', PLAYER_COLORS[id]); who.append(row); return { id, row, n }; }) : [];
   corner.append(who);
-  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, line));
+  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, line, heard));
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
   const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
@@ -140,7 +151,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
 
   function refresh(): void {
     const v = s.view();
-    if (v.tick !== tick) { tick = v.tick; if (tick % 2 === 0 || tick < 3) figures(); map.update(v, troubleLeft > 0 ? trouble : null); }
+    if (v.tick !== tick) { tick = v.tick; if (tick % 2 === 0 || tick < 3) figures(); map.update(v, troubleLeft > 0 ? trouble : null, pinLeft > 0 ? pin : null); }
     // One of the player's own buildings chosen on the map opens its panel.
     const only = ui.sel.size === 1 ? v.buildings.find(b => ui.sel.has(b.id))?.id ?? null : null;
     if (only !== null && only !== panelOf) { panelOf = only; show(buildingPanel(host, only)); } else if (only === null && panelOf !== null) { panelOf = null; show(null); }
@@ -158,6 +169,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
       wait -= dt; if (menu && wait <= 0) { menu.update(); wait = EVERY; }
       lineLeft -= dt; if (lineLeft <= 0) line.hidden = true;
       quiet -= dt; troubleLeft -= dt; alarm.hidden = troubleLeft <= 0;
+      pinLeft -= dt; for (let i = words.length; i--;) if ((words[i].left -= dt) <= 0) { words[i].row.remove(); words.splice(i, 1); }
       refresh();
       if (!warned && s.view().tick * TICK >= balance.warningSeconds) { warned = true; toast(T.twoMinutes); }
     },
@@ -171,6 +183,13 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
         else if (e.t === 'built' && mine) toast(T.built(T.buildings[e.kind as BuildingKind]));
       }
     },
+    said(by, what, at) {
+      const row = at ? button('word panel', `${names[by]}: ${T.say[what]}`, () => cam.centerOn(at)) : el('div', 'word panel');
+      const who = el('b', '', names[by] ?? ''); who.style.color = PLAYER_COLORS[by]; row.append(who, el('span', '', T.say[what]));
+      heard.append(row); words.push({ row, left: SPOKEN }); if (words.length > 3) words.shift()!.row.remove();
+      if (at) { pin = at; pinLeft = SPOKEN; }
+    },
+    hint(lesson) { if (lesson) hud.dataset.hint = lesson; else delete hud.dataset.hint; },
     dispose() { hud.remove(); },
   };
 }

@@ -12,6 +12,8 @@ const DESIGNS: Record<string, (x: number, y: number) => Cell> = {
   checks: (x, y) => ((Math.floor(x / 1.5) + Math.floor(y / 1.5)) % 2 ? 'white' : 'team'),
   sun: (x, y) => (Math.hypot(x - 4, (y - 2.5) * 1.15) < 1.9 ? 'gold' : 'team'),
 };
+/** Which cloth each cell of a design is of, row by row, for a small drawing of it. */
+export function flagCells(kind: string): { x: number; y: number; cell: Cell }[] { return Array.from({ length: ACROSS * DOWN }, (_, i) => { const x = i % ACROSS, y = Math.floor(i / ACROSS); return { x, y, cell: DESIGNS[kind](x, y) }; }); }
 /** Every design's id. */
 export const FLAG_KINDS = Object.keys(DESIGNS);
 

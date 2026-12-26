@@ -43,7 +43,7 @@ export interface Balance {
   combat: { vsBuildings: number; chase: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
-  bot: { reactionSeconds: number; ordersPerSecond: number; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  bot: { reactionSeconds: number; ordersPerSecond: number; gentle: { peaceSeconds: number; moreFirstWave: number; ordersPerSecond: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

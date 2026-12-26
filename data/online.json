@@ -1,6 +1,7 @@
 {
   "seats": 4,
   "countdown": 3,
+  "speak": 1.5,
   "loading": 30,
   "botAfter": 10,
   "pauseFor": 180,

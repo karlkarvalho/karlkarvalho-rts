@@ -62,7 +62,7 @@ test('resigning asks first, then shows the defeat and starts another map', async
   await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible();
   for (const row of ['Pontos', 'Recursos recolhidos', 'Tropas treinadas', 'Inimigos derrotados', 'Edifícios construídos']) await expect(page.getByRole('rowheader', { name: row })).toBeVisible();
   if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/etapa1-fim.png' });
-  await button(page, 'Jogar outra vez').click(); await meet(page);
+  await button(page, 'Outro adversário').click(); await meet(page);
   expect(await trees(page)).not.toBe(first);
   await expect(page.getByRole('heading', { name: 'Derrota' })).toBeHidden();
 });
@@ -75,7 +75,7 @@ test('the card of a match shows its winner, and can be kept', async ({ page }) =
   expect(await card.evaluate(async (i: HTMLImageElement) => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; })).toEqual([1080, 1350]);
   await page.screenshot({ path: 'production/qa/evidence/24-cartao-janela.png' });
   const got = page.waitForEvent('download'); await page.getByRole('link', { name: 'Descarregar' }).click(); await (await got).saveAs('production/qa/evidence/25-cartao.png');
-  await button(page, 'Fechar').last().click(); await button(page, 'Jogar outra vez').click(); await meet(page); // the renderer still draws the map
+  await button(page, 'Fechar').last().click(); await button(page, 'Outro adversário').click(); await meet(page); // the renderer still draws the map
 });
 
 test('the match goes on behind the menu, as it does with another person', async ({ page }) => {
@@ -95,7 +95,7 @@ test('an opponent is searched for, found by name, and another one the next time'
   await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click();
   await step(page, 40);
   await expect(page.getByRole('columnheader', { name: first })).toBeVisible();
-  await button(page, 'Jogar outra vez').click();
+  await button(page, 'Outro adversário').click();
   const second = await meet(page);
   expect(second.length).toBeGreaterThan(2);
   expect(second).not.toBe(first);
@@ -119,13 +119,34 @@ test('nothing on the screens or in the match says bot', async ({ page }) => {
   expect(words.join(' ')).not.toMatch(/\bbot/i);
 });
 
-test('the three tips come only with the first match', async ({ page }) => {
-  await open(page); await play(page);
-  for (let i = 0; i < 3; i++) { await expect(page.locator('.tip')).toBeVisible(); await button(page, 'Percebi').click(); await step(page, 1); }
-  await expect(page.locator('.tip')).toBeHidden();
+test('the first match is guided, one thing at a time, and only the first', async ({ page }) => {
+  await open(page); await play(page); const tip = page.locator('.tip');
+  await expect(tip).toContainText('Passo 1 de 7'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'villager'); await page.screenshot({ path: 'production/qa/evidence/30-guia.png' });
+  await button(page, 'Aldeões').click(); await page.locator('.card[data-kind=villager]').click(); await step(page, 2);
+  await expect(tip).toContainText('Passo 2 de 7'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'house');
+  await button(page, 'Fechar').click(); await button(page, 'Saltar a explicação').click(); await step(page, 2); await expect(tip).toBeHidden(); await expect(page.locator('.hud')).not.toHaveAttribute('data-hint', /./);
   await page.reload(); await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
-  await play(page);
-  await expect(page.locator('.tip')).toBeHidden();
+  await play(page); await expect(tip).toBeHidden(); await expect(page.locator('.aims li')).toHaveCount(3); await page.screenshot({ path: 'production/qa/evidence/31-desafios.png' });
+  await step(page, 100); await expect(page.locator('.aims')).toBeHidden(); await button(page, 'Menu').click(); await expect(page.locator('dialog .aim-list li')).toHaveCount(3);
+});
+
+const giveUp = async (page: Page): Promise<void> => { await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 40); };
+test('a rematch is one touch away, against the same opponent', async ({ page }) => {
+  await open(page); const who = await play(page), first = await trees(page); await giveUp(page);
+  const again = page.locator('.end-buttons .primary'); await expect(again).toHaveText(/Desforra|Aceitar/); await again.click(); await expect(again).toHaveText(`À espera de ${who}`);
+  for (let i = 0; i < 8 && await scene(page) !== 'match'; i++) await step(page, 10);
+  await inMatch(page); expect(await trees(page)).not.toBe(first); await giveUp(page); await expect(page.getByRole('columnheader', { name: who })).toBeVisible();
+});
+
+test('a match counts for the profile, and levels open looks', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('tres-eras.perfil')) localStorage.setItem('tres-eras.perfil', JSON.stringify({ xp: 99, played: 1, won: 1, best: 50 })); });
+  await open(page); await play(page); await step(page, 1300); await giveUp(page);
+  await expect(page.locator('.gain')).toContainText('Nível 2'); await page.screenshot({ path: 'production/qa/evidence/32-fim-nivel.png' });
+  await page.getByRole('button', { name: /^Desafios/ }).click(); await expect(page.locator('.feats')).toContainText('Roxo'); await page.screenshot({ path: 'production/qa/evidence/33-fim-desafios.png' });
+  await button(page, 'Início').click(); await button(page, /^Perfil/).click(); await expect(page.locator('.profile dd').first()).toHaveText('2');
+  await button(page, /^Laranja/).dispatchEvent('click'); await expect(button(page, /^Laranja/)).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Roxo').click(); await expect(button(page, 'Roxo')).toHaveAttribute('aria-pressed', 'true'); await page.screenshot({ path: 'production/qa/evidence/34-perfil.png' });
+  await page.locator('.profile > .close').click(); await play(page); expect(await page.locator('.hud').evaluate(e => (e as HTMLElement).style.getPropertyValue('--mine'))).toBe('#a45bff'); await page.screenshot({ path: 'production/qa/evidence/35-roxo.png' });
 });
 
 test('sound waits for a touch and keeps quiet when told to', async ({ page }) => {

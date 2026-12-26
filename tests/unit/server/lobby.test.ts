@@ -166,3 +166,57 @@ describe('the server itself', () => {
   it('gives a name to whoever brings none', () => { const { f: [a] } = party(1); a.say({ t: 'leave' }); const b = new Friend(a.lobby, token(5), '   ').say({ t: 'make' }); expect(b.names[0].length).toBeGreaterThan(2); });
   it('forgets people who are gone', () => { const { l, f } = party(4); f.forEach(x => l.gone(x)); wait(l, 200 * SECOND); expect(l.size).toEqual({ rooms: 0, matches: 0, people: 0 }); });
 });
+
+describe('a rematch', () => {
+  const pair = () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' });
+    a.say({ t: 'loaded' }); b.say({ t: 'loaded' }); wait(l, 2); a.say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2);
+    return { l, a, b, first: a.last('go')!.id };
+  };
+  it('begins as soon as both want it, with the same two', () => {
+    const { l, a, b, first } = pair(); expect(l.size.matches).toBe(0);
+    a.say({ t: 'again' }); expect(b.last('wants')).toBeDefined(); expect(a.last('wants')).toBeUndefined(); expect(a.last('go')!.id).toBe(first);
+    b.say({ t: 'again' }); expect(a.last('go')!.id).not.toBe(first); expect(b.last('go')!.id).toBe(a.last('go')!.id); expect(b.last('go')!.players.map(p => p.name)).toEqual(['Ana', 'Rui']);
+  });
+  it('is off once the other leaves, loses the line or looks for somebody else', () => {
+    for (const go of [(l: Lobby, b: Friend) => { b.say({ t: 'leave' }); }, (l: Lobby, b: Friend) => { l.gone(b); }, (_: Lobby, b: Friend) => { b.say({ t: 'find' }); }]) {
+      const { l, a, b, first } = pair(); go(l, b); expect(a.last('alone')).toBeDefined(); a.say({ t: 'again' }); wait(l, 5); expect(a.last('go')!.id).toBe(first);
+    }
+  });
+  it('is not there for whoever walked out of the match', () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' }); a.say({ t: 'loaded' }); b.say({ t: 'loaded' }); wait(l, 2);
+    a.say({ t: 'leave' }); wait(l, 2); expect(b.last('alone')).toBeDefined();
+  });
+  it('among friends starts from the room, even when asked for before the others are back', () => {
+    const { l, f } = party(2); begin(l, f); f[0].say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2); const first = f[0].last('go')!.id;
+    f[0].say({ t: 'ready', on: true }); f[1].say({ t: 'ready', on: true }); wait(l, 4 * SECOND); expect(f[1].last('go')!.id).not.toBe(first);
+  });
+});
+
+describe('quick messages', () => {
+  const four = () => { const p = party(4); p.f[0].say({ t: 'mode', mode: 'teams' }); begin(p.l, p.f); return p; };
+  it('reach only the partner when they are about the plan, with the place', () => {
+    const { f } = four(); f[0].say({ t: 'say', what: 'help', at: { x: 3, y: 4 } });
+    const at = f.map(x => x.last('said')); expect(at.filter(Boolean)).toHaveLength(2); expect(at[1]).toEqual({ t: 'said', by: 0, what: 'help', at: { x: 3, y: 4 } }); expect(at[0]).toBeDefined();
+  });
+  it('reach everyone when they are for all, and never give a place away', () => {
+    const { f } = four(); f[0].say({ t: 'say', what: 'luck', at: { x: 3, y: 4 } }); for (const x of f) expect(x.last('said')).toEqual({ t: 'said', by: 0, what: 'luck' });
+  });
+  it('are held back when they come too fast, and are only those that exist', () => {
+    const { l, f } = four(), n = () => f[1].heard.filter(m => m.t === 'said').length;
+    for (let i = 0; i < 20; i++) f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(1); wait(l, 2 * SECOND); f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(2);
+    wait(l, 2 * SECOND); f[0].say({ t: 'say', what: '<b>' as never }).say({ t: 'say', what: 'help', at: { x: 'a', y: null } as never }); expect(n()).toBe(3); expect(f[1].last('said')).toEqual({ t: 'said', by: 0, what: 'help' });
+  });
+  it('do not exist with a stranger', () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' }); a.say({ t: 'loaded' }); b.say({ t: 'loaded' }); wait(l, 2);
+    a.say({ t: 'say', what: 'luck' }); expect(b.last('said')).toBeUndefined();
+  });
+});
+
+describe('how each looks', () => {
+  it('is shown to everyone in the room and in the match, and only what exists', () => {
+    const { l, f } = party(2); f[1].say({ t: 'as', look: { color: 'purple', flag: 'x', town: 'clay' } } as never);
+    expect(f[0].room.seats[1].look).toEqual({ color: 'purple', flag: 'plain', town: 'clay' }); expect(f[0].room.seats[0].look.color).toBe('seat');
+    begin(l, f); expect(f[0].last('go')!.players[1].look.town).toBe('clay');
+  });
+});

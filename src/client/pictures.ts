@@ -23,11 +23,11 @@ export function portraits(renderer: THREE.WebGLRenderer, a: Assets): Portraits {
   };
 }
 
-/** Takes all the menus' pictures. */
-export function takePictures(renderer: THREE.WebGLRenderer, a: Assets): Pictures {
+/** Takes all the menus' pictures, in the colours of one player. */
+export function takePictures(renderer: THREE.WebGLRenderer, a: Assets, player = 0): Pictures {
   const s = studio(renderer, a, SIDE), out: Pictures = { units: {} as Pictures['units'], buildings: {} as Pictures['buildings'] };
-  for (const k of BUILDING_KINDS) { s.take(k, 0); out.buildings[k] = s.flat.toDataURL('image/png'); }
-  for (const k of UNIT_KINDS) { s.take(k, 0); out.units[k] = s.flat.toDataURL('image/png'); }
+  for (const k of BUILDING_KINDS) { s.take(k, player); out.buildings[k] = s.flat.toDataURL('image/png'); }
+  for (const k of UNIT_KINDS) { s.take(k, player); out.units[k] = s.flat.toDataURL('image/png'); }
   s.dispose();
   return out;
 }

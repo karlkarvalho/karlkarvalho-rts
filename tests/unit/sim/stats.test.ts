@@ -26,7 +26,7 @@ describe('the figures of a match', () => {
   });
   it('is nobody\'s to see before the end, and everybody\'s after, also over the network', () => {
     const s = startGame({ seed: 1, players: [0, 1, 2].map(team => ({ team, bot: false })) }), p = createPacker(); run(s, 5);
-    const first = JSON.stringify(p.pack(viewFor(s, 0))); expect(viewFor(s, 0).stats).toBeNull(); expect(first).not.toContain('gathered'); expect(first).not.toContain('razed');
+    const open = viewFor(s, 0); expect(open.me.stats).toEqual(s.players[0].stats); expect(JSON.stringify(open.others)).not.toContain('gathered'); const first = JSON.stringify(p.pack(open)), told = JSON.parse(first) as { me: { stats?: unknown } }; expect(told.me.stats).toBeDefined(); delete told.me.stats; const rest = JSON.stringify(told); expect(viewFor(s, 0).stats).toBeNull(); expect(rest).not.toContain('gathered'); expect(rest).not.toContain('razed');
     step(s, [{ player: 1, command: { t: 'resign' } }, { player: 2, command: { t: 'resign' } }]);
     const v = viewFor(s, 0), got = unpack(unpack(null, JSON.parse(first)), JSON.parse(JSON.stringify(p.pack(v)))); expect(v.stats).toHaveLength(3); expect(got.stats!.map(x => x.villagers)).toEqual(v.stats!.map(x => x.villagers)); expect(Number.isInteger(got.stats![0].gathered.food)).toBe(true);
   });

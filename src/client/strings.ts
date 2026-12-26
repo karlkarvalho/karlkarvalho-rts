@@ -1,5 +1,8 @@
 // Every word the player reads, in European Portuguese.
 
+import type { Saying } from '../net/protocol';
+import type { ChallengeId } from './challenges';
+import type { Lesson } from './guide';
 import type { BuildingKind, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
 
 /** The names and lines of the game. */
@@ -50,11 +53,28 @@ export const T = {
   drawWhy: 'Ninguém ficou à frente',
   you: 'Tu', summary: 'Resumo da partida', lasted: (t: string): string => `Durou ${t}`,
   figures: { total: 'Pontos', gathered: 'Recursos recolhidos', villagers: 'Aldeões treinados', soldiers: 'Tropas treinadas', defeated: 'Inimigos derrotados', lost: 'Unidades perdidas', built: 'Edifícios construídos', razed: 'Edifícios destruídos' },
-  makeCard: 'Cartão para partilhar', card: { won: 'Vitória', wonMany: 'Vitória da equipa', lost: 'Derrota', gathered: 'recursos', defeated: 'inimigos', length: 'duração' },
+  makeCard: 'Cartão para partilhar', makeCardShort: 'Cartão', card: { won: 'Vitória', wonMany: 'Vitória da equipa', lost: 'Derrota', gathered: 'recursos', defeated: 'inimigos', length: 'duração' },
   share: 'Partilhar', download: 'Descarregar', making: 'A desenhar o cartão', cardFailed: 'Não foi possível criar o cartão. Tenta outra vez.', cardAlt: 'Cartão da partida, com o vencedor e os derrotados',
   again: 'Jogar outra vez', home: 'Início',
-  tips: ['Toca em Aldeões para treinares mais: são eles que apanham tudo.', 'Toca em Construir. Um Quartel abre a porta à era Feudal.', 'Toca numa tropa e depois no chão ou num inimigo.'],
-  gotIt: 'Percebi',
+  lessons: {
+    villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',
+    spearmen: 'Quando o Quartel estiver pronto, toca em Treinar e pede 3 Lanceiros.', feudal: 'Junta 300 de comida e toca em Era Feudal, em cima. Ganhas tropas e edifícios novos.',
+    relic: 'Toca em Todos e depois na taça dourada, a meio do mapa. Dá ouro e pontos a quem a segurar.', attack: 'Tens tropas? Toca em Atacar. Derruba o Centro da Vila adversário e ganhas.',
+  } satisfies Record<Lesson, string>, lessonOf: (n: number, all: number): string => `Passo ${n} de ${all}`, skip: 'Saltar', skipGuide: 'Saltar a explicação',
+  rematch: { open: 'Desforra', asked: (n: string): string => `À espera de ${n}`, wanted: 'Aceitar desforra', wants: (n: string): string => `${n} quer a desforra`, gone: (n: string): string => `${n} saiu` }, another: 'Outro adversário',
+  profile: 'Perfil', level: (n: number): string => `Nível ${n}`, xp: (n: number): string => `+${n} de experiência`, toNext: (n: number): string => `Faltam ${n} para o próximo nível`,
+  record: { played: 'Partidas', won: 'Vitórias', best: 'Melhor pontuação', fastest: 'Vitória mais rápida', run: 'Vitórias seguidas', challenges: 'Desafios cumpridos' }, newRecord: { best: 'Novo recorde de pontos', fastest: 'A tua vitória mais rápida' },
+  parts: { color: 'Cor', flag: 'Bandeira', town: 'Vila' }, opensAt: (n: number): string => `Abre no nível ${n}`, opened: 'Desbloqueaste',
+  looks: {
+    color: { seat: 'Cor do lugar', purple: 'Roxo', teal: 'Turquesa', pink: 'Rosa', orange: 'Laranja' }, flag: { plain: 'Lisa', cross: 'Cruz', stripes: 'Riscas', checks: 'Xadrez', sun: 'Sol' },
+    town: { timber: 'Madeira', limestone: 'Calcário', clay: 'Barro', north: 'Ardósia', gilded: 'Dourada' },
+  } as Record<'color' | 'flag' | 'town', Record<string, string>>, lookNote: 'Só muda o aspeto. Ninguém joga com vantagem.',
+  challengesTitle: 'Desafios desta partida', challengesTab: (n: number): string => `Desafios ${n}/3`, met: (t: string): string => `Desafio cumprido: ${t}`,
+  challenge: {
+    villagers: n => `Treina ${n} aldeões`, gathered: n => `Recolhe ${n.toLocaleString('pt-PT')} recursos`, built: n => `Constrói ${n} edifícios`, castle: () => 'Constrói um Castelo', soldiers: n => `Treina ${n} tropas`, defeated: n => `Derrota ${n} inimigos`, razed: n => `Destrói ${n} edifícios inimigos`,
+    hold: n => `Segura a relíquia ${n / 60} minutos`, relicBy: (_, by) => `Toma a relíquia nos primeiros ${by / 60} minutos`, feudalBy: (_, by) => `Chega à era Feudal nos primeiros ${by / 60} minutos`, castleBy: (_, by) => `Chega à era dos Castelos nos primeiros ${by / 60} minutos`,
+  } satisfies Record<ChallengeId, (n: number, by: number) => string>,
+  messages: 'Mensagens', say: { help: 'Ajuda!', attack: 'Ataca aqui!', coming: 'Vou a caminho', luck: 'Boa sorte!', nice: 'Boa jogada!', warn: 'Vou atacar‑te!', truce: 'Trégua?', game: 'Bom jogo!' } satisfies Record<Saying, string>,
   room: 'Sala', roomCode: 'Código da sala', invite: 'Convidar', inviteText: (code: string): string => `Joga Três Eras comigo. Código da sala: ${code}`, copied: 'Link copiado', notCopied: (code: string): string => `Não deu para copiar. Diz-lhes o código: ${code}`,
   free: 'Todos contra todos', teams: 'Equipas', team: ['Equipa 1', 'Equipa 2'],
   ready: 'Pronto', notReady: 'Ainda não', isReady: 'Pronto', isNot: 'A preparar-se', isAway: 'Sem ligação', host: 'Anfitrião', freeSeat: 'Lugar livre', addBot: 'Juntar computador', removeBot: 'Tirar computador', removeAway: 'Libertar o lugar', swap: 'Trocar de equipa',

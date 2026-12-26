@@ -15,8 +15,14 @@ import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
 import { createSounds } from './client/sound';
 import { createLink } from './client/link';
+import { type ChallengeId, type Challenges, createChallenges } from './client/challenges';
+import { createGuide, type Guide } from './client/guide';
+import { createProfile, type Gain } from './client/profile';
+import { createRematch, type Rematch } from './client/rematch';
+import { dressPlayers, shared } from './client/scene/paint';
+import { type Look, PLAIN } from './net/look';
 import { T, why } from './client/strings';
-import { PROTOCOL, SOCKET_PATH, type ToPage, type ToServer } from './net/protocol';
+import { PLAN, PROTOCOL, SOCKET_PATH, type ToPage, type ToServer } from './net/protocol';
 import { type News, type RemoteSession, remoteSession } from './session/remoteSession';
 import { clock, install, manual, params, seedFrom } from './hook';
 import { localSession } from './session/localSession';
@@ -32,12 +38,15 @@ const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
-const self = createSelf(localStorage);
+const self = createSelf(localStorage), profile = createProfile(localStorage);
+/** Who the match from Jogar is against; `here` when the computer plays them. */
+type Foe = { name: string; look: Look; here: boolean };
 /** A match on the server: its first news waits here until the models are loaded. */
 type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null; done: boolean };
+let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -45,7 +54,14 @@ let nextSeed = seedFrom(Math.floor(Math.random() * 1e9) + 1);
 
 const screens = createScreens(ui, {
   play, home: goHome, retry: () => location.reload(),
-  again() { if (match?.friends || name === 'end' && inRoom) toRoom(); else play(); },
+  // Among friends a rematch goes by the room, where everyone says they are ready.
+  again() {
+    if (match?.friends || name === 'end' && inRoom) { const over = !!match?.session.view().result; toRoom(); if (over) link?.send({ t: 'ready', on: true }); return; }
+    if (!rematch || rematch.state === 'alone') { play(); return; }
+    rematch.ask(); if (foe && !foe.here) link?.send({ t: 'again' });
+    screens.rematch(rematch.state, foe?.name ?? '');
+  },
+  another: play, profile, dressed() { link?.send({ t: 'as', look: profile.now.look }); if (backdrop) dressPlayers([profile.now.look]); },
   card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
   resign() { match?.session.send({ t: 'resign' }); },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
@@ -63,7 +79,8 @@ const screens = createScreens(ui, {
 });
 
 // The line to the server. Opened from a file there is none, and only the bot is there to play.
-const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, ...(errand ? { then: errand } : {}) }), hear, state => {
+const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, look: profile.now.look, ...(errand ? { then: errand } : {}) }), hear, state => {
+  if (state === 'lost' && foe && !foe.here) rematch?.hear('alone');
   if (state === 'lost' && (inRoom || online)) screens.note(T.reconnecting);
   if (state === 'lost' && search) { if (errand) { errand = null; search.asked = -1; link!.stop(); } return; } // no server: the search ends as it always can
   if (state === 'lost' && errand) { errand = null; link!.stop(); goHome(); screens.sorry(T.sorry.offline); }
@@ -76,7 +93,8 @@ function run(m: ToServer): void {
 }
 /** Done with the server, until next time. */
 function hangUp(): void { if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
-function toRoom(): void { leave(); backdropUp(); if (room) screens.room(room); name = 'room'; }
+function toRoom(): void { leave(); backdropUp(); if (room) showRoom(room); name = 'room'; }
+function showRoom(r: RoomView): void { dressPlayers(r.seats.map(s => s.look)); screens.room(r); }
 let room: RoomView | null = null;
 
 function hear(m: ToPage): void {
@@ -91,23 +109,26 @@ function hear(m: ToPage): void {
     case 'room':
       room = m.room; inRoom = true; self.busy(true);
       if (name === 'match' || name === 'end' || online) break;
-      if (name !== 'room') toRoom(); else screens.room(room);
+      if (name !== 'room') toRoom(); else showRoom(room);
       break;
     case 'out': inRoom = false; break;
     case 'no': screens.note(''); if (search) { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } screens.sorry(T.sorry[m.why]); break;
+    case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
+    case 'said': if (match && name === 'match') { match.hud.said(m.by, m.what, m.at); if (m.at) match.scene.mark(m.at, m.what === 'attack'); sounds.play('message'); } break;
     case 'stopped': if (search) search.asked = -1; break;
     case 'go':
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
       if (match) leave();
       online = { go: m, news: [], session: null, done: false }; self.busy(true);
       if (search) { search.foe = m.players[1 - m.me].name; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
+      if (!m.friends) foe = { ...m.players[1 - m.me], here: false };
       break;
     case 's': {
       const n: News = m; if (!online) break; if (n.d.end) online.done = true;
       if (online.session) online.session.hear(n); else { if (n.d.size) online.news = []; online.news.push(n); }
       break;
     }
-    case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; name = 'end'; screens.gaveUp(); } break;
+    case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; count(true); name = 'end'; screens.gaveUp(); } break;
     case 'moved': inRoom = false; online = null; link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
   }
 }
@@ -116,12 +137,12 @@ function arrive(): void {
   if (!online || online.session || !online.news.length || !assets || !pictures || search) return;
   const { go: g, news } = online, session = online.session = remoteSession(g.me, m => { link!.send(m); }, news[0]);
   for (const n of news.slice(1)) session.hear(n);
-  begin(session, g.players.map(p => p.name), g.friends); link!.send({ t: 'loaded' });
+  begin(session, g.players.map(p => p.name), g.friends, g.players.map(p => p.look)); link!.send({ t: 'loaded' });
 }
 function go(to: ScreenName): void { name = to; screens.showScreen(to); }
 
 function leave(): void {
-  search = null;
+  search = null; rematch = null;
   screens.closeAll();
   if (match) { match.hands.dispose(); match.hud.dispose(); match.scene.dispose(); match.session.dispose(); match = null; }
   if (backdrop) { backdrop.scene.dispose(); backdrop.session.dispose(); backdrop = null; }
@@ -144,22 +165,39 @@ function look(dt: number): void {
   screens.search(search.spent, search.foe);
   if (!search.foe || search.spent < search.takes + FOUND_FOR) return;
   if (!assets) { if (name !== 'loading') go('loading'); return; }
-  const { foe } = search;
+  const found = search.foe;
   if (online) { search = null; go('loading'); arrive(); return; }
-  begin(localSession(nextSeed), [self.name, foe], false);
+  against({ name: found, look: opponents.look(), here: true });
+}
+/** A match against somebody played here. */
+function against(who: Foe): void {
+  foe = who; begin(localSession(nextSeed, undefined, screens.newcomer), [self.name, who.name], false, [profile.now.look, who.look]);
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
-function begin(session: Session, names: string[], friends: boolean): void {
-  leave();
+function begin(session: Session, names: string[], friends: boolean, looks: Look[]): void {
+  leave(); dressPlayers(looks); photograph(session.me);
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, chosen() { sounds.play('tap'); } });
-  match = { session, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu()), over: 0, fallen: false };
-  last = clock.now(); go('match'); screens.tips(); draw(0);
+  const guide = screens.newcomer ? createGuide() : null, aims = createChallenges(Math.random, lastAims); lastAims = aims.list.map(a => a.id);
+  match = { session, aims, guide, seen: -1, counted: false, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
+  last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
+}
+let worn = '';
+/** The menus' pictures, taken again when the player's colours are others. */
+function photograph(me: number): void { const now = [me, ...shared.uTeams.value[me].toArray(), ...shared.uTowns.value[me].toArray()].join(); if (now === worn || !assets) return; worn = now; pictures = takePictures(renderer, assets, me); }
+function teach(m: Match, g: Guide): void { screens.lesson(g.now); m.hud.hint(screens.newcomer ? g.now : null); if (!g.now) m.guide = null; }
+/** Counts a match that is over for the player, once. */
+function count(resigned: boolean): Gain | null {
+  if (!match || match.counted) return null;
+  match.counted = true;
+  const v = match.session.view(), won = !!v.result?.winners.includes(match.session.me);
+  return profile.add({ won, resigned: resigned || (!won && v.result?.reason === 'resign'), points: Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), seconds: v.tick * TICK, challenges: match.aims.list.filter(a => a.done).length });
 }
 /** The first screen, over a map where the villagers are already at work. */
 function goHome(): void { hangUp(); leave(); go('home'); backdropUp(); }
 function backdropUp(): void {
   if (!assets || backdrop) return;
+  dressPlayers([profile.now.look]);
   const session = localSession(HOME_SEED), scene = createScene(renderer, assets, session); scene.sharpness(sharp);
   const { camera } = scene; camera.zoom(1.25, { x: innerWidth / 2, y: innerHeight / 2 }); camera.pan(innerWidth * 0.2, 0);
   backdrop = { session, scene }; draw(0);
@@ -174,13 +212,27 @@ function draw(dt: number): void {
   if (hud.alarmed()) sounds.play('alarm');
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
-    match.over += dt; if (match.over >= AFTERMATH) { screens.end(v, match.names, match.friends); name = 'end'; if (online) { online = null; screens.note(''); if (!match.friends) hangUp(); } }
+    match.over += dt; if (match.over >= AFTERMATH) {
+      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
+      if (!match.friends) rematch ??= createRematch(foe?.here ?? true);
+      if (online) { online = null; screens.note(''); if (!match.friends) self.busy(false); }
+    }
   }
   if (online?.session === session) {
     for (const x of online.session.takeRefusals()) hud.toast(why(x.reason, { cost: 'kind' in x.command ? (x.command.t === 'train' ? balance.units[x.command.kind] : balance.buildings[x.command.kind]).cost : {}, have: v.me.res }));
     if (link!.state === 'open') screens.note(v.tick === 0 ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
   }
   if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; sounds.play('defeat'); screens.fallen(); }
+  if (v.tick !== match.seen) {
+    match.seen = v.tick;
+    for (const a of match.aims.look(v)) if (!match.guide) { hud.toast(T.met(T.challenge[a.id](a.goal, a.by ?? 0))); sounds.play('message'); }
+    if (match.guide && (match.guide.look(v) || !screens.newcomer || v.result)) { if (v.result) { match.guide = null; hud.hint(null); screens.lesson(null); } else { if (match.guide.now) sounds.play('built', 0.5); teach(match, match.guide); } }
+  }
+  screens.update(dt);
+  if (name === 'end' && rematch) {
+    rematch.update(dt); screens.rematch(rematch.state, foe?.name ?? '');
+    if (rematch.state === 'on' && foe?.here) { against(foe); return; }
+  }
   if (v.result) scene.linger(dt);
   hands.update(dt); hud.update(dt);
   scene.draw(session, hands.sel);
@@ -224,6 +276,6 @@ try {
   assets = await loadAssets(share => screens.loading(share));
   pictures = takePictures(renderer, assets);
   const asked = params.get('scene');
-  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked]), [self.name, opponents.name()], false);
+  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked]), [self.name, opponents.name()], false, [profile.now.look, PLAIN]);
   else if (!search) backdropUp();
 } catch (e) { console.error(e); go('loading'); screens.failed(); }

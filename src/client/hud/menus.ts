@@ -4,6 +4,7 @@
 import { balance } from '../../sim/balance';
 import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Priority, UNIT_KINDS, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
 import type { Session } from '../../session/session';
+import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
 import { T, why } from '../strings';
 import { card, type Card } from './card';
@@ -28,7 +29,7 @@ export function buildMenu(h: MenuHost): Menu {
       name: T.buildings[kind], pic: picture(h.pics.buildings[kind]), cost: balance.buildings[kind].cost, refused: h.toast,
       act() { if (kind === 'farm') send(h, { t: 'buildFarm' }, T.buildings.farm); else h.place(kind); },
     });
-    cards.set(kind, c); body.append(c.el);
+    c.el.dataset.kind = kind; cards.set(kind, c); body.append(c.el);
   }
   return {
     title: T.build, body,
@@ -46,6 +47,7 @@ export function buildMenu(h: MenuHost): Menu {
 
 function unitCard(h: MenuHost, kind: UnitKind): { card: Card; update(): void } {
   const u = balance.units[kind], c = card({ name: T.units[kind], pic: picture(h.pics.units[kind]), cost: u.cost, refused: h.toast, act() { send(h, { t: 'train', kind }, T.units[kind]); } });
+  c.el.dataset.kind = kind;
   return {
     card: c,
     update() {
@@ -81,6 +83,12 @@ export function villagerMenu(h: MenuHost): Menu {
     },
   };
   return this_;
+}
+
+/** What can be said to the others; those about the plan only when there is a partner. */
+export function talkMenu(h: MenuHost, partner: boolean, speak: (what: Saying) => void): Menu {
+  const row = el('div', 'cards talk', '', ...SAYINGS.filter(w => partner || !PLAN.includes(w)).map(w => button(`choice${PLAN.includes(w) ? ' plan' : ''}`, T.say[w], () => { speak(w); h.close(); }, el('span', '', T.say[w]))));
+  return { title: T.messages, body: row, update() { /* always the same */ } };
 }
 
 /** One building's own panel: its health, what it trains or improves, repair and cancel. */

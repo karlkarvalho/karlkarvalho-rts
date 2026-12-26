@@ -2,30 +2,43 @@
 
 import type { Command, PlayerId, Reason, Vec } from '../sim/types';
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, UPGRADES } from '../sim/types';
+import type { Look } from './look';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
 export type Mode = 'free' | 'teams';
 
 /** One place in a room, in the order (and so the colours) of the match. */
-export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean }
+export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean; look: Look }
 /** A room as its people see it. */
 export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number; /** Whole seconds to the start. */ count: number | null; playing: boolean }
 /** Who plays, by player number. */
-export interface Rival { name: string; team: number }
+export interface Rival { name: string; team: number; look: Look }
+
+/** What can be said in a match among friends. The first ones are about the plan: only partners hear them, and they may point at a place. */
+export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game'] as const;
+/** One of the things that can be said. */
+export type Saying = typeof SAYINGS[number];
+/** Those meant for partners alone. */
+export const PLAN: readonly Saying[] = ['help', 'attack', 'coming'];
+/** Those that point at a place. */
+export const POINTING: readonly Saying[] = ['help', 'attack'];
 
 /** From the page. */
 export type ToServer =
   /** `then` is what they came for, if not to go back to where they were. */
-  | { t: 'hi'; v: number; token: string; name: string; then?: ToServer }
-  | { t: 'name'; name: string }
+  | { t: 'hi'; v: number; token: string; name: string; look?: Look; then?: ToServer }
+  | { t: 'name'; name: string } | { t: 'as'; look: Look }
   | { t: 'make' } | { t: 'join'; code: string } | { t: 'leave' }
   | { t: 'ready'; on: boolean } | { t: 'mode'; mode: Mode } | { t: 'swap'; id: number } | { t: 'bots'; add: boolean } | { t: 'drop'; id: number }
   | { t: 'find' } | { t: 'stop' }
+  /** Once more against the same opponent, after a match from Jogar. */
+  | { t: 'again' }
+  | { t: 'say'; what: Saying; at?: Vec }
   | { t: 'loaded' } | { t: 'do'; n: number; c: Command };
 
 /** Why a room cannot be entered. */
@@ -39,6 +52,9 @@ export type ToPage =
   /** `back`: they stay where they were. */
   | { t: 'no'; why: Refusal; back: boolean }
   | { t: 'stopped' }
+  /** The opponent of the match just played wants another; or is no longer there for one. */
+  | { t: 'wants' } | { t: 'alone' }
+  | { t: 'said'; by: PlayerId; what: Saying; at?: Vec }
   | { t: 'go'; id: number; me: PlayerId; players: Rival[]; friends: boolean; mode: Mode }
   | { t: 's'; a: number; d: Delta; x?: [number, Reason][] }
   /** The match goes on without them, or was given up by everyone. */
@@ -49,7 +65,8 @@ export type ToPage =
 const MOST_UNITS = 200;
 const isId = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
 const ids = (x: unknown): number[] | null => Array.isArray(x) && x.length > 0 && x.length <= MOST_UNITS && x.every(isId) ? [...new Set(x)] : null;
-const point = (x: unknown): Vec | null => {
+/** A place on the map from outside, or null. */
+export const point = (x: unknown): Vec | null => {
   const v = x as Vec | null;
   return typeof v === 'object' && v !== null && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
 };

@@ -7,13 +7,18 @@ import { button, el, icon, say } from './hud/dom';
 import type { RoomView } from '../net/protocol';
 import { ask, choice, createRoom, type RoomActions } from './room';
 import { PLAYER_COLORS } from './scene/paint';
+import type { Standing } from './challenges';
+import { type Lesson, LESSONS } from './guide';
+import type { Gain, Profile } from './profile';
+import { createProfileScreen, levelBar, swatch } from './profilescreen';
+import type { RematchState } from './rematch';
 
-const TIPS_KEY = 'tres-eras.dicas';
+const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at the start
 
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
+export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -22,7 +27,9 @@ export interface Screens {
   /** Shows the search: how long it has gone on, and who was found once someone is. */
   search(seconds: number, found: string): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
-  end(v: PlayerView, names: readonly string[], friends: boolean): void;
+  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[]): void;
+  /** How asking `rival` for a rematch stands. */
+  rematch(state: RematchState, rival: string): void;
   /** The end for whoever gave up while the others go on. */
   gaveUp(): void;
   room(r: RoomView): void;
@@ -36,8 +43,13 @@ export interface Screens {
   /** The player's name changed. */
   named(): void;
   menu(): void;
-  /** The first match's tips; nothing in later ones. */
-  tips(): void;
+  /** Whether the first match, with its guide, is still to come. */
+  readonly newcomer: boolean;
+  /** Shows a lesson; null when there are no more, which is remembered. */
+  lesson(l: Lesson | null, all?: number): void;
+  /** Shows a match's challenges for a moment, and keeps them in the menu. */
+  aims(list: readonly Standing[], show: boolean): void;
+  update(dt: number): void;
   closeAll(): void;
 }
 
@@ -57,8 +69,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   paintMusic();
 
   const room = createRoom(root, act), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
-  const friends = plainButton(T.friends, act.friends), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
-  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), soundButton('round home-sound'));
+  const friends = plainButton(T.friends, act.friends), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
+  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')));
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
   const wait = el('div', 'wait', '', el('div', 'panel wait-box', '', waitText, el('div', 'wait-bar', '', fill), again));
   const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
@@ -66,7 +78,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   lookText.setAttribute('role', 'status');
   const againText = el('span', '', T.again), again2 = button('primary', T.again, act.again, againText);
   // The card is drawn when its window opens, so that sharing it is a single touch, as phones ask.
-  const cardButton = plainButton(T.makeCard, () => void openCard()), shot = el('img', 'shot'), cardSays = el('p'); shot.alt = T.cardAlt; cardSays.setAttribute('role', 'status');
+  const cardButton = button('secondary', T.makeCard, () => void openCard(), el('span', '', T.makeCardShort)), shot = el('img', 'shot'), cardSays = el('p'); shot.alt = T.cardAlt; cardSays.setAttribute('role', 'status');
   let file: File | null = null, address = '';
   const send = button('primary', T.share, () => { if (file) navigator.share({ files: [file], title: T.title }).catch(() => { /* they changed their mind */ }); }, el('span', '', T.share)), keep = el('a', 'primary', T.download);
   keep.download = 'tres-eras.png';
@@ -80,28 +92,41 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
       const can = !!navigator.canShare?.({ files: [made] }); send.hidden = !can; keep.hidden = false; keep.className = can ? 'secondary' : 'primary';
     } catch { say(cardSays, T.cardFailed); }
   }
-  const table = el('table'), result = el('h1'), reason = el('p');
-  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, el('div', 'end-buttons', '', again2, cardButton, plainButton(T.home, act.home))), table));
+  const other = plainButton(T.another, act.another), asks = el('p', 'asks'); asks.setAttribute('role', 'status');
+  const gainWords = el('b'), gainLevel = el('span'), gainBar = el('div'), gainBox = el('div', 'gain', '', el('div', '', '', gainLevel, gainWords), gainBar);
+  const table = el('table'), feats = el('div', 'feats'), side = el('div', 'end-side'), tabs = (['sum', 'feats'] as const).map(t => button('tab', '', () => tab(t)));
+  const tab = (t: 'sum' | 'feats'): void => { table.hidden = t !== 'sum'; feats.hidden = t !== 'feats'; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (t === 'sum')))); };
+  side.append(el('div', 'tabs', '', ...tabs), table, feats);
+  const result = el('h1'), reason = el('p');
+  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
   const turn = el('div', 'turn', '', el('div', 'turn-phone'), el('h2', '', T.rotate), el('p', '', T.rotateWhy));
   for (const x of [home, look, wait, end]) x.hidden = true;
 
   // The match goes on behind the menu, as it must against somebody else.
   const resume = (): void => dialog.close();
   const dialog = el('dialog', 'panel'), pages = { menu: el('div', 'page'), sure: el('div', 'page') };
-  pages.menu.append(el('h2', '', T.menu), primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), plainButton(T.resign, () => { pages.menu.hidden = true; pages.sure.hidden = false; }));
+  const menuAims = el('ul', 'aim-list');
+  pages.menu.append(el('h2', '', T.menu), menuAims, primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), plainButton(T.resign, () => { pages.menu.hidden = true; pages.sure.hidden = false; }));
   pages.sure.append(el('h2', '', T.resignSure), el('p', '', T.resignWhy), primary(T.keepPlaying, resume), button('secondary danger', T.resign, () => { resume(); act.resign(); }, el('span', '', T.resign)));
   dialog.append(pages.menu, pages.sure);
   dialog.addEventListener('click', e => { if (e.target === dialog) resume(); });
 
-  const tipText = el('p'), tip = el('div', 'tip panel', '', tipText, button('primary got', T.gotIt, () => next(), el('span', '', T.gotIt))); tip.hidden = true;
-  let at = 0;
-  function next(): void { if (++at < T.tips.length) tipText.textContent = T.tips[at]; else { tip.hidden = true; try { localStorage.setItem(TIPS_KEY, 'vistas'); } catch { /* shown again next time */ } } }
+  // The first match's guide, and at the start of the others their three challenges.
+  const tipText = el('p'), tipCount = el('small'), tip = el('div', 'tip panel', '', el('div', '', '', tipCount, tipText), button('quiet', T.skipGuide, () => endGuide(), el('span', '', T.skip))); tip.hidden = true; tip.setAttribute('role', 'status');
+  let guided = false, aimsLeft = 0, aims: readonly Standing[] = [];
+  try { guided = localStorage.getItem(GUIDE_KEY) === 'vistas'; } catch { /* then it is shown */ }
+  function endGuide(): void { guided = true; tip.hidden = true; try { localStorage.setItem(GUIDE_KEY, 'vistas'); } catch { /* shown again next time */ } }
+  const aimList = el('ul', 'aim-list'), aimBox = el('div', 'aims panel', '', el('b', '', T.challengesTitle), aimList); aimBox.hidden = true;
+  const aimText = (a: Standing): string => T.challenge[a.id](a.goal, a.by ?? 0);
+  function listAims(into: HTMLElement): void {
+    into.replaceChildren(...aims.map(a => el('li', a.done ? 'done' : a.gone ? 'gone' : '', '', a.done ? icon('check') : icon('star'), el('span', '', aimText(a)), a.goal > 1 && !a.done ? el('small', '', `${a.value.toLocaleString('pt-PT')}/${a.goal.toLocaleString('pt-PT')}`) : null)));
+  }
   const news = el('p'), newsBox = ask(root, T.title, [news, choice('ok', T.ok)], () => {});
   const out = ask(root, T.fallen, [el('p', '', T.fallenWhy), choice('stay', T.watch), choice('go', T.leave, 'secondary')], c => { if (c === 'go') act.home(); });
   const line = el('div', 'notice panel'); line.hidden = true; line.setAttribute('role', 'status');
-  root.append(home, look, wait, end, tip, dialog, line, turn);
-  const words = (kind: string, title: string, why: string): void => { end.dataset.result = kind; result.textContent = title; reason.textContent = why; };
-  const named = (): void => say(called, act.myName());
+  root.append(home, look, wait, end, tip, aimBox, dialog, line, turn);
+  const words = (kind: string, title: string, why: string): void => { end.dataset.result = kind; result.textContent = title; reason.textContent = why; asks.textContent = ''; again2.disabled = false; };
+  const named = (): void => { say(called, act.myName()); profile.refresh(); };
   named();
 
   return {
@@ -110,15 +135,19 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     sorry(text) { say(news, text); if (!newsBox.open) newsBox.showModal(); },
     fallen() { if (!out.open) out.showModal(); },
     note(text) { say(line, text); line.hidden = !text; },
-    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); table.replaceChildren(); cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
-    showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = true; },
+    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
+    showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') profile.refresh(); },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found) { say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
-    end(v, names, friends) {
+    end(v, names, friends, gain, list) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost']);
-      const label = friends ? T.backToRoom : T.again; say(againText, label); again2.setAttribute('aria-label', label);
+      say(againText, T.rematch.open); again2.setAttribute('aria-label', T.rematch.open); other.hidden = friends; side.hidden = gainBox.hidden = false;
+      say(gainLevel, T.level(gain.to.level)); say(gainWords, T.xp(gain.xp)); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
+      aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
+      feats.replaceChildren(aimRows, ...gain.records.map(r => el('p', 'record', '', icon('crown'), el('span', '', T.newRecord[r]))), ...(gain.opened.length ? [el('p', 'record', T.opened), el('div', 'look-row', '', ...gain.opened.map(o => el('div', 'look-choice', '', swatch(o.part, o.id, act.profile.now.look), el('small', '', T.looks[o.part][o.id]))))] : []));
+      tab('sum');
       const r2 = summary(v, names), cell = (tag: 'th' | 'td', cls: string, text: string, scope = ''): HTMLElement => { const h = el(tag, cls, text); if (scope) h.setAttribute('scope', scope); return h; };
       table.replaceChildren(el('caption', '', T.lasted(r2.length)),
         el('thead', '', '', el('tr', '', '', el('td'), ...r2.players.map(p => { const h = cell('th', `${p.won ? 'winner' : ''}${p.me ? ' me' : ''}`, p.name, 'col'); h.style.color = PLAYER_COLORS[p.id]; return h; }))),
@@ -126,8 +155,16 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
       end.dataset.many = String(r2.players.length > 2); cardButton.hidden = false;
       this.closeAll(); this.showScreen('end');
     },
-    menu() { pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
-    tips() { let seen = false; try { seen = localStorage.getItem(TIPS_KEY) === 'vistas'; } catch { /* then show them */ } if (seen) return; at = 0; tipText.textContent = T.tips[0]; tip.hidden = false; },
-    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); tip.hidden = true; },
+    rematch(state, rival) {
+      const label = state === 'alone' ? T.again : state === 'asked' || state === 'on' ? T.rematch.asked(rival) : state === 'wanted' ? T.rematch.wanted : T.rematch.open;
+      say(againText, label); again2.setAttribute('aria-label', label); again2.disabled = state === 'asked' || state === 'on'; other.hidden = state === 'alone';
+      say(asks, state === 'wanted' ? T.rematch.wants(rival) : state === 'alone' ? T.rematch.gone(rival) : '');
+    },
+    menu() { listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
+    get newcomer() { return !guided; },
+    lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; say(tipText, T.lessons[l]); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
+    aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; if (show) listAims(aimList); },
+    update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); tip.hidden = aimBox.hidden = true; },
   };
 }

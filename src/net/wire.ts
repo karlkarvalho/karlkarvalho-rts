@@ -34,7 +34,7 @@ export function createPacker(): Packer {
     const { explored: _, visible: __, seenBuildings: ___, ...mine } = v.me;
     d.me = differ(me, {
       ...mine, res: { food: down(mine.res.food), wood: down(mine.res.wood), gold: down(mine.res.gold) }, ageLeft: mine.ageLeft === null ? null : round(mine.ageLeft, 5),
-      researching: mine.researching.map(r => ({ up: r.up, left: Math.ceil(r.left) })),
+      researching: mine.researching.map(r => ({ up: r.up, left: Math.ceil(r.left) })), stats: { ...mine.stats, gathered: tens(mine.stats.gathered) },
       score: { economy: Math.round(mine.score.economy), military: Math.round(mine.score.military), ages: mine.score.ages, relic: Math.round(mine.score.relic) },
     });
     if (v.popCap !== cap) d.pc = cap = v.popCap;
@@ -66,6 +66,8 @@ export function createPacker(): Packer {
   return { pack, reset() { first = true; me = {}; others = relic = visible = ''; cap = pop = -1; units.clear(); buildings.clear(); } };
 }
 
+/** What has been gathered, told ten at a time: it changes at every step, and nobody reads it so closely. */
+const tens = (g: Stats['gathered']): Stats['gathered'] => ({ food: Math.floor(g.food / 10) * 10, wood: Math.floor(g.wood / 10) * 10, gold: Math.floor(g.gold / 10) * 10 });
 const down = (x: number): number => Math.floor(x * 10 + 1e-6) / 10;
 const same = (a: unknown, b: unknown): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
 /** The fields that changed, put into `old` as well. */

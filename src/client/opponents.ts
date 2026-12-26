@@ -2,16 +2,21 @@
 
 import data from '../../data/opponents.json' with { type: 'json' };
 
+import { CHOICES, type Look, LOOK_PARTS, PLAIN } from '../net/look';
+
 /** The longest a search may take, in seconds. */
 export const LONGEST_SEARCH = data.wait.longest;
 /** Seconds the found opponent stays on the screen before the match. */
 export const FOUND_FOR = data.found;
+const DRESSED = 0.55; // how many of them have changed something
 const KEY = 'tres-eras.adversarios', TRIES = 60, LONGEST_NAME = 14;
 
 /** Finds opponents for one player. */
 export interface Opponents {
   /** A name this player has not met lately. */
   name(): string;
+  /** How this one's town looks: most have changed nothing yet. */
+  look(): Look;
   /** Seconds the next search takes. */
   wait(): number;
 }
@@ -35,6 +40,7 @@ export function createOpponents(store: Pick<Storage, 'getItem' | 'setItem'>, rng
       try { store.setItem(KEY, JSON.stringify(met)); } catch { /* remembered for this visit only */ }
       return n;
     },
+    look() { const out = { ...PLAIN }; if (rng() < DRESSED) for (const p of LOOK_PARTS) if (rng() < 0.6) out[p] = of(CHOICES[p].map(c => c.id)); return out; },
     wait: () => data.wait.shortest + rng() * (data.wait.longest - data.wait.shortest),
   };
 }

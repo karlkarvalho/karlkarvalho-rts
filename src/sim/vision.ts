@@ -9,7 +9,7 @@ import type { Age, Building, GameEvent, GameState, Player, PlayerId, ResourceNod
 /** All a player may know of a match. The client and the bot see nothing else. */
 export interface PlayerView {
   tick: number; timeLeft: number; size: number; theme: GameState['theme'];
-  me: Omit<Player, 'bot' | 'stats'>; popCap: number; pop: number;
+  me: Omit<Player, 'bot'>; popCap: number; pop: number;
   others: { id: PlayerId; team: number; age: Age; alive: boolean; score: number; base: Vec }[];
   units: Unit[]; buildings: (Building & { stale: boolean })[]; nodes: ResourceNode[];
   relic: GameState['relic']; visible: Uint8Array; events: GameEvent[]; result: Result | null;
@@ -55,10 +55,10 @@ export function viewFor(s: GameState, id: PlayerId): PlayerView {
     else if (sees(p, b, n)) buildings.push({ ...b, queue: [], stale: false });
   }
   for (const b of p.seenBuildings.values()) if (!buildings.some(x => x.id === b.id)) buildings.push({ ...b, stale: true });
-  const { bot: _, stats: __, ...mine } = p; // who plays with whom is nobody's business
+  const { bot: _, ...mine } = p; // who plays with whom is nobody's business
   return {
     tick: s.tick, timeLeft: Math.max(0, balance.matchSeconds - s.tick * TICK), size: n, theme: s.theme,
-    me: { ...mine, res: { ...p.res }, score: { ...p.score }, upgrades: [...p.upgrades], researching: p.researching.map(r => ({ ...r })) },
+    me: { ...mine, res: { ...p.res }, score: { ...p.score }, stats: { ...p.stats, gathered: { ...p.stats.gathered } }, upgrades: [...p.upgrades], researching: p.researching.map(r => ({ ...r })) },
     popCap: popCap(s, id), pop: popUsed(s, id),
     others: s.players.filter(o => o.id !== id).map(o => ({ id: o.id, team: o.team, age: o.age, alive: o.alive, score: Math.round(total(o)), base: o.base })),
     units: [...s.units.values()].filter(u => friend(u.owner) || lit(u.pos)).map(u => ({ ...u, pos: { ...u.pos }, carry: u.carry && { ...u.carry } })),

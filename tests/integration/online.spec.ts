@@ -49,7 +49,7 @@ test('four friends meet by the link, play everyone against everyone, and go back
   await button(b, 'Pronto').click(); await expect(a.locator('.is-ready')).toHaveCount(1); await a.screenshot({ path: `${SHOTS}/18-sala.png` });
   for (const p of [a, c, d]) await button(p, 'Pronto').click();
   await expect(a.getByText(/Começa em/)).toBeVisible(); await inMatch(...all);
-  expect(new Set((await Promise.all(all.map(view))).map(v => v.me)).size).toBe(4); expect(await view(a)).toMatchObject({ size: 88, others: 3, units: 5 });
+  expect(new Set((await Promise.all(all.map(view))).map(v => v.me)).size).toBe(4); expect(await view(a)).toMatchObject({ size: 104, others: 3, units: 5 });
   await expect(a.locator('.who > span')).toHaveCount(4); await a.waitForTimeout(500); await a.screenshot({ path: `${SHOTS}/19-quatro-jogadores.png` });
   // An order is seen at once by whoever gives it.
   await button(b, 'Treinar').click().catch(() => {}); await b.keyboard.press('Escape');
@@ -58,7 +58,7 @@ test('four friends meet by the link, play everyone against everyone, and go back
   for (const p of all) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(8); await expect(a.locator('.end thead th')).toHaveCount(4); await expect(a.locator('.end thead th').first()).toHaveText('Rita'); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });
   await saveCard(a, '25-cartao-quatro.png');
-  await button(a, 'Voltar à sala').click(); await expect(seats(a)).toHaveCount(4); await button(c, 'Voltar à sala').click(); await expect(button(c, 'Pronto')).toBeEnabled();
+  await button(a, 'Desforra').click(); await expect(seats(a)).toHaveCount(4); await button(c, 'Desforra').click(); await expect(a.locator('.is-ready')).toHaveCount(2);
   await button(d, 'Início').click(); await expect(seats(a)).toHaveCount(3);
 });
 
@@ -69,6 +69,8 @@ test('two friends side by side in teams, and one gives up', async ({ browser }) 
   await expect(a.locator('.team')).toHaveCount(2); await a.screenshot({ path: `${SHOTS}/21-sala-equipas.png` });
   await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
   const shared = await a.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.some(u => u.owner === 1) && !v.units.some(u => u.owner > 1); }); expect(shared).toBe(true);
+  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
+  await button(a, 'Mensagens').click(); await a.screenshot({ path: `${SHOTS}/37-mensagens.png` }); await button(a, 'Fechar').first().click();
   await giveUp(b); await expect(b.getByText('Desististe da partida')).toBeVisible(); await button(b, 'Voltar à sala').click(); await expect(b.getByText(/ainda decorre/)).toBeVisible();
   const before = (await view(a)).tick; await expect.poll(async () => (await view(a)).tick).toBeGreaterThan(before + 5); expect((await view(a)).result).toBeNull();
 });
@@ -113,7 +115,16 @@ test('Jogar brings two people together when both are looking', async ({ browser 
   test.setTimeout(90_000);
   const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]);
   await expect(a.locator('.versus .theirs')).toHaveText('Bruno', { timeout: 10_000 }); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
-  await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Jogar outra vez')).toBeVisible();
+  await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Desforra')).toBeVisible();
+});
+
+test('two strangers can have a rematch, and are told when the other is gone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await button(a, 'Jogar').click(); await button(b, 'Jogar').click(); await inMatch(a, b); await expect(button(a, 'Mensagens')).toHaveCount(0);
+  await giveUp(a); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
+  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull();
+  await giveUp(b); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
+  await button(b, 'Início').click(); await expect(a.getByText('Bruno saiu')).toBeVisible(); await expect(button(a, 'Jogar outra vez')).toBeVisible();
 });
 
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {

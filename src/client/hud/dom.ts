@@ -38,6 +38,9 @@ const ICONS = {
   balance: '<path d="M12 4v16M7 20h10M4 8h16" stroke="#e3b77e" stroke-width="2.200" stroke-linecap="round"/><path d="M1.500 14.500 5 8l3.500 6.500a3.600 3.600 0 0 1-7 0ZM15.500 14.500 19 8l3.500 6.500a3.600 3.600 0 0 1-7 0Z" fill="#ffcf3d"/>',
   alarm: '<path d="M12 2.500 22.500 21h-21Z" fill="#fff"/><path d="M12 9v5.500" stroke="#c0392b" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="17.800" r="1.500" fill="#c0392b"/>',
   sound: '<path d="M3 9.500h4l5-4.500v14l-5-4.500H3Z" fill="currentColor"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18 5.500a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linecap="round"/>',
+  talk: '<path d="M4 4.500h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4.500v-4.500H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" fill="currentColor"/>',
+  star: '<path d="m12 2.500 2.900 6.200 6.800.8-5 4.600 1.300 6.700L12 17.500l-6 3.300 1.300-6.700-5-4.600 6.800-.8Z" fill="currentColor"/>',
+  lock: '<path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3" stroke="currentColor" stroke-width="2.400" fill="none"/><rect x="5" y="10.500" width="14" height="10" rx="2" fill="currentColor"/>',
   music: '<path d="M9 17.500V5.500l10-2v11" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linejoin="round"/><ellipse cx="6.500" cy="17.500" rx="3" ry="2.400" fill="currentColor"/><ellipse cx="16.500" cy="14.800" rx="3" ry="2.400" fill="currentColor"/>',
   mute: '<path d="M3 9.500h4l5-4.500v14l-5-4.500H3Z" fill="currentColor"/><path d="m16 9 6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
 };

@@ -1,0 +1,18 @@
+{
+  "xp": { "play": 50, "win": 100, "challenge": 30, "points_per_xp": 50, "shortest": 120 },
+  "level": { "first": 100, "more": 60 },
+  "challenges": [
+    { "id": "villagers", "group": "town", "goal": 22 },
+    { "id": "gathered", "group": "town", "goal": 9000 },
+    { "id": "built", "group": "town", "goal": 25 },
+    { "id": "castle", "group": "town", "goal": 1 },
+    { "id": "soldiers", "group": "war", "goal": 30 },
+    { "id": "defeated", "group": "war", "goal": 25 },
+    { "id": "razed", "group": "war", "goal": 4 },
+    { "id": "hold", "group": "war", "goal": 120 },
+    { "id": "relicBy", "group": "pace", "goal": 1, "by": 300 },
+    { "id": "feudalBy", "group": "pace", "goal": 1, "by": 240 },
+    { "id": "castleBy", "group": "pace", "goal": 1, "by": 420 }
+  ],
+  "rematch": { "asks_first": 0.35, "leaves": 0.2, "answer": [1.2, 3.8], "asks_after": [2, 6], "leaves_after": [7, 20] }
+}

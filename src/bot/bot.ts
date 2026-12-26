@@ -30,12 +30,13 @@ export function botOrders(s: GameState, bots: ReadonlyMap<PlayerId, Bot>): { pla
   return out;
 }
 
-/** Makes a bot; the same seed always plays the same way. */
-export function newBot(plan: Plan, seed: number): Bot {
+/** Makes a bot; the same seed always plays the same way. A `gentle` one, for a first match, is slower and stays at home for a good while. */
+export function newBot(plan: Plan, seed: number, gentle = false): Bot {
   const rng = makeRng(seed), way = balance.bot.plans[plan], taste = makeRng(seed + 7919)() * 97;
   const memory: { t: number; foes: Unit[] }[] = [];
   let enemyArmy: Partial<Record<UnitKind, number>> = {};
-  let wave = way.firstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
+  const peace = gentle ? balance.bot.gentle.peaceSeconds : 0, haste = gentle ? balance.bot.gentle.ordersPerSecond : balance.bot.ordersPerSecond;
+  let wave = way.firstWave + (gentle ? balance.bot.gentle.moreFirstWave : 0), attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
 
   /** Enemies as they stood when the bot could last have noticed them. */
   function notice(v: PlayerView, now: number): Unit[] {
@@ -138,7 +139,7 @@ export function newBot(plan: Plan, seed: number): Bot {
       const p = priority();
       if (p !== me.priority) { lastPriority = now; out.push({ t: 'priority', value: p }); }
     }
-    return out.slice(0, balance.bot.ordersPerSecond);
+    return out.slice(0, haste);
 
     function train(kind: UnitKind): void {
       const u = balance.units[kind];
@@ -219,7 +220,7 @@ export function newBot(plan: Plan, seed: number): Bot {
       }
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
       const late = now > balance.matchSeconds - 150;
-      if (!attacking && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= 24)) {
+      if (!attacking && now >= peace && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= 24)) {
         attacking = true; sent = own.length; wave = Math.min(wave + way.waveStep, 24); lastArmyOrder = now;
         strike(own, ids, engines);
         return;
@@ -233,7 +234,7 @@ export function newBot(plan: Plan, seed: number): Bot {
       }
       if (!again) return;
       const held = v.relic.owner !== null && (v.relic.owner === me.id || v.others.some(o => o.id === v.relic.owner && o.team === me.team));
-      const goal = !held && fighters >= 5 ? v.relic.at : rally();
+      const goal = !held && fighters >= 5 && now >= peace ? v.relic.at : rally();
       if (dist(centre, goal) > 5) { lastArmyOrder = now; out.push({ t: 'move', units: ids, to: goal }); }
     }
     /** With siege, at the enemy's base. Without it a Town Centre wins, so at the villagers and buildings out of its reach. */

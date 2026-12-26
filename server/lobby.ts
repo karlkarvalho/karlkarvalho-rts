@@ -3,7 +3,8 @@
 
 import data from '../data/online.json' with { type: 'json' };
 import { cleanName } from '../src/net/names';
-import { type Mode, PROTOCOL, type Refusal, type RoomView, type ToPage } from '../src/net/protocol';
+import { cleanLook, type Look, PLAIN } from '../src/net/look';
+import { type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
 import { createMatch, type ServerMatch } from './match';
 
@@ -20,8 +21,10 @@ export interface Lobby {
   readonly size: { rooms: number; matches: number; people: number };
 }
 
-interface Person { id: number; token: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean }
-interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; names: string[]; room: Room | null; mode: Mode }
+interface Person { id: number; token: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; look: Look; rematch: Rematch | null; spoke: number }
+/** Two who have just played each other, and which of them want another. */
+interface Rematch { two: [Person, Person]; want: Set<Person> }
+interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; names: string[]; looks: Look[]; room: Room | null; mode: Mode }
 interface Member { who: Person; ready: boolean; team: number }
 /** The host is the first member who is here, so that a room never waits for one who is not. */
 interface Room { code: string; mode: Mode; members: Member[]; bots: number; count: number | null; told: number | null; playing: Playing | null }
@@ -32,7 +35,7 @@ const TEAM = data.seats / 2;
 /** Makes an empty server; `rng` gives numbers from 0 to 1. */
 export function createLobby(rng: () => number = Math.random): Lobby {
   const people = new Map<string, Person>(), lines = new Map<Line, Person>(), rooms = new Map<string, Room>(), matches = new Set<Playing>();
-  let ids = 1;
+  let ids = 1, now = 0;
   const tell = (p: Person, m: ToPage): void => p.line?.send(m);
   const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
   const hello = (p: Person): void => tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing });
@@ -46,7 +49,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   function names(r: Room): string[] { let n = 0; const many = places(r).filter(x => !x.member).length > 1; return places(r).map(x => x.member ? x.member.who.name : many ? `Computador ${++n}` : 'Computador'); }
   const hostOf = (r: Room): Member => r.members.find(m => m.who.line) ?? r.members[0];
   function show(r: Room): void {
-    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === hostOf(r) }));
+    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === hostOf(r), look: m?.who.look ?? PLAIN }));
     const count = r.told = r.count === null ? null : Math.max(1, Math.ceil(r.count - 1e-6));
     for (const m of r.members) tell(m.who, { t: 'room', room: { code: r.code, mode: r.mode, seats, me: m.who.id, count, playing: !!r.playing } satisfies RoomView });
   }
@@ -61,7 +64,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   }
   /** Out of the room, and out of its match. */
   function part(p: Person): void {
-    p.looking = false; quit(p);
+    p.looking = false; quit(p); apart(p);
     const r = p.room; if (!r) return;
     p.room = null; r.members = r.members.filter(m => m.who !== p);
     if (r.members.length) { unsettle(r); show(r); } else rooms.delete(r.code);
@@ -81,20 +84,34 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   // Matches ----------------------------------------------------------------------------------
   function begin(who: (Person | null)[], called: string[], teams: number[], mode: Mode, room: Room | null): boolean {
     if (matches.size >= data.matches) { for (const p of who) if (p) refuse(p, 'busy'); return false; }
-    const playing: Playing = { id: ids++, match: createMatch({ seed: 1 + Math.floor(rng() * 2147483000), seats: who.map((p, i) => ({ team: teams[i], bot: !p })) }), who, names: called, room, mode };
+    const playing: Playing = { id: ids++, match: createMatch({ seed: 1 + Math.floor(rng() * 2147483000), seats: who.map((p, i) => ({ team: teams[i], bot: !p })) }), who, names: called, looks: who.map(p => p?.look ?? PLAIN), room, mode };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
     return true;
   }
   function invite(p: Person): void {
     const g = p.playing!, me = g.who.indexOf(p);
-    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team })), friends: !!g.room, mode: g.mode });
+    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i] })), friends: !!g.room, mode: g.mode });
     news(p);
   }
   function news(p: Person): void { const g = p.playing!, n = p.line && g.match.news(g.who.indexOf(p)); if (n) tell(p, { t: 's', ...n }); }
   function quit(p: Person): void {
     const g = p.playing; if (!g) return;
     const at = g.who.indexOf(p); g.match.quit(at); g.who[at] = null; p.playing = null;
+  }
+  /** No rematch with whoever leaves, and the other is told. */
+  function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
+  function again(p: Person): void {
+    const x = p.rematch; if (!x || x.want.has(p)) return;
+    x.want.add(p);
+    if (x.want.size < 2) { for (const o of x.two) if (o !== p) tell(o, { t: 'wants' }); return; }
+    const [a, b] = x.two; a.rematch = b.rematch = null; begin([a, b], [a.name, b.name], [0, 1], 'free', null);
+  }
+  function speak(p: Person, what: unknown, at: unknown): void {
+    const g = p.playing; if (!g?.room || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
+    p.spoke = now;
+    const by = g.who.indexOf(p), team = g.match.state.players[by].team, plan = PLAN.includes(what as Saying), where = POINTING.includes(what as Saying) ? point(at) : null;
+    g.who.forEach((o, i) => { if (o && (!plan || g.match.state.players[i].team === team)) tell(o, { t: 'said', by, what: what as Saying, ...(where ? { at: where } : {}) }); });
   }
   function play(g: Playing): void {
     g.match.step();
@@ -107,6 +124,10 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     });
     if (!state.result && !g.match.over) return;
     matches.delete(g);
+    if (!g.room && state.result) {
+      const here = g.who.filter(p => p?.line) as Person[];
+      if (here.length === 2) { const x: Rematch = { two: [here[0], here[1]], want: new Set() }; for (const p of here) p.rematch = x; } else for (const p of here) tell(p, { t: 'alone' });
+    }
     for (const p of g.who) if (p) { p.playing = null; if (!state.result) tell(p, { t: 'left' }); }
     if (g.room) { g.room.playing = null; unsettle(g.room); show(g.room); }
   }
@@ -118,10 +139,11 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     let p = people.get(m.token);
     if (!p) {
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
-      people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false });
+      people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, look: PLAIN, rematch: null, spoke: -1e9 });
     }
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; old.send({ t: 'moved' }); old.close(); }
     p.name = cleanName(m.name) || p.name || `Jogador${100 + Math.floor(rng() * 900)}`;
+    if (m.look !== undefined) p.look = cleanLook(m.look);
     p.line = line; p.absent = 0; lines.set(line, p);
     hello(p);
     const { room, playing } = p;
@@ -139,6 +161,9 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && hostOf(r) === mine && !r.playing;
     switch (m.t) {
       case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
+      case 'as': p.look = cleanLook(m.look); if (r) show(r); break;
+      case 'again': again(p); break;
+      case 'say': speak(p, m.what, m.at); break;
       case 'make': part(p); open(p); break;
       case 'join': join(p, m.code); break;
       case 'leave': part(p); tell(p, { t: 'out' }); break;
@@ -171,10 +196,11 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     gone(line) {
       const p = lines.get(line); if (!p) return;
       lines.delete(line); p.line = null; p.absent = 0; p.looking = false;
-      p.playing?.match.away(p.playing.who.indexOf(p));
+      apart(p); p.playing?.match.away(p.playing.who.indexOf(p));
       const mine = p.room?.members.find(x => x.who === p); if (mine) { mine.ready = false; settle(p.room!); show(p.room!); }
     },
     tick() {
+      now += TICK;
       for (const g of [...matches]) play(g);
       for (const r of [...rooms.values()]) if (r.count !== null) {
         r.count -= TICK;

@@ -52,6 +52,7 @@
   "score": { "per_resource": 0.1, "per_kill_cost": 0.2, "per_building_cost": 0.2, "per_age": 150, "town_center": 300 },
   "bot": {
     "reaction_seconds": 3, "orders_per_second": 2,
+    "gentle": { "peace_seconds": 390, "more_first_wave": 6, "orders_per_second": 1 },
     "plans": {
       "rush": { "villagers": [20, 24, 30], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 20, "first_wave": 8, "wave_step": 6, "siege": 0 },
       "fast_castle": { "villagers": [20, 22, 28], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 0, "first_wave": 10, "wave_step": 6, "siege": 2 },
