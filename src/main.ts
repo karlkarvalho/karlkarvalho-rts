@@ -76,10 +76,11 @@ const screens = createScreens(ui, {
   swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
   myName: () => self.name,
   rename(to) { if (!self.rename(to)) return false; link?.send({ t: 'name', name: self.name }); screens.named(); return true; },
+  sheet: !!navigator.share && matchMedia('(pointer: coarse)').matches,
   async invite(code) {
     const url = `${location.origin}${location.pathname}?sala=${code}`;
     // A phone opens its own sheet, with the apps where the friends are.
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ title: T.title, text: T.inviteText(code), url }); return 'shared'; } catch (e) { if ((e as Error).name === 'AbortError') return 'shared'; }
+    if (this.sheet) try { await navigator.share({ title: T.title, text: T.inviteText(code), url }); return 'shared'; } catch (e) { if ((e as Error).name === 'AbortError') return 'shared'; }
     try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'failed'; }
   },
 });
@@ -110,11 +111,13 @@ function hear(m: ToPage): void {
       if (errand) { if (search && errand.t === 'find') search.asked = 0; errand = null; } // it went with our first words
       else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
       else if (online && !online.done && !m.playing && m.back) { online = null; leave(); name = 'home'; screens.sorry(T.sorry.ended); } // the room follows
+      // The server knows no such room: too long away, or a new version of the game. Its code opens it again.
+      else if (!m.back && !online && !search && self.lastRoom()) link!.send({ t: 'join', code: self.lastRoom(), keep: true });
       else if (lost) { goHome(); screens.sorry(T.sorry.lost); } else if (!m.back && !search) hangUp();
       break;
     }
     case 'room':
-      room = m.room; inRoom = true; self.busy(true);
+      room = m.room; inRoom = true; self.busy(true, room.code);
       if (name === 'match' || name === 'end' || online) break;
       if (name !== 'room') toRoom(); else showRoom(room);
       break;
@@ -126,7 +129,7 @@ function hear(m: ToPage): void {
     case 'go':
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
       if (match) leave();
-      online = { go: m, news: [], session: null, done: false }; self.busy(true);
+      online = { go: m, news: [], session: null, done: false }; self.busy(true, m.friends ? room?.code : '');
       if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
       if (!m.friends) foe = { ...m.players[1 - m.me], here: false, seat: m.me as 0 | 1 };
       break;
@@ -284,7 +287,7 @@ install({
 go('home');
 // From a friend's link straight into the room; opened anew in the middle of something, back to it.
 const invited = params.get('sala');
-if (invited) { history.replaceState(null, '', location.pathname); run({ t: 'join', code: invited }); } else if (link && self.wasBusy()) link.start();
+if (invited) { history.replaceState(null, '', location.pathname); run({ t: 'join', code: invited, keep: true }); } else if (link && self.wasBusy()) link.start();
 if (!manual) renderer.setAnimationLoop(frame);
 
 try {

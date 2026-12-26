@@ -45,6 +45,13 @@
   licence: {id: CC0-1.0}
   date: 2026-12-26
   ships: true
+- path: public/convite.jpg      # the picture of a shared link
+  origin: cc0
+  tool: "tools/asset-pipeline/build-invite.mjs, a picture of the game itself"
+  source: {vendor: "Kay Lousberg", product: "KayKit Medieval Hexagon Pack 1.0, Adventurers 2.0", url: "https://kaylousberg.itch.io/kaykit-medieval-hexagon"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true
 - path: assets/models/unit_crossbow.glb
   origin: cc0
   tool: "tools/asset-pipeline/build-models.mjs"

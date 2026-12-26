@@ -33,7 +33,9 @@ export type ToServer =
   /** `then` is what they came for, if not to go back to where they were. */
   | { t: 'hi'; v: number; token: string; name: string; look?: Look; civ?: Civ; then?: ToServer }
   | { t: 'name'; name: string } | { t: 'as'; look: Look; civ?: Civ }
-  | { t: 'make' } | { t: 'join'; code: string } | { t: 'leave' }
+  | { t: 'make' } | { t: 'leave' }
+  /** `keep`: they came by the room's link, or were in it, so if it has closed it opens again with the same code. */
+  | { t: 'join'; code: string; keep?: boolean }
   | { t: 'ready'; on: boolean } | { t: 'mode'; mode: Mode } | { t: 'swap'; id: number } | { t: 'bots'; add: boolean } | { t: 'drop'; id: number }
   | { t: 'find' } | { t: 'stop' }
   /** Once more against the same opponent, after a match from Jogar. */

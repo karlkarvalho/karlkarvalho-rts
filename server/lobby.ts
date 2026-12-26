@@ -71,13 +71,15 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     p.room = null; r.members = r.members.filter(m => m.who !== p);
     if (r.members.length) { unsettle(r); show(r); } else rooms.delete(r.code);
   }
-  function open(p: Person): void {
+  /** A new room with them in it; `known` is the code it had before it closed. */
+  function open(p: Person, known = ''): void {
     if (rooms.size >= data.people) { refuse(p, 'busy'); return; }
-    let code = ''; do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(rng() * LETTERS.length)]).join(''); while (rooms.has(code));
+    let code = known; while (!code || rooms.has(code)) code = Array.from({ length: 4 }, () => LETTERS[Math.floor(rng() * LETTERS.length)]).join('');
     const r: Room = { code, mode: 'free', members: [], bots: 0, count: null, told: null, playing: null }; rooms.set(code, r); enter(p, r);
   }
-  function join(p: Person, code: unknown): void {
-    const r = typeof code === 'string' ? rooms.get(code.trim().toUpperCase().slice(0, 8)) : undefined;
+  function join(p: Person, raw: unknown, keep: boolean): void {
+    const code = typeof raw === 'string' ? raw.trim().toUpperCase().slice(0, 8) : '', r = rooms.get(code);
+    if (!r && keep && code.length === 4 && [...code].every(x => LETTERS.includes(x))) { part(p); open(p, code); return; }
     if (r && r === p.room) { show(r); return; }
     const why: Refusal | null = !r ? 'unknown' : r.playing ? 'playing' : r.members.length >= data.seats ? 'full' : null;
     if (why) refuse(p, why); else enter(p, r!);
@@ -175,7 +177,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
       case 'again': again(p); break;
       case 'say': speak(p, m.what, m.at); break;
       case 'make': part(p); open(p); break;
-      case 'join': join(p, m.code); break;
+      case 'join': join(p, m.code, m.keep === true); break;
       case 'leave': part(p); tell(p, { t: 'out' }); break;
       case 'ready': if (r && mine && !r.playing) { mine.ready = m.on === true; settle(r); show(r); } break;
       case 'mode': if (r && host && (m.mode === 'free' || m.mode === 'teams') && m.mode !== r.mode) {

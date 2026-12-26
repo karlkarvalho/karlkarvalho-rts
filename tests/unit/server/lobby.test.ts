@@ -39,6 +39,15 @@ describe('a room of friends', () => {
     late.say({ t: 'join', code: 'ZZZZ' }); expect(late.last('no')!.why).toBe('unknown');
     const g = party(2); begin(g.l, g.f); const other = new Friend(g.l, token(8), 'Ana').say({ t: 'join', code: g.f[0].room.code }); expect(other.last('no')!.why).toBe('playing');
   });
+  it('opens again, with the same code, for whoever comes by its link after it closed', () => {
+    const { l, f: [a] } = party(1), code = a.room.code; l.gone(a); wait(l, 200 * SECOND);
+    const b = new Friend(l, token(9), 'Rita').say({ t: 'join', code }); expect(b.last('no')!.why).toBe('unknown');
+    b.say({ t: 'join', code: code.toLowerCase(), keep: true }); expect(b.room.code).toBe(code); expect(b.names).toEqual(['Rita']);
+    const back = new Friend(l, token(0), 'Amigo0').say({ t: 'join', code, keep: true }); expect(back.names).toEqual(['Rita', 'Amigo0']); expect(b.names).toEqual(['Rita', 'Amigo0']);
+  });
+  it('is not opened by a link whose code could never be one', () => {
+    const l = lobby(); for (const code of ['AEIO', 'BCD', 'BCDFG', '<b>x', '']) { const x = new Friend(l, token(7), 'Rita').say({ t: 'join', code, keep: true }); expect(x.last('no')!.why).toBe('unknown'); expect(x.last('room')).toBeUndefined(); }
+  });
   it('starts three seconds after the last of them is ready, and not alone', () => {
     const { l, f: [a, b] } = party(2); a.say({ t: 'ready', on: true }); wait(l, 5 * SECOND); expect(a.last('go')).toBeUndefined();
     b.say({ t: 'ready', on: true }); expect(a.room.count).toBe(3); wait(l, 2 * SECOND); expect(a.last('go')).toBeUndefined(); expect(b.room.count).toBe(1);

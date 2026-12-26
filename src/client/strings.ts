@@ -83,10 +83,10 @@ export const T = {
     hold: n => `Segura a relíquia ${n / 60} minutos`, relicBy: (_, by) => `Toma a relíquia nos primeiros ${by / 60} minutos`, feudalBy: (_, by) => `Chega à era Feudal nos primeiros ${by / 60} minutos`, castleBy: (_, by) => `Chega à era dos Castelos nos primeiros ${by / 60} minutos`,
   } satisfies Record<ChallengeId, (n: number, by: number) => string>,
   messages: 'Mensagens', say: { help: 'Ajuda!', attack: 'Ataca aqui!', coming: 'Vou a caminho', luck: 'Boa sorte!', nice: 'Boa jogada!', warn: 'Vou atacar‑te!', truce: 'Trégua?', game: 'Bom jogo!' } satisfies Record<Saying, string>,
-  room: 'Sala', roomCode: 'Código da sala', invite: 'Convidar', inviteText: (code: string): string => `Joga Três Eras comigo. Código da sala: ${code}`, copied: 'Link copiado', notCopied: (code: string): string => `Não deu para copiar. Diz-lhes o código: ${code}`,
+  room: 'Sala', roomCode: 'Código da sala', shareLink: 'Partilhar link', copyLink: 'Copiar link', inviteText: (code: string): string => `Joga Três Eras comigo! Abre o link e entras logo na sala (código ${code}).`, copied: 'Link copiado, já o podes colar', notCopied: (code: string): string => `Não deu para copiar. Diz-lhes o código: ${code}`,
   free: 'Todos contra todos', teams: 'Equipas', team: ['Equipa 1', 'Equipa 2'],
   ready: 'Pronto', notReady: 'Ainda não', isReady: 'Pronto', isNot: 'A preparar-se', isAway: 'Sem ligação', host: 'Anfitrião', freeSeat: 'Lugar livre', addBot: 'Juntar computador', removeBot: 'Tirar computador', removeAway: 'Libertar o lugar', swap: 'Trocar de equipa',
-  startsIn: (n: number): string => `Começa em ${n}`, waitFriends: 'Convida pelo menos um amigo', waitReady: 'Começa quando todos estiverem prontos', stillPlaying: 'A partida ainda decorre. Espera aqui pela próxima.', leave: 'Sair',
+  startsIn: (n: number): string => `Começa em ${n}`, waitFriends: 'Quem abrir o link entra logo nesta sala', waitReady: 'Começa quando todos estiverem prontos', stillPlaying: 'A partida ainda decorre. Espera aqui pela próxima.', leave: 'Sair',
   enterCode: 'Escreve o código da sala', join: 'Entrar', connecting: 'A ligar', reconnecting: 'Sem ligação. A tentar outra vez…', waitOthers: 'À espera dos outros jogadores', backToRoom: 'Voltar à sala',
   sorry: {
     unknown: 'Essa sala não existe ou já fechou. Confirma o código.', full: 'A sala está cheia: já são quatro.', playing: 'Essa sala está a meio de uma partida. Tenta daqui a pouco.',

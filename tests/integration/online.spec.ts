@@ -148,3 +148,28 @@ test('a wrong code says so, a name can be changed, and an insult cannot', async 
   await button(a, /Mudar/).click(); const box = a.getByRole('textbox', { name: 'A tua alcunha' }); await box.fill('merda'); await button(a, 'Guardar').click(); await expect(a.getByText('Escolhe outra alcunha')).toBeVisible(); await box.fill('Rainha Rita'); await button(a, 'Guardar').click(); await expect(a.locator('.nick b')).toHaveText('Rainha Rita');
   await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Rainha Rita'], { timeout: 15_000 }); await expect(button(a, 'Pronto')).toBeDisabled();
 });
+
+test('the link of the room is one touch away, and leads straight into it even after the room closed', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'); await a.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: home.slice(0, -1) }); await button(a, 'Partida com amigos').click();
+  await expect(a.getByText('Quem abrir o link entra logo nesta sala')).toBeVisible({ timeout: 15_000 }); await button(a, 'Copiar link').click(); await expect(a.getByText(/Link copiado/)).toBeVisible();
+  await a.screenshot({ path: `${SHOTS}/38-convite.png` });
+  const url = await a.evaluate(() => navigator.clipboard.readText()), code = (await a.locator('output.code').textContent())!; expect(url).toBe(`${home}?sala=${code}`);
+  const b = await phone(browser, 'Bruno', url.slice(home.length)); await expect(seats(b)).toHaveText(['Rita', 'Bruno'], { timeout: 15_000 });
+  await button(a, 'Sair').click(); await button(b, 'Sair').click(); await expect(button(b, 'Jogar')).toBeVisible();
+  const c = await phone(browser, 'Marta', url.slice(home.length)); await expect(c.locator('output.code')).toHaveText(code, { timeout: 15_000 }); await expect(seats(c)).toHaveText(['Marta']);
+});
+test('on a phone the link goes through its own sheet', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), p = await c.newPage();
+  await p.addInitScript(() => { navigator.share = async d => { (window as unknown as { gave: unknown }).gave = d; }; });
+  await p.goto(home); await button(p, 'Partida com amigos').click(); await button(p, 'Partilhar link').click({ timeout: 15_000 });
+  expect(await p.evaluate(() => (window as unknown as { gave: ShareData }).gave.url)).toBe(`${home}?sala=${await p.locator('output.code').textContent()}`);
+});
+test('a room outlives the server that held it, for those still in it', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const [a, b] = await party(browser, ['Rita', 'Bruno']), code = await a.locator('output.code').textContent(); await expect(seats(a)).toHaveCount(2);
+  const port = new URL(home).port; server.kill(); await expect(a.getByText(/Sem ligação/)).toBeVisible({ timeout: 15_000 });
+  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: port, ROOT: 'dist' } });
+  for (const p of [a, b]) { await expect(p.getByText(/Sem ligação/)).toHaveCount(0, { timeout: 15_000 }); await expect(p.locator('output.code')).toHaveText(code!); await expect(p.locator('dialog[open]')).toHaveCount(0); }
+  await expect.poll(async () => (await seats(a).allTextContents()).sort(), { timeout: 15_000 }).toEqual(['Bruno', 'Rita']); await expect(seats(b)).toHaveCount(2);
+});

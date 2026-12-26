@@ -56,8 +56,9 @@ som, perfil e civilização.
    carregaram, com limite de 30 segundos; quem falhar é substituído por um bot.
 
 ### Partida com amigos [D]
-1. Tocar cria logo a sala, com código de 4 letras e botão **Convidar**, que abre a
-   partilha do telemóvel (WhatsApp, etc.) com o link. Até 3 convidados, 4 jogadores ao todo.
+1. Tocar cria logo a sala, com código de 4 letras e botão **Partilhar link**, que abre a
+   partilha do telemóvel (WhatsApp, etc.); no computador, **Copiar link**. O link volta a abrir
+   a sala com o mesmo código se ela entretanto tiver fechado. Até 3 convidados, 4 jogadores ao todo.
 2. Quem abre o link cai na sala. Só tem um botão: **Pronto**. Também se entra pelo código.
 3. O botão de modo na sala alterna **Todos contra todos** (por omissão) e **Equipas** [D].
    Só o anfitrião o muda [P].

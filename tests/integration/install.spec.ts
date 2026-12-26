@@ -24,3 +24,11 @@ test('the manifest opens the game on its side, with icons of the sizes it says',
   expect(m.icons.map(i => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
   expect(m.icons.some(i => i.purpose === 'maskable')).toBe(true);
 });
+
+test('the link shows a picture and a few words in a message', () => {
+  const said = (p: string): string => page.match(new RegExp(`property="og:${p}" content="([^"]+)"`))?.[1] ?? '';
+  expect(said('title')).toContain('Três Eras'); expect(said('description').length).toBeGreaterThan(20);
+  // Messengers only take a picture with a whole address, and not a heavy one.
+  expect(said('image')).toMatch(/^https:\/\/.+\/convite\.jpg$/);
+  const b = readFileSync('public/convite.jpg'); expect(b.length).toBeLessThan(300_000); expect(b.readUInt16BE(0)).toBe(0xffd8);
+});

@@ -11,7 +11,7 @@ import { TICK } from '../src/sim/balance';
 import { createLobby, type Line } from './lobby';
 
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.glb': 'model/gltf-binary', '.m4a': 'audio/mp4', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2',
 };
 const ROOT = process.env.ROOT ?? 'dist', PORT = Number(process.env.PORT ?? 8080), LARGEST = 8 * 1024, BACKLOG = 512 * 1024;

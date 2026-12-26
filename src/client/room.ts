@@ -12,7 +12,9 @@ export interface RoomActions {
   /** Takes a new name; false when it cannot be used. */
   rename(name: string): boolean;
   myName(): string;
-  /** Hands the link over: true when shared or copied, null when they changed their mind. */
+  /** Whether the link goes through the phone's own sheet, with its apps; else it is copied. */
+  readonly sheet: boolean;
+  /** Hands the link of the room over. */
   invite(code: string): Promise<'shared' | 'copied' | 'failed'>;
   enter(code: string): void;
   /** Opens the choice of civilization. */
@@ -43,9 +45,9 @@ export function choice(value: string, text: string, cls = 'primary'): HTMLButton
 export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
   let now: RoomView | null = null, note: ReturnType<typeof setTimeout> | undefined;
   const code = el('output', 'code'), told = el('p', 'told'); told.setAttribute('role', 'status'); code.setAttribute('aria-label', T.roomCode);
-  const invite = button('primary', T.invite, () => {
+  const invite = button('primary', act.sheet ? T.shareLink : T.copyLink, () => {
     const c = now!.code; void act.invite(c).then(r => { clearTimeout(note); say(told, r === 'copied' ? T.copied : r === 'failed' ? T.notCopied(c) : ''); if (r !== 'failed') note = setTimeout(() => say(told, ''), 3000); });
-  }, el('span', '', T.invite));
+  }, el('span', '', act.sheet ? T.shareLink : T.copyLink));
   const modes = (['free', 'teams'] as const).map(m => button('mode', T[m], () => act.mode(m), el('span', '', T[m])));
   const pick = el('div', 'modes', '', ...modes); pick.setAttribute('role', 'group');
   const seats = el('div', 'seats'), status = el('p', 'room-status'); status.setAttribute('role', 'status');
