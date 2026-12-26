@@ -2,7 +2,7 @@
 
 Jogo de estratégia em tempo real para o browser do telemóvel, inspirado em Age of Empires. Recolhe comida, madeira e ouro, constrói a tua vila, avança três eras e derrota o adversário em 10 a 12 minutos.
 
-**Etapa 1 (esta versão):** partida completa para um jogador. Adversários online, partidas com amigos, instalação como app e sons gravados são as etapas seguintes; estão descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
+**Etapa 1 (esta versão):** partida completa para um jogador. Adversários online, partidas com amigos, jogar sem ligação e sons gravados são as etapas seguintes; estão descritas no [desenho do jogo](docs/superpowers/specs/2026-12-26-rts-mobile-pwa-design.md).
 
 ## Jogar no computador ou no telemóvel
 
@@ -11,6 +11,8 @@ npm install
 npm run dev      # neste computador
 npm run phone    # e em qualquer telemóvel na mesma rede: abre o endereço "Network" que aparece
 ```
+
+No iPhone: abre o jogo no Safari, toca em Partilhar e em "Adicionar ao ecrã principal". Fica com ícone e abre em ecrã inteiro.
 
 ## Verificar
 
@@ -40,6 +42,7 @@ Publica o que está nesta pasta, no mesmo projeto Google do Frontline FPS, com m
 | `src/client/` | Cena 3D, toques, interface, ecrãs, efeitos e sons |
 | `data/` | Todos os números do jogo |
 | `assets/` | Modelos 3D; a origem e licença de cada um está em `assets/provenance.yaml` |
+| `public/` | Ícones e manifesto da app |
 | `tools/asset-pipeline/` | Prepara os modelos a partir dos pacotes KayKit, em `assets/source/` (fora do git) |
 
 Os modelos são de [Kay Lousberg](https://kaylousberg.itch.io) (KayKit), CC0.

@@ -38,3 +38,10 @@
   licence: {id: CC0-1.0}
   date: 2026-12-26
   ships: true
+- path: public/icon-512.png      # and icon-192, icon-maskable-512, apple-touch-icon: the same picture
+  origin: cc0
+  tool: "the game's own castle model over a background drawn in code"
+  source: {vendor: "Kay Lousberg", product: "KayKit Medieval Hexagon Pack 1.0", url: "https://kaylousberg.itch.io/kaykit-medieval-hexagon"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-26
+  ships: true

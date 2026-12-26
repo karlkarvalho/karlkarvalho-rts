@@ -8,6 +8,7 @@ COPY tsconfig.json vite.config.ts index.html ./
 COPY src src
 COPY data data
 COPY assets assets
+COPY public public
 RUN npx vite build
 # Packed once here, so that nothing is packed again at every visit.
 RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.glb' \) -exec gzip -9 -k {} +
