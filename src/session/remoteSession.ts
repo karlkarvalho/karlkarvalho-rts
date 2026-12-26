@@ -9,6 +9,7 @@ import { applyCommand, checkCommand } from '../sim/commands';
 import { popCap, popUsed } from '../sim/construction';
 import { setBlocked } from '../sim/map';
 import type { Command, GameEvent, GameState, Player, PlayerId, Reason } from '../sim/types';
+import { noStats } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 import type { Session } from './session';
 
@@ -45,7 +46,7 @@ export function remoteSession(me: PlayerId, tell: (m: ToServer) => void, first: 
     };
     for (const n of v.nodes) s.blocked[n.at.y * v.size + n.at.x] = 1;
     for (const b of v.buildings) setBlocked(s, b, true);
-    s.players[me] = { ...v.me, bot: false, res: { ...v.me.res }, upgrades: [...v.me.upgrades], researching: v.me.researching.map(r => ({ ...r })), score: { ...v.me.score } };
+    s.players[me] = { ...v.me, bot: false, stats: noStats(), res: { ...v.me.res }, upgrades: [...v.me.upgrades], researching: v.me.researching.map(r => ({ ...r })), score: { ...v.me.score } };
     for (const o of v.others) s.players[o.id] = { ...s.players[me], id: o.id, team: o.team, age: o.age, alive: o.alive, base: o.base, explored: blank, visible: blank, seenBuildings: new Map() } satisfies Player;
     for (const g of given) if (g.n > now.ack && g.c.t !== 'resign') applyCommand(s, me, g.c);
     return trial = s;
@@ -53,7 +54,7 @@ export function remoteSession(me: PlayerId, tell: (m: ToServer) => void, first: 
   function view(): PlayerView {
     if (shown) return shown;
     if (!given.some(g => g.n > now.ack)) return shown = now.view;
-    const s = tryOut(), { bot: _, ...mine } = s.players[me], v = now.view, stale = new Map(v.buildings.map(b => [b.id, b.stale]));
+    const s = tryOut(), { bot: _, stats: __, ...mine } = s.players[me], v = now.view, stale = new Map(v.buildings.map(b => [b.id, b.stale]));
     return shown = { ...v, me: mine, popCap: popCap(s, me), pop: popUsed(s, me), units: [...s.units.values()], buildings: [...s.buildings.values()].map(b => ({ ...b, stale: stale.get(b.id) ?? false })) };
   }
   function turn(m: Moment): void {
@@ -78,7 +79,9 @@ export function remoteSession(me: PlayerId, tell: (m: ToServer) => void, first: 
     hear(n) {
       for (const [k, reason] of n.x ?? []) { const g = given.find(x => x.n === k); if (g) refused.push({ command: g.c, reason }); }
       if (n.d.size) { // the whole match afresh: what came before no longer leads to it
-        newest = { view: unpack(null, n.d), ack: n.a }; next = []; acc = 0; given = given.filter(g => g.n > n.a);
+        newest = { view: unpack(null, n.d), ack: n.a }; next = []; acc = 0; 
+        // Orders given while the line was down never arrived. Only giving up still stands.
+        const last = given.find(g => g.n > n.a && g.c.t === 'resign'); given = last ? [last] : []; if (last) tell({ t: 'do', ...last });
         turn(newest); before = now.view; return;
       }
       newest = { view: unpack(newest.view, n.d), ack: n.a }; next.push(newest);

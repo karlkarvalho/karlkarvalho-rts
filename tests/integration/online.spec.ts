@@ -32,6 +32,12 @@ async function party(browser: Browser, names: string[]): Promise<Page[]> {
   const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
   return [host, ...await Promise.all(names.slice(1).map(async n => phone(browser, n, `?sala=${await code.textContent()}`)))];
 }
+/** Opens the card of the match just ended and keeps the file it gives. */
+async function saveCard(p: Page, as: string): Promise<void> {
+  await button(p, 'Cartão para partilhar').click(); await expect(p.getByRole('img', { name: /Cartão da partida/ })).toBeVisible({ timeout: 15_000 });
+  const got = p.waitForEvent('download'); await p.getByRole('link', { name: 'Descarregar' }).click(); const d = await got; expect(d.suggestedFilename()).toBe('tres-eras.png'); await d.saveAs(`${SHOTS}/${as}`);
+  await button(p, 'Fechar').last().click(); await expect(p.locator('dialog[open]')).toHaveCount(0);
+}
 const seats = (p: Page) => p.locator('.seat-words b');
 async function giveUp(p: Page): Promise<void> { await button(p, 'Menu').click(); await button(p, 'Desistir').first().click(); await button(p, 'Desistir').last().click(); }
 
@@ -50,7 +56,8 @@ test('four friends meet by the link, play everyone against everyone, and go back
   await giveUp(d); await expect(d.getByText('A tua vila caiu')).toBeVisible(); await button(d, 'Ficar a ver').click(); await expect(d.getByText('Estás a assistir')).toBeVisible(); await expect(d.locator('.bottom')).toBeHidden(); expect((await view(a)).result).toBeNull();
   await giveUp(c); await expect(c.getByText('A tua vila caiu')).toBeVisible(); await giveUp(b);
   for (const p of all) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
-  await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(4); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });
+  await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(8); await expect(a.locator('.end thead th')).toHaveCount(4); await expect(a.locator('.end thead th').first()).toHaveText('Rita'); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });
+  await saveCard(a, '25-cartao-quatro.png');
   await button(a, 'Voltar à sala').click(); await expect(seats(a)).toHaveCount(4); await button(c, 'Voltar à sala').click(); await expect(button(c, 'Pronto')).toBeEnabled();
   await button(d, 'Início').click(); await expect(seats(a)).toHaveCount(3);
 });
@@ -71,6 +78,27 @@ test('a lost connection finds its way back, and so does a page opened anew', asy
   const [a, b] = await party(browser, ['Rita', 'Bruno']); await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
   await b.reload(); await inMatch(b); expect((await view(b)).me).toBe(1); expect((await view(b)).units).toBeGreaterThan(3);
   const at = (await view(b)).tick; await expect.poll(async () => (await view(b)).tick).toBeGreaterThan(at + 5);
+});
+
+/** Lets a test cut this page's line to the server and give it back. */
+async function wired(p: Page): Promise<{ cut(): void; mend(): void }> {
+  let down = false; const lines = new Set<{ close(): Promise<void> }>();
+  await p.routeWebSocket(/\/jogo$/, ws => { if (down) { void ws.close(); return; } ws.connectToServer(); lines.add(ws); });
+  return { cut() { down = true; for (const l of lines) void l.close(); lines.clear(); }, mend() { down = false; } };
+}
+test('a match that ends while a friend is away leaves them in the room, not in a frozen match', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const a = await phone(browser, 'Rita'), b = await phone(browser, 'Bruno'), line = await wired(b); await button(a, 'Partida com amigos').click(); const code = await a.locator('output.code').textContent({ timeout: 15_000 });
+  await b.goto(`${home}?sala=${code}`); await expect(seats(a)).toHaveCount(2, { timeout: 15_000 }); await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
+  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible(); await giveUp(a); await expect(a.locator('.end h1')).toBeVisible({ timeout: 15_000 }); line.mend();
+  await expect(b.getByText(/A partida acabou enquanto/)).toBeVisible({ timeout: 15_000 }); await button(b, 'Está bem').click(); await expect(b.locator('output.code')).toHaveText(code!); await expect(button(b, 'Pronto')).toBeEnabled();
+});
+
+test('a short break in the line does not stop the match', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const b = await phone(browser, 'Bruno'), line = await wired(b); await b.goto(home); const a = await phone(browser, 'Rita'); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]); await inMatch(a, b);
+  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible(); line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 });
+  const gap = async (): Promise<number> => Math.abs((await view(a)).tick - (await view(b)).tick); await expect.poll(gap).toBeLessThan(8);
 });
 
 test('an order shows its effect at once, and stays', async ({ browser }) => {

@@ -28,6 +28,7 @@ describe('the line to the server', () => {
     const { link } = line(); link.start(); Wire.all[0].answer(); vi.advanceTimersByTime(5000); link.wake(); expect(Wire.all).toHaveLength(2); Wire.all[1].answer();
     link.wake(); expect(Wire.all).toHaveLength(2); vi.advanceTimersByTime(13_000); expect(Wire.all.length).toBeGreaterThan(2);
   });
+  it('starts over on demand, deaf to the old line', () => { const { link, heard } = line(); link.start(); const old = Wire.all[0]; link.renew(); expect(Wire.all).toHaveLength(2); expect(old.onmessage).toBeNull(); Wire.all[1].answer(); expect(heard).toHaveLength(1); });
   it('stays closed once stopped', () => { const { link } = line(); link.start(); Wire.all[0].answer(); link.stop(); vi.advanceTimersByTime(60_000); link.wake(); expect(Wire.all).toHaveLength(1); expect(link.state).toBe('off'); });
 });
 

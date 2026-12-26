@@ -51,6 +51,12 @@ describe('what a player is sent', () => {
     expect(unpack(first, over(packer.pack(viewFor(s, 0)))).nodes).toHaveLength(0);
   });
 
+  it('tells whoever comes back no more of what is in the dark than they knew', () => {
+    const s = arena(); s.players[0].visible.fill(0); addUnit(s, 0, 'villager', { x: 10, y: 10 }); for (const id of [900, 901]) s.nodes.set(id, { id, kind: 'mine', at: { x: 50, y: id - 850 }, left: 800 });
+    updateVision(s); const packer = createPacker(); packer.pack(viewFor(s, 0)); s.nodes.get(900)!.left = 100; s.nodes.delete(901); packer.reset();
+    expect(unpack(null, over(packer.pack(viewFor(s, 0)))).nodes.map(n => n.left)).toEqual([800, 800]);
+  });
+
   it('starts from nothing for whoever comes back', () => {
     const s = four(), packer = createPacker();
     for (let i = 0; i < 30; i++) { step(s, []); packer.pack(viewFor(s, 0)); }

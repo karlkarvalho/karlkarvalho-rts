@@ -14,6 +14,7 @@ export function stepProduction(s: GameState): void {
     if (next.left > 1e-9) continue;
     b.queue.shift();
     addUnit(s, b.owner, next.kind, doorstep(s, b));
+    if (next.kind === 'villager') p.stats.villagers++; else p.stats.soldiers++;
   }
   for (const p of s.players) {
     if (!p.alive) continue;

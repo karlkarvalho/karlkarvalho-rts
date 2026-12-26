@@ -136,12 +136,14 @@ function land(s: GameState, blows: Blows): void {
     const at = u ? { ...u.pos } : middle(b!);
     if (b || u!.kind === 'villager') s.events.push({ t: 'underAttack', at, player: hit.owner, entity: id });
     if (hit.hp > 1e-9) continue;
-    const killer = s.players[by].score;
+    const killer = s.players[by].score, did = s.players[by].stats;
     if (u) {
       s.units.delete(id);
+      did.defeated++; s.players[u.owner].stats.lost++;
       killer.military += sum(balance.units[u.kind].cost) * balance.score.perKillCost;
       s.events.push({ t: 'death', at, player: u.owner, entity: id, kind: u.kind });
     } else {
+      did.razed++;
       killer.military += sum(balance.buildings[b!.kind].cost) * balance.score.perBuildingCost;
       removeBuilding(s, b!);
       s.events.push({ t: 'collapse', at, player: b!.owner, entity: id, kind: b!.kind });

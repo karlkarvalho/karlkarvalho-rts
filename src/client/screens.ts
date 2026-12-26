@@ -2,6 +2,7 @@
 
 import type { PlayerView } from '../sim/vision';
 import { T } from './strings';
+import { summary } from './summary';
 import { button, el, icon, say } from './hud/dom';
 import type { RoomView } from '../net/protocol';
 import { ask, choice, createRoom, type RoomActions } from './room';
@@ -12,7 +13,7 @@ const TIPS_KEY = 'tres-eras.dicas';
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; retry(): void }
+export interface ScreenActions extends RoomActions { play(): void; friends(): void; again(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -60,8 +61,23 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const cancel = plainButton(T.cancel, act.home), look = el('div', 'wait', '', el('div', 'panel wait-box', '', lookText, el('div', 'look-dots', '', el('i'), el('i'), el('i')), clock, versus, cancel));
   lookText.setAttribute('role', 'status');
   const againText = el('span', '', T.again), again2 = button('primary', T.again, act.again, againText);
+  // The card is drawn when its window opens, so that sharing it is a single touch, as phones ask.
+  const cardButton = plainButton(T.makeCard, () => void openCard()), shot = el('img', 'shot'), cardSays = el('p'); shot.alt = T.cardAlt; cardSays.setAttribute('role', 'status');
+  let file: File | null = null, address = '';
+  const send = button('primary', T.share, () => { if (file) navigator.share({ files: [file], title: T.title }).catch(() => { /* they changed their mind */ }); }, el('span', '', T.share)), keep = el('a', 'primary', T.download);
+  keep.download = 'tres-eras.png';
+  const cardBox = ask(root, T.makeCard, [el('div', 'card-row', '', shot, el('div', 'card-side', '', cardSays, send, keep, choice('ok', T.close, 'secondary')))], () => { shot.removeAttribute('src'); if (address) URL.revokeObjectURL(address); address = ''; file = null; });
+  cardBox.classList.add('card-box');
+  async function openCard(): Promise<void> {
+    say(cardSays, T.making); send.hidden = keep.hidden = true; shot.hidden = true; cardBox.showModal();
+    try {
+      const made = await act.card(); if (!cardBox.open) return;
+      file = made; shot.src = keep.href = address = URL.createObjectURL(made); shot.hidden = false; say(cardSays, '');
+      const can = !!navigator.canShare?.({ files: [made] }); send.hidden = !can; keep.hidden = false; keep.className = can ? 'secondary' : 'primary';
+    } catch { say(cardSays, T.cardFailed); }
+  }
   const table = el('table'), result = el('h1'), reason = el('p');
-  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, el('div', 'end-buttons', '', again2, plainButton(T.home, act.home))), table));
+  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, el('div', 'end-buttons', '', again2, cardButton, plainButton(T.home, act.home))), table));
   const turn = el('div', 'turn', '', el('div', 'turn-phone'), el('h2', '', T.rotate), el('p', '', T.rotateWhy));
   for (const x of [home, look, wait, end]) x.hidden = true;
 
@@ -90,7 +106,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     sorry(text) { say(news, text); if (!newsBox.open) newsBox.showModal(); },
     fallen() { if (!out.open) out.showModal(); },
     note(text) { say(line, text); line.hidden = !text; },
-    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); table.replaceChildren(); say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
+    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); table.replaceChildren(); cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
     showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = true; },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
@@ -99,19 +115,15 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[r.reason][won ? 'won' : 'lost']);
       const label = friends ? T.backToRoom : T.again; say(againText, label); again2.setAttribute('aria-label', label);
-      const row = (name: string, mine: number | string, theirs: number | string, cls = ''): HTMLElement => { const h = el('th', '', name); h.scope = 'row'; return el('tr', cls, '', h, el('td', '', String(mine)), el('td', '', String(theirs))); };
-      const other = v.others[0], total = Object.values(v.me.score).reduce((a, b) => a + b, 0);
-      const column = (cls: string, text: string): HTMLElement => { const h = el('th', cls, text); h.scope = 'col'; return h; };
-      if (v.others.length > 1) { // more than two: everyone in order, the winners first
-        const all = [{ id: v.me.id, team: v.me.team, score: Math.round(total) }, ...v.others].sort((a, b) => Number(r.winners.includes(b.id)) - Number(r.winners.includes(a.id)) || b.score - a.score);
-        const head = column('', T.total); head.style.textAlign = 'right';
-        table.replaceChildren(el('thead', '', '', el('tr', '', '', el('td', '', T.place), head)), el('tbody', '', '', ...all.map(p => { const h = el('th', p.id === v.me.id ? 'me' : '', names[p.id] ?? ''); h.scope = 'row'; h.style.color = PLAYER_COLORS[p.id]; return el('tr', r.winners.includes(p.id) ? 'winner' : '', '', h, el('td', '', String(p.score))); })));
-      } else table.replaceChildren(el('thead', '', '', el('tr', '', '', el('td', '', T.points), column('mine', T.you), column('theirs', names[other.id] ?? ''))),
-        el('tbody', '', '', ...(Object.keys(T.score) as (keyof typeof T.score)[]).map(k => row(T.score[k], Math.round(v.me.score[k]), '')), row(T.total, Math.round(total), other.score, 'total')));
+      const r2 = summary(v, names), cell = (tag: 'th' | 'td', cls: string, text: string, scope = ''): HTMLElement => { const h = el(tag, cls, text); if (scope) h.setAttribute('scope', scope); return h; };
+      table.replaceChildren(el('caption', '', T.lasted(r2.length)),
+        el('thead', '', '', el('tr', '', '', el('td'), ...r2.players.map(p => { const h = cell('th', `${p.won ? 'winner' : ''}${p.me ? ' me' : ''}`, p.name, 'col'); h.style.color = PLAYER_COLORS[p.id]; return h; }))),
+        el('tbody', '', '', ...r2.rows.map(x => el('tr', x.key === 'total' ? 'total' : '', '', cell('th', '', T.figures[x.key], 'row'), ...x.values.map((n, k) => cell('td', x.best[k] ? 'best' : '', n.toLocaleString('pt-PT')))))));
+      end.dataset.many = String(r2.players.length > 2); cardButton.hidden = false;
       this.closeAll(); this.showScreen('end');
     },
     menu() { pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
     tips() { let seen = false; try { seen = localStorage.getItem(TIPS_KEY) === 'vistas'; } catch { /* then show them */ } if (seen) return; at = 0; tipText.textContent = T.tips[0]; tip.hidden = false; },
-    closeAll() { for (const d of [dialog, out]) if (d.open) d.close(); room.closeAll(); tip.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); tip.hidden = true; },
   };
 }

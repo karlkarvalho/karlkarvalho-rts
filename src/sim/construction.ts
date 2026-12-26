@@ -116,6 +116,7 @@ export function stepConstruction(s: GameState): void {
       b.hp = Math.min(stats.hp, b.hp + stats.hp * part);
       if (b.progress >= 1 - 1e-9) {
         b.progress = 1;
+        s.players[b.owner].stats.built++;
         s.events.push({ t: 'built', at: middle(b), player: b.owner, entity: b.id, kind: b.kind });
       }
     } else {

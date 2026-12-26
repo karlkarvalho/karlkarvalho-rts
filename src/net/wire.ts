@@ -1,7 +1,7 @@
 // What travels between the server and one player: at first all they may see, then only
 // what has changed since. Numbers are rounded to what the eye can tell.
 
-import type { Building, GameEvent, Order, Player, ResourceNode, Result, Unit } from '../sim/types';
+import type { Building, GameEvent, Order, Player, ResourceNode, Result, Stats, Unit } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
 type Bag = Record<string, unknown>;
@@ -13,7 +13,7 @@ export interface Delta {
   /** Only in the first one, or after a return. */
   size?: number; theme?: PlayerView['theme']; seen?: string;
   me?: Bag; pc?: number; pp?: number; o?: PlayerView['others']; u?: Change; b?: Change; n?: Change; r?: PlayerView['relic'];
-  v?: string; e?: GameEvent[]; end?: Result;
+  v?: string; e?: GameEvent[]; end?: Result; st?: Stats[];
 }
 
 const round = (x: number, by: number): number => Math.round(x * by) / by;
@@ -53,15 +53,17 @@ export function createPacker(): Packer {
     const list: Bag[] = [], there = new Map(v.nodes.map(n => [n.id, n])), lit = (n: { at: { x: number; y: number } }): boolean => v.visible[n.at.y * v.size + n.at.x] === 1;
     for (const n of v.nodes) { const old = nodes.get(n.id); list.push(old && !lit(n) ? old : { id: n.id, kind: n.kind, at: n.at, left: Math.ceil(n.left / 5) * 5 }); }
     for (const [id, old] of nodes) if (!there.has(id) && !lit(old as unknown as ResourceNode)) list.push(old);
+    if (first) nodes.clear(); // what they knew of the dark is all that is told again
     d.n = change(nodes, list);
     for (const id of blows.keys()) if (!units.has(id)) blows.delete(id);
     if (v.events.length) d.e = v.events.map(e => ({ ...e, at: at(e.at), ...(e.to ? { to: at(e.to) } : {}) }));
     if (v.result) d.end = v.result;
+    if (v.stats) d.st = v.stats.map(s => ({ ...s, gathered: { food: Math.round(s.gathered.food), wood: Math.round(s.gathered.wood), gold: Math.round(s.gathered.gold) } }));
     first = false;
     for (const k of ['me', 'u', 'b', 'n'] as const) if (!d[k] || !Object.keys(d[k]).length) delete d[k];
     return d;
   }
-  return { pack, reset() { first = true; me = {}; others = relic = visible = ''; cap = pop = -1; for (const m of [units, buildings, nodes]) m.clear(); } };
+  return { pack, reset() { first = true; me = {}; others = relic = visible = ''; cap = pop = -1; units.clear(); buildings.clear(); } };
 }
 
 const down = (x: number): number => Math.floor(x * 10 + 1e-6) / 10;
@@ -104,10 +106,10 @@ export function unpack(prev: PlayerView | null, d: Delta): PlayerView {
   const units = apply<Unit>(prev?.units ?? [], d.size ? { ...d.u, d: undefined } : d.u, !!d.size, u => ({ ...u, guard: u.pos }));
   const buildings = apply<Building & { stale: boolean }>(prev?.buildings ?? [], d.b, !!d.size, b => ({ ...b, cooldown: 0 })), others = d.o ?? prev!.others;
   const foe = new Set(others.filter(o => o.team !== ((d.me?.team ?? prev?.me.team) as number)).map(o => o.id));
-  const me = { ...prev?.me, ...d.me, explored, visible, seenBuildings: new Map(buildings.filter(b => foe.has(b.owner)).map(b => [b.id, b])) } as Omit<Player, 'bot'>;
+  const me = { ...prev?.me, ...d.me, explored, visible, seenBuildings: new Map(buildings.filter(b => foe.has(b.owner)).map(b => [b.id, b])) } as PlayerView['me'];
   return {
     tick: d.k, timeLeft: d.l, size, theme: d.theme ?? prev!.theme, me, popCap: d.pc ?? prev!.popCap, pop: d.pp ?? prev!.pop, others,
-    units, buildings, nodes: apply<ResourceNode>(prev?.nodes ?? [], d.n, !!d.size, n => n), relic: d.r ?? prev!.relic, visible, events: d.e ?? [], result: d.end ?? null,
+    units, buildings, nodes: apply<ResourceNode>(prev?.nodes ?? [], d.n, !!d.size, n => n), relic: d.r ?? prev!.relic, visible, events: d.e ?? [], result: d.end ?? null, stats: d.st ?? null,
   };
 }
 function apply<T extends { id: number }>(old: T[], c: Change | undefined, whole: boolean, done: (x: T) => T): T[] {

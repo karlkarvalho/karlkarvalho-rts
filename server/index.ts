@@ -36,11 +36,12 @@ const http = createServer((q, a) => {
 });
 
 const lobby = createLobby(), sockets = new WebSocketServer({ server: http, path: SOCKET_PATH, maxPayload: LARGEST, perMessageDeflate: false });
-const alive = new Map<WebSocket, { silent: number; left: number }>();
+const alive = new Map<WebSocket, { silent: number; left: number; age: number; known: boolean }>();
 
 sockets.on('connection', socket => {
+  socket.on('error', () => { /* the close that follows is enough; without this, one bad frame would end everything */ });
   if (alive.size >= data.people) { socket.close(1013); return; }
-  const state = { silent: 0, left: data.messagesPerSecond * 2 }; alive.set(socket, state);
+  const state = { silent: 0, left: data.messagesPerSecond * 2, age: 0, known: false }; alive.set(socket, state);
   const line: Line = {
     // Whoever cannot keep up is let go: on coming back they are told everything afresh.
     send(m: ToPage) { if (socket.readyState !== socket.OPEN) return; if (socket.bufferedAmount > BACKLOG) socket.terminate(); else socket.send(JSON.stringify(m)); },
@@ -51,9 +52,9 @@ sockets.on('connection', socket => {
     state.silent = 0;
     if (binary || --state.left < 0) { if (state.left < -200) socket.terminate(); return; }
     let m: unknown; try { m = JSON.parse(String(raw)); } catch { return; }
+    if ((m as { t?: unknown } | null)?.t === 'hi') state.known = true;
     try { lobby.hear(line, m); } catch (e) { console.error('hear', e); }
   });
-  socket.on('error', () => { /* the close that follows is enough */ });
   socket.on('close', () => { alive.delete(socket); lobby.gone(line); });
 });
 
@@ -66,7 +67,7 @@ setInterval(() => {
 setInterval(() => {
   for (const [socket, x] of alive) {
     x.left = Math.min(x.left + data.messagesPerSecond, data.messagesPerSecond * 2);
-    if (++x.silent > data.silence) { socket.terminate(); continue; }
+    if (++x.silent > data.silence || (++x.age > data.silence && !x.known)) { socket.terminate(); continue; }
     if (x.silent % data.beat === 0) { socket.ping(); if (socket.readyState === socket.OPEN) socket.send('{"t":"beat"}'); }
   }
 }, 1000);

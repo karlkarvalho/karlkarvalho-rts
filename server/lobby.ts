@@ -23,7 +23,7 @@ export interface Lobby {
 interface Person { id: number; token: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean }
 interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; names: string[]; room: Room | null; mode: Mode }
 interface Member { who: Person; ready: boolean; team: number }
-/** The host is always the first member. */
+/** The host is the first member who is here, so that a room never waits for one who is not. */
 interface Room { code: string; mode: Mode; members: Member[]; bots: number; count: number | null; told: number | null; playing: Playing | null }
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no code ever spells a word
@@ -34,6 +34,8 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   const people = new Map<string, Person>(), lines = new Map<Line, Person>(), rooms = new Map<string, Room>(), matches = new Set<Playing>();
   let ids = 1;
   const tell = (p: Person, m: ToPage): void => p.line?.send(m);
+  const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
+  const hello = (p: Person): void => tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing });
 
   // Rooms ------------------------------------------------------------------------------------
   /** The places in the order of the match: with teams, partners side by side. */
@@ -42,8 +44,9 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     return [0, 1].flatMap(team => { const ours = r.members.filter(m => m.team === team); return Array.from({ length: TEAM }, (_, i) => ({ member: ours[i] ?? null, team })); });
   }
   function names(r: Room): string[] { let n = 0; const many = places(r).filter(x => !x.member).length > 1; return places(r).map(x => x.member ? x.member.who.name : many ? `Computador ${++n}` : 'Computador'); }
+  const hostOf = (r: Room): Member => r.members.find(m => m.who.line) ?? r.members[0];
   function show(r: Room): void {
-    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === r.members[0] }));
+    const called = names(r), seats = places(r).map(({ member: m, team }, i) => ({ id: m ? m.who.id : -1 - i, name: called[i], team, bot: !m, ready: !m || m.ready, here: !m || !!m.who.line, host: !!m && m === hostOf(r) }));
     const count = r.told = r.count === null ? null : Math.max(1, Math.ceil(r.count - 1e-6));
     for (const m of r.members) tell(m.who, { t: 'room', room: { code: r.code, mode: r.mode, seats, me: m.who.id, count, playing: !!r.playing } satisfies RoomView });
   }
@@ -64,7 +67,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     if (r.members.length) { unsettle(r); show(r); } else rooms.delete(r.code);
   }
   function open(p: Person): void {
-    if (rooms.size >= data.people) { tell(p, { t: 'no', why: 'busy' }); return; }
+    if (rooms.size >= data.people) { refuse(p, 'busy'); return; }
     let code = ''; do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(rng() * LETTERS.length)]).join(''); while (rooms.has(code));
     const r: Room = { code, mode: 'free', members: [], bots: 0, count: null, told: null, playing: null }; rooms.set(code, r); enter(p, r);
   }
@@ -72,12 +75,12 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     const r = typeof code === 'string' ? rooms.get(code.trim().toUpperCase().slice(0, 8)) : undefined;
     if (r && r === p.room) { show(r); return; }
     const why: Refusal | null = !r ? 'unknown' : r.playing ? 'playing' : r.members.length >= data.seats ? 'full' : null;
-    if (why) tell(p, { t: 'no', why }); else enter(p, r!);
+    if (why) refuse(p, why); else enter(p, r!);
   }
 
   // Matches ----------------------------------------------------------------------------------
   function begin(who: (Person | null)[], called: string[], teams: number[], mode: Mode, room: Room | null): boolean {
-    if (matches.size >= data.matches) { for (const p of who) if (p) tell(p, { t: 'no', why: 'busy' }); return false; }
+    if (matches.size >= data.matches) { for (const p of who) if (p) refuse(p, 'busy'); return false; }
     const playing: Playing = { id: ids++, match: createMatch({ seed: 1 + Math.floor(rng() * 2147483000), seats: who.map((p, i) => ({ team: teams[i], bot: !p })) }), who, names: called, room, mode };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
@@ -110,56 +113,61 @@ export function createLobby(rng: () => number = Math.random): Lobby {
 
   // People -----------------------------------------------------------------------------------
   function greet(line: Line, m: Record<string, unknown>): void {
-    if (m.v !== PROTOCOL) { line.send({ t: 'no', why: 'version' }); return; }
+    if (m.v !== PROTOCOL) { line.send({ t: 'no', why: 'version', back: false }); return; }
     if (typeof m.token !== 'string' || m.token.length < 16 || m.token.length > 64 || lines.has(line)) return;
     let p = people.get(m.token);
     if (!p) {
-      if (people.size >= data.people) { line.send({ t: 'no', why: 'busy' }); return; }
+      if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
       people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false });
     }
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; old.send({ t: 'moved' }); old.close(); }
     p.name = cleanName(m.name) || p.name || `Jogador${100 + Math.floor(rng() * 900)}`;
     p.line = line; p.absent = 0; lines.set(line, p);
-    line.send({ t: 'hi', name: p.name, back: !!(p.room || p.playing) });
-    if (p.room) show(p.room);
-    if (p.playing) { p.playing.match.back(p.playing.who.indexOf(p)); invite(p); }
+    hello(p);
+    const { room, playing } = p;
+    if (typeof m.then === 'object' && m.then !== null && (m.then as { t?: unknown }).t !== 'hi') hear(line, m.then);
+    // Not gone elsewhere: back to where they were.
+    if (p.room && p.room === room) show(p.room);
+    if (p.playing && p.playing === playing) { p.playing.match.back(p.playing.who.indexOf(p)); invite(p); }
+  }
+
+  function hear(line: Line, raw: unknown): void {
+    if (typeof raw !== 'object' || raw === null) return;
+    const m = raw as Record<string, unknown>, p = lines.get(line);
+    if (m.t === 'hi') { greet(line, m); return; }
+    if (!p) return;
+    const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && hostOf(r) === mine && !r.playing;
+    switch (m.t) {
+      case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
+      case 'make': part(p); open(p); break;
+      case 'join': join(p, m.code); break;
+      case 'leave': part(p); tell(p, { t: 'out' }); break;
+      case 'ready': if (r && mine && !r.playing) { mine.ready = m.on === true; settle(r); show(r); } break;
+      case 'mode': if (r && host && (m.mode === 'free' || m.mode === 'teams') && m.mode !== r.mode) {
+        r.mode = m.mode; r.members.forEach((x, i) => { x.team = i < TEAM ? 0 : 1; }); unsettle(r); show(r);
+      } break;
+      case 'swap': if (r && host && r.mode === 'teams') {
+        const x = r.members.find(y => y.who.id === m.id); if (!x) break;
+        const there = r.members.filter(y => y.team !== x.team), from = x.team;
+        x.team = 1 - from; if (there.length >= TEAM) there.at(-1)!.team = from;
+        unsettle(r); show(r);
+      } break;
+      case 'bots': if (r && host && r.mode === 'free') { r.bots = Math.max(0, Math.min(data.seats - r.members.length, r.bots + (m.add === true ? 1 : -1))); unsettle(r); show(r); } break;
+      case 'drop': if (r && host) { const x = r.members.find(y => y.who.id === m.id); if (x && !x.who.line) part(x.who); } break;
+      case 'find': {
+        part(p);
+        const other = [...lines.values()].find(x => x.looking && x !== p);
+        if (!other) p.looking = true; else begin([other, p], [other.name, p.name], [0, 1], 'free', null);
+        break;
+      }
+      case 'stop': if (!p.playing) { p.looking = false; tell(p, { t: 'stopped' }); } break;
+      case 'loaded': if (p.playing) p.playing.match.loaded(p.playing.who.indexOf(p)); break;
+      case 'do': if (p.playing) p.playing.match.order(p.playing.who.indexOf(p), m.n as number, m.c); break;
+    }
   }
 
   return {
-    hear(line, raw) {
-      if (typeof raw !== 'object' || raw === null) return;
-      const m = raw as Record<string, unknown>, p = lines.get(line);
-      if (m.t === 'hi') { greet(line, m); return; }
-      if (!p) return;
-      const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && r.members[0] === mine && !r.playing;
-      switch (m.t) {
-        case 'name': { const name = cleanName(m.name); if (name) p.name = name; tell(p, { t: 'hi', name: p.name, back: !!r }); if (r) show(r); break; }
-        case 'make': part(p); open(p); break;
-        case 'join': join(p, m.code); break;
-        case 'leave': part(p); tell(p, { t: 'out' }); break;
-        case 'ready': if (r && mine && !r.playing) { mine.ready = m.on === true; settle(r); show(r); } break;
-        case 'mode': if (r && host && (m.mode === 'free' || m.mode === 'teams') && m.mode !== r.mode) {
-          r.mode = m.mode; r.members.forEach((x, i) => { x.team = i < TEAM ? 0 : 1; }); unsettle(r); show(r);
-        } break;
-        case 'swap': if (r && host && r.mode === 'teams') {
-          const x = r.members.find(y => y.who.id === m.id); if (!x) break;
-          const there = r.members.filter(y => y.team !== x.team), from = x.team;
-          x.team = 1 - from; if (there.length >= TEAM) there.at(-1)!.team = from;
-          unsettle(r); show(r);
-        } break;
-        case 'bots': if (r && host && r.mode === 'free') { r.bots = Math.max(0, Math.min(data.seats - r.members.length, r.bots + (m.add === true ? 1 : -1))); unsettle(r); show(r); } break;
-        case 'drop': if (r && host) { const x = r.members.find(y => y.who.id === m.id); if (x && !x.who.line) part(x.who); } break;
-        case 'find': {
-          part(p);
-          const other = [...lines.values()].find(x => x.looking && x !== p);
-          if (!other) p.looking = true; else begin([other, p], [other.name, p.name], [0, 1], 'free', null);
-          break;
-        }
-        case 'stop': if (!p.playing) { p.looking = false; tell(p, { t: 'stopped' }); } break;
-        case 'loaded': if (p.playing) p.playing.match.loaded(p.playing.who.indexOf(p)); break;
-        case 'do': if (p.playing) p.playing.match.order(p.playing.who.indexOf(p), m.n as number, m.c); break;
-      }
-    },
+    hear,
     gone(line) {
       const p = lines.get(line); if (!p) return;
       lines.delete(line); p.line = null; p.absent = 0; p.looking = false;

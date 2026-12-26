@@ -57,6 +57,11 @@ describe('a match played over the network', () => {
     expect(p.s.alpha()).toBeLessThanOrEqual(1); for (const t of hold) p.s.hear(JSON.parse(t)); for (let i = 0; i < 12; i++) p.s.update(TICK);
     expect(p.m.state.tick - p.s.view().tick).toBeLessThanOrEqual(3);
   });
+  it('forgets orders lost with the line, but still gives up when asked to', () => {
+    const p = pair(1); p.run(10); const back = (): void => { p.m.away(0); p.m.step(); p.m.back(0); p.s.hear(JSON.parse(JSON.stringify(p.m.news(0)))); };
+    p.s.send({ t: 'train', kind: 'villager' }); back(); expect(p.s.view().buildings.find(b => b.owner === 0)!.queue).toHaveLength(0);
+    p.s.send({ t: 'resign' }); const n = p.sent.length; back(); expect(p.sent.slice(n)).toMatchObject([{ t: 'do', c: { t: 'resign' } }]);
+  });
   it('begins again from the whole match after a return', () => {
     const p = pair(1); p.run(20); p.m.away(0); for (let i = 0; i < 20; i++) p.m.step(); p.m.back(0); p.s.hear(JSON.parse(JSON.stringify(p.m.news(0))));
     p.s.update(TICK); expect(p.s.view().tick).toBe(p.m.state.tick); p.run(5); expect(villagers(p.s).length).toBeGreaterThan(3);

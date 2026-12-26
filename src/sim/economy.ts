@@ -155,6 +155,7 @@ function unload(s: GameState, u: Unit): void {
   if (!u.carry) return;
   const p = s.players[u.owner];
   p.res[u.carry.res] += u.carry.amount;
+  p.stats.gathered[u.carry.res] += u.carry.amount;
   p.score.economy += u.carry.amount * balance.score.perResource;
   u.carry = null;
 }

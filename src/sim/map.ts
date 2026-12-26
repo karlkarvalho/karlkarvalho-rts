@@ -2,6 +2,7 @@
 
 import { balance } from './balance';
 import { makeRng } from './rng';
+import { noStats } from './types';
 import type { Building, BuildingKind, GameState, NodeKind, Player, PlayerId, Unit, UnitKind, Vec } from './types';
 
 /** Side of the map in tiles, by number of players. */
@@ -69,7 +70,7 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   };
   s.players = opts.players.map((p, id): Player => ({
     id, team: p.team, bot: p.bot, res: { ...balance.start.resources }, age: 0, ageLeft: null, upgrades: [], researching: [],
-    priority: 'balanced', alive: true, base: { x: 0, y: 0 }, score: { economy: 0, military: 0, ages: 0, relic: 0 },
+    priority: 'balanced', alive: true, base: { x: 0, y: 0 }, score: { economy: 0, military: 0, ages: 0, relic: 0 }, stats: noStats(),
     explored: new Uint8Array(size * size), visible: new Uint8Array(size * size), seenBuildings: new Map(),
   }));
 

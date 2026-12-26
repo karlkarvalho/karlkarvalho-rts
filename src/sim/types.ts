@@ -55,6 +55,18 @@ export interface Building {
 /** Something villagers gather from, on one tile. */
 export interface ResourceNode { id: EntityId; kind: NodeKind; at: Vec; left: number }
 
+/** What a player did in a match, for the summary at its end. */
+export interface Stats {
+  gathered: Record<Resource, number>;
+  /** Trained; those there from the start are not counted. */
+  villagers: number; soldiers: number;
+  /** Enemy units brought down, and own units lost to an enemy. */
+  defeated: number; lost: number;
+  built: number; razed: number;
+}
+/** The figures of somebody who has done nothing yet. */
+export const noStats = (): Stats => ({ gathered: { food: 0, wood: 0, gold: 0 }, villagers: 0, soldiers: 0, defeated: 0, lost: 0, built: 0, razed: 0 });
+
 /** One side's own state. */
 export interface Player {
   id: PlayerId; team: number; bot: boolean; res: Record<Resource, number>;
@@ -63,6 +75,7 @@ export interface Player {
   /** The middle of the starting Town Centre; everyone knows where the bases are. */
   base: Vec;
   score: { economy: number; military: number; ages: number; relic: number };
+  stats: Stats;
   explored: Uint8Array; visible: Uint8Array; seenBuildings: Map<EntityId, Building>;
 }
 

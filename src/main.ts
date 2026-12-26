@@ -7,10 +7,12 @@ import { type Assets, loadAssets } from './client/assets';
 import { type Controls, createControls } from './client/controls';
 import { createHud, type Hud } from './client/hud/hud';
 import { createOpponents, FOUND_FOR } from './client/opponents';
-import { type Pictures, takePictures } from './client/pictures';
+import { type Pictures, portraits, takePictures } from './client/pictures';
 import { createRenderer, createScene, type Scene } from './client/scene/scene';
 import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
+import { drawCard } from './client/sharecard';
+import { summary } from './client/summary';
 import { createSounds } from './client/sound';
 import { createLink } from './client/link';
 import { T, why } from './client/strings';
@@ -32,7 +34,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = documen
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
 const self = createSelf(localStorage);
 /** A match on the server: its first news waits here until the models are loaded. */
-type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null };
+type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null; done: boolean };
 let search: { spent: number; takes: number; foe: string; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean };
@@ -44,6 +46,7 @@ let nextSeed = seedFrom(Math.floor(Math.random() * 1e9) + 1);
 const screens = createScreens(ui, {
   play, home: goHome, retry: () => location.reload(),
   again() { if (match?.friends || name === 'end' && inRoom) toRoom(); else play(); },
+  card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
   resign() { match?.session.send({ t: 'resign' }); },
   sound: on => sounds.turn(on), soundOn: () => sounds.on,
   friends: () => run({ t: 'make' }), enter: code => run({ t: 'join', code }),
@@ -60,7 +63,7 @@ const screens = createScreens(ui, {
 });
 
 // The line to the server. Opened from a file there is none, and only the bot is there to play.
-const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name }), hear, state => {
+const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, ...(errand ? { then: errand } : {}) }), hear, state => {
   if (state === 'lost' && (inRoom || online)) screens.note(T.reconnecting);
   if (state === 'lost' && search) { if (errand) { errand = null; search.asked = -1; link!.stop(); } return; } // no server: the search ends as it always can
   if (state === 'lost' && errand) { errand = null; link!.stop(); goHome(); screens.sorry(T.sorry.offline); }
@@ -69,7 +72,7 @@ const link = location.protocol.startsWith('http') ? createLink(`${location.origi
 function run(m: ToServer): void {
   if (!link) { screens.sorry(T.sorry.offline); return; }
   if (link.send(m)) return;
-  errand = m; screens.note(T.connecting); link.start(); link.wake();
+  errand = m; screens.note(T.connecting); link.renew();
 }
 /** Done with the server, until next time. */
 function hangUp(): void { if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
@@ -80,7 +83,8 @@ function hear(m: ToPage): void {
   switch (m.t) {
     case 'hi': {
       const lost = !m.back && (inRoom || online); screens.note('');
-      if (errand) { const e = errand; errand = null; link!.send(e); if (search && e.t === 'find') search.asked = 0; } else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
+      if (errand) { if (search && errand.t === 'find') search.asked = 0; errand = null; } // it went with our first words else if (search && !search.foe && search.asked === 0) link!.send({ t: 'find' });
+      else if (online && !online.done && !m.playing && m.back) { online = null; leave(); name = 'home'; screens.sorry(T.sorry.ended); } // the room follows
       else if (lost) { goHome(); screens.sorry(T.sorry.lost); } else if (!m.back && !search) hangUp();
       break;
     }
@@ -90,21 +94,21 @@ function hear(m: ToPage): void {
       if (name !== 'room') toRoom(); else screens.room(room);
       break;
     case 'out': inRoom = false; break;
-    case 'no': screens.note(''); inRoom = false; if (search) { search.asked = -1; break; } if (m.why !== 'busy' || !room) { hangUp(); goHome(); } screens.sorry(T.sorry[m.why]); break;
+    case 'no': screens.note(''); if (search) { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } screens.sorry(T.sorry[m.why]); break;
     case 'stopped': if (search) search.asked = -1; break;
     case 'go':
-      if (online?.go.id === m.id) break; // the same match, after a break
+      if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
       if (match) leave();
-      online = { go: m, news: [], session: null }; self.busy(true);
+      online = { go: m, news: [], session: null, done: false }; self.busy(true);
       if (search) { search.foe = m.players[1 - m.me].name; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
       break;
     case 's': {
-      const n: News = m; if (!online) break;
+      const n: News = m; if (!online) break; if (n.d.end) online.done = true;
       if (online.session) online.session.hear(n); else { if (n.d.size) online.news = []; online.news.push(n); }
       break;
     }
     case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; name = 'end'; screens.gaveUp(); } break;
-    case 'moved': inRoom = false; online = null; link!.stop(); goHome(); screens.sorry(T.sorry.moved); break;
+    case 'moved': inRoom = false; online = null; link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
   }
 }
 /** Puts the server's match on the screen once there is something to show and the means to. */
@@ -126,7 +130,7 @@ function leave(): void {
 function play(): void {
   if (!backdrop) goHome();
   search = { spent: 0, takes: opponents.wait(), foe: '', asked: -1 }; screens.search(0, ''); go('search');
-  if (link) { if (link.send({ t: 'find' })) search.asked = 0; else { errand = { t: 'find' }; link.start(); link.wake(); } }
+  if (link) { if (link.send({ t: 'find' })) search.asked = 0; else { errand = { t: 'find' }; link.renew(); } }
 }
 /** Moves the search on. The models load meanwhile; only a slow connection ever sees them do it. */
 function look(dt: number): void {

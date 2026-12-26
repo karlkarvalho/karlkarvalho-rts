@@ -20,7 +20,8 @@ export interface Rival { name: string; team: number }
 
 /** From the page. */
 export type ToServer =
-  | { t: 'hi'; v: number; token: string; name: string }
+  /** `then` is what they came for, if not to go back to where they were. */
+  | { t: 'hi'; v: number; token: string; name: string; then?: ToServer }
   | { t: 'name'; name: string }
   | { t: 'make' } | { t: 'join'; code: string } | { t: 'leave' }
   | { t: 'ready'; on: boolean } | { t: 'mode'; mode: Mode } | { t: 'swap'; id: number } | { t: 'bots'; add: boolean } | { t: 'drop'; id: number }
@@ -31,11 +32,12 @@ export type ToServer =
 export type Refusal = 'unknown' | 'full' | 'playing' | 'busy' | 'version';
 /** From the server. */
 export type ToPage =
-  /** `back` is true when a room or a match was waiting for them; it follows. */
-  | { t: 'hi'; name: string; back: boolean }
+  /** Whether a room or a match (`back`), and whether a match (`playing`), was waiting for them. */
+  | { t: 'hi'; name: string; back: boolean; playing: boolean }
   | { t: 'beat' }
   | { t: 'room'; room: RoomView } | { t: 'out' }
-  | { t: 'no'; why: Refusal }
+  /** `back`: they stay where they were. */
+  | { t: 'no'; why: Refusal; back: boolean }
   | { t: 'stopped' }
   | { t: 'go'; id: number; me: PlayerId; players: Rival[]; friends: boolean; mode: Mode }
   | { t: 's'; a: number; d: Delta; x?: [number, Reason][] }

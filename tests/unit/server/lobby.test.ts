@@ -7,7 +7,7 @@ const SECOND = 10;
 /** A person with the page open, who remembers all they were told. */
 class Friend implements Line {
   heard: ToPage[] = []; shut = false;
-  constructor(readonly lobby: Lobby, readonly token: string, name: string) { lobby.hear(this, { t: 'hi', v: PROTOCOL, token, name }); }
+  constructor(readonly lobby: Lobby, readonly token: string, name: string, then?: ToServer) { lobby.hear(this, { t: 'hi', v: PROTOCOL, token, name, then }); }
   send(m: ToPage): void { this.heard.push(JSON.parse(JSON.stringify(m)) as ToPage); }
   close(): void { this.shut = true; }
   say(m: ToServer): this { this.lobby.hear(this, m); return this; }
@@ -75,7 +75,7 @@ describe('a room of friends', () => {
     b.say({ t: 'leave' }); expect(new Friend(l, token(9), 'Rita').say({ t: 'join', code }).last('no')!.why).toBe('unknown');
   });
   it('keeps the seat of a friend who goes to another app to share the link', () => {
-    const { l, f: [a, b] } = party(2); a.say({ t: 'ready', on: true }); l.gone(a); expect(b.room.seats[0]).toMatchObject({ here: false, ready: false, host: true });
+    const { l, f: [a, b] } = party(2); a.say({ t: 'ready', on: true }); l.gone(a); expect(b.room.seats[0]).toMatchObject({ here: false, ready: false });
     b.say({ t: 'ready', on: true }); wait(l, 60 * SECOND); expect(b.last('go')).toBeUndefined();
     const again = new Friend(l, a.token, 'Amigo0'); expect(again.last('hi')!.back).toBe(true); expect(again.room.code).toBe(b.room.code); expect(b.room.seats[0].here).toBe(true);
     l.gone(again); wait(l, 181 * SECOND); expect(b.names).toEqual(['Amigo1']); expect(b.room.seats[0].host).toBe(true);
@@ -116,6 +116,26 @@ describe('a match of friends', () => {
   });
 });
 
+describe('coming back', () => {
+  it('says whether there is still a match to go back to', () => {
+    const { l, f: [a, b] } = party(2); begin(l, [a, b]); l.gone(b); const back = new Friend(l, b.token, 'Amigo1'); expect(back.last('hi')).toMatchObject({ back: true, playing: true });
+    l.gone(back); a.say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 1); const late = new Friend(l, b.token, 'Amigo1'); expect(late.last('hi')).toMatchObject({ back: true, playing: false }); expect(late.room.playing).toBe(false);
+  });
+  it('goes where they now want to go, without a word of the match they leave', () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' }), host = new Friend(l, token(3), 'Eva').say({ t: 'make' }); for (const x of [a, b]) x.say({ t: 'loaded' }); wait(l, 2); l.gone(b);
+    const c = new Friend(l, b.token, 'Rui', { t: 'join', code: host.room.code }); expect(c.last('go')).toBeUndefined(); expect(c.room.code).toBe(host.room.code); wait(l, 1); expect(a.last('s')!.d.end).toMatchObject({ winners: [0] });
+  });
+  it('does not lose the match under way for a dead link', () => {
+    const { l, f: [a, b] } = party(2); begin(l, [a, b]); l.gone(b); const c = new Friend(l, b.token, 'Amigo1', { t: 'join', code: 'ZZZZ' });
+    expect(c.last('no')).toEqual({ t: 'no', why: 'unknown', back: true }); expect(c.last('go')!.me).toBe(1); wait(l, 2); expect(a.last('s')!.d.end).toBeUndefined();
+  });
+  it('lets the next friend run the room while the host is away', () => {
+    const { l, f: [a, b, c] } = party(3); l.gone(a); expect(b.room.seats.map(s => s.host)).toEqual([false, true, false]); c.say({ t: 'mode', mode: 'teams' }); expect(b.room.mode).toBe('free');
+    b.say({ t: 'mode', mode: 'teams' }); expect(b.room.mode).toBe('teams'); const again = new Friend(l, a.token, 'Amigo0'); expect(again.room.seats.map(s => s.host)).toEqual([true, false, false, false]);
+    l.gone(again); b.say({ t: 'drop', id: again.room.me }); expect(b.names.filter(n => !n.startsWith('Comp'))).toEqual(['Amigo1', 'Amigo2']);
+  });
+});
+
 describe('looking for an opponent', () => {
   it('brings the first two together, with their names', () => {
     const l = lobby(), a = new Friend(l, token(1), 'Ana'), b = new Friend(l, token(2), 'Rui'); a.say({ t: 'find' }); expect(a.last('go')).toBeUndefined(); b.say({ t: 'find' });
@@ -142,7 +162,7 @@ describe('the server itself', () => {
     const { l: k, f: [a] } = party(1); for (const m of [null, {}, { t: 'join' }, { t: 'join', code: 9 }, { t: 'mode', mode: 'x' }, { t: 'swap', id: 'a' }, { t: 'ready', on: 'yes' }, { t: 'do' }, { t: 'loaded' }, { t: '__proto__' }, { t: 'drop', id: a.room.me }]) k.hear(a, m);
     expect(a.names).toEqual(['Amigo0']);
   });
-  it('asks an old page to load again', () => { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v: PROTOCOL + 1, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version' }]); });
+  it('asks an old page to load again', () => { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v: PROTOCOL + 1, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version', back: false }]); });
   it('gives a name to whoever brings none', () => { const { f: [a] } = party(1); a.say({ t: 'leave' }); const b = new Friend(a.lobby, token(5), '   ').say({ t: 'make' }); expect(b.names[0].length).toBeGreaterThan(2); });
   it('forgets people who are gone', () => { const { l, f } = party(4); f.forEach(x => l.gone(x)); wait(l, 200 * SECOND); expect(l.size).toEqual({ rooms: 0, matches: 0, people: 0 }); });
 });

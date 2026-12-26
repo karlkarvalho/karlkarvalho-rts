@@ -15,6 +15,8 @@ export interface Link {
   send(m: ToServer): boolean;
   /** Looks at once whether the line still lives, as when the page comes back to sight. */
   wake(): void;
+  /** Drops the line and opens another, whose first words are new. */
+  renew(): void;
 }
 
 /** `greet` gives the first words of every new line; `hear` gets all the server says. */
@@ -43,6 +45,7 @@ export function createLink(url: string, greet: () => ToServer, hear: (m: ToPage)
   return {
     get state() { return state; },
     start() { if (state !== 'off') return; tries = 0; become('opening'); watch = setInterval(() => { if (socket && Date.now() - heard > SILENCE) again(); }, 1000); open(); },
+    renew() { if (state === 'off') this.start(); else { tries = 0; become('opening'); open(); } },
     stop() { clearTimeout(timer); clearInterval(watch); drop(); become('off'); },
     send(m) { if (state !== 'open' || socket?.readyState !== 1) return false; socket.send(JSON.stringify(m)); return true; },
     wake() { if (state === 'lost' || (state === 'open' && Date.now() - heard > WORRY)) { tries = 0; become('lost'); open(); } },

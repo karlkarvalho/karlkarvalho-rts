@@ -60,11 +60,22 @@ test('resigning asks first, then shows the defeat and starts another map', async
   await button(page, 'Desistir').click();
   await step(page, 40);
   await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible();
-  for (const row of ['Recolha', 'Combate', 'Eras', 'Relíquia', 'Total']) await expect(page.getByRole('rowheader', { name: row })).toBeVisible();
+  for (const row of ['Pontos', 'Recursos recolhidos', 'Tropas treinadas', 'Inimigos derrotados', 'Edifícios construídos']) await expect(page.getByRole('rowheader', { name: row })).toBeVisible();
   if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/etapa1-fim.png' });
   await button(page, 'Jogar outra vez').click(); await meet(page);
   expect(await trees(page)).not.toBe(first);
   await expect(page.getByRole('heading', { name: 'Derrota' })).toBeHidden();
+});
+
+test('the card of a match shows its winner, and can be kept', async ({ page }) => {
+  await open(page); await play(page); await step(page, 1500);
+  await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 40);
+  await expect(page.locator('.end tbody tr')).toHaveCount(8); await page.screenshot({ path: 'production/qa/evidence/20-fim-resumo.png' });
+  await button(page, 'Cartão para partilhar').click(); const card = page.getByRole('img', { name: /Cartão da partida/ }); await expect(card).toBeVisible({ timeout: 15_000 });
+  expect(await card.evaluate(async (i: HTMLImageElement) => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; })).toEqual([1080, 1350]);
+  await page.screenshot({ path: 'production/qa/evidence/24-cartao-janela.png' });
+  const got = page.waitForEvent('download'); await page.getByRole('link', { name: 'Descarregar' }).click(); await (await got).saveAs('production/qa/evidence/25-cartao.png');
+  await button(page, 'Fechar').last().click(); await button(page, 'Jogar outra vez').click(); await meet(page); // the renderer still draws the map
 });
 
 test('the match goes on behind the menu, as it does with another person', async ({ page }) => {
@@ -74,7 +85,7 @@ test('the match goes on behind the menu, as it does with another person', async 
   await step(page, 10);
   expect(await page.evaluate(() => (window.game!.state as PlayerView).tick)).toBe(before + 10);
   await button(page, 'Continuar').click();
-  await expect(page.locator('dialog')).toBeHidden();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
 
 test('an opponent is searched for, found by name, and another one the next time', async ({ page }) => {
