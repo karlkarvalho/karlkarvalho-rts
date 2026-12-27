@@ -40,7 +40,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   let ids = 1, now = 0;
   const tell = (p: Person, m: ToPage): void => p.line?.send(m);
   const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
-  const hello = (p: Person): void => tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing });
+  const hello = (p: Person): void => tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: null });
 
   // Rooms ------------------------------------------------------------------------------------
   /** The places in the order of the match: with teams, partners side by side. */
@@ -95,7 +95,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   }
   function invite(p: Person): void {
     const g = p.playing!, me = g.who.indexOf(p);
-    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i], civ: g.match.state.players[i].civ })), friends: !!g.room, mode: g.mode });
+    tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i], civ: g.match.state.players[i].civ, league: null })), friends: !!g.room, mode: g.mode });
     news(p);
   }
   function news(p: Person): void { const g = p.playing!, n = p.line && g.match.news(g.who.indexOf(p)); if (n) tell(p, { t: 's', ...n }); }

@@ -1,13 +1,8 @@
 // The sums of the league: Elo points, the leagues they fall in, and what a match that counts moves.
 
 import data from '../data/ranking.json' with { type: 'json' };
+import type { League, Standing, Why } from '../src/net/protocol';
 
-export type League = 'iron' | 'bronze' | 'silver' | 'gold' | 'diamond' | 'legend';
-/** `league` null and `left` > 0 while still to be placed; `next`: the points of the league above, null in the last. */
-export interface Standing { points: number; league: League | null; left: number; next: number | null }
-
-/** Why a match did not move someone's points. */
-export type Why = 'short' | 'same' | 'away' | 'off';
 /** One side of a match as it stood before it; `weight` fixes how much it moves, for the cast. */
 export interface Side { points: number; counted: number; met: { id: string; day: number }[]; id: string; weight?: number }
 export interface Ended { winner: 0 | 1 | null; seconds: number; resigned: 0 | 1 | null; awayAtEnd: [boolean, boolean]; day: number }

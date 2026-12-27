@@ -6,7 +6,7 @@ import type { Look } from './look';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
@@ -16,8 +16,18 @@ export type Mode = 'free' | 'teams';
 export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean; look: Look; /** Null for the computer: drawn at the start. */ civ: Civ | null }
 /** A room as its people see it. */
 export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number; /** Whole seconds to the start. */ count: number | null; playing: boolean }
-/** Who plays, by player number. */
-export interface Rival { name: string; team: number; look: Look; civ: Civ | null }
+/** Who plays, by player number. `league` null: unplaced, or none to show. */
+export interface Rival { name: string; team: number; look: Look; civ: Civ | null; league: League | null }
+
+/** From the lowest up, as in data/ranking.json. */
+export const LEAGUES = ['iron', 'bronze', 'silver', 'gold', 'diamond', 'legend'] as const;
+export type League = typeof LEAGUES[number];
+/** `league` null and `left` > 0 while still to be placed; `next`: the points of the league above, null in the last. */
+export interface Standing { points: number; league: League | null; left: number; next: number | null }
+/** One line of the table; `me` on the reader's own. */
+export interface Row { pos: number; name: string; look: Look; league: League; points: number; me?: true }
+/** Why a match did not move someone's points. */
+export type Why = 'short' | 'same' | 'away' | 'off';
 
 /** What can be said in a match, among friends or found by Jogar. The first ones are about the plan: only partners hear them, and they may point at a place. */
 export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game'] as const;
@@ -40,6 +50,8 @@ export type ToServer =
   | { t: 'find' } | { t: 'stop' }
   /** Once more against the same opponent, after a match from Jogar. */
   | { t: 'again' }
+  /** To see the table; to have what is kept about them wiped. */
+  | { t: 'table' } | { t: 'forget' }
   | { t: 'say'; what: Saying; at?: Vec }
   | { t: 'loaded' } | { t: 'do'; n: number; c: Command };
 
@@ -47,8 +59,14 @@ export type ToServer =
 export type Refusal = 'unknown' | 'full' | 'playing' | 'busy' | 'version' | 'name';
 /** From the server. */
 export type ToPage =
-  /** Whether a room or a match (`back`), and whether a match (`playing`), was waiting for them. */
-  | { t: 'hi'; name: string; back: boolean; playing: boolean }
+  /** Whether a room or a match (`back`), and whether a match (`playing`), was waiting for them. `rank` null: the database is down. */
+  | { t: 'hi'; name: string; back: boolean; playing: boolean; rank: Standing | null }
+  /** What a match from Jogar did to their points; `why` it did nothing. */
+  | { t: 'rated'; before: Standing; after: Standing; why?: Why }
+  /** The head of the table and the lines around their own; `me`: their place, null when they have none. */
+  | { t: 'table'; top: Row[]; near: Row[]; me: number | null }
+  /** What was kept about them is gone. */
+  | { t: 'forgot' }
   | { t: 'beat' }
   | { t: 'room'; room: RoomView } | { t: 'out' }
   /** `back`: they stay where they were. */
