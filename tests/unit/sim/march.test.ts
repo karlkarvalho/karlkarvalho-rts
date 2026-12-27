@@ -326,6 +326,30 @@ describe('a march that attacks', () => {
     for (const u of [...us, far]) expect(u.order.t).not.toBe('march');
   });
 
+  it('one far behind with an enemy in sight does not turn the army round', () => {
+    const s = arena(), us = army(s, 0, { x: 15, y: 30 }, [12]), late = addUnit(s, 0, 'spearman', { x: 5, y: 60 }), goal = { x: 60, y: 10 };
+    house(s, { x: 7, y: 58 });
+    const far = (): number => dist({ x: mean(us.map(u => u.pos.x)), y: mean(us.map(u => u.pos.y)) }, goal), start = far();
+    const m = startMarch(s, [...us, late], goal, 'base', { muster: true })!;
+    run(s, 20); expect(far()).toBeLessThan(start - 10); expect(m.phase).toBe('march');
+  });
+
+  it('nor does it stop a march under way', () => {
+    const s = arena(), us = army(s, 0, { x: 20, y: 20 }, [12]), late = addUnit(s, 0, 'spearman', { x: 20, y: 48 }), m = startMarch(s, [...us, late], { x: 60, y: 10 }, 'base')!;
+    run(s, 2); const home = house(s, { x: Math.floor(late.pos.x) + 2, y: Math.floor(late.pos.y) });
+    const took = run(s, 40, () => { if (s.marches.size) expect(m.phase).toBe('march'); return !s.marches.size; });
+    expect(took).toBeLessThan(25); expect(home.hp).toBeLessThan(balance.buildings.house.hp); // it had a go at it all the same
+  });
+
+  it('one far behind still strikes whoever reaches it, and then catches up', () => {
+    const s = arena(), us = army(s, 0, { x: 20, y: 20 }, [12]), late = addUnit(s, 0, 'spearman', { x: 20, y: 48 }), m = startMarch(s, [...us, late], { x: 60, y: 10 }, 'base')!;
+    late.hp = 1e5; run(s, 1);
+    const foe = addUnit(s, 1, 'spearman', { x: late.pos.x + 0.9, y: late.pos.y }); foe.order = { t: 'attack', target: late.id };
+    step(s, []); expect(struck(s, [late])).toBe(true);
+    run(s, 15, () => !s.units.has(foe.id)); expect(s.units.has(foe.id)).toBe(false); expect(m.phase).toBe('march');
+    const gap = dist(late.pos, m.guide), at = { ...late.pos }; run(s, 1); expect(dist(late.pos, at)).toBeGreaterThan(1.5); expect(dist(late.pos, m.guide)).toBeLessThan(gap);
+  });
+
   it('a march that only moves does not stop to fight', () => {
     const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), goal = { x: 55, y: 30 }; foes(s, { x: 30, y: 30 }, 4); for (const u of us) u.hp = 1e5;
     const m = startMarch(s, us, goal, 'stand')!; run(s, 3);

@@ -72,6 +72,8 @@ export interface Balance {
     musterSeconds: number; musterReady: number;
     /** The guide waits while fewer than `keepReady` of them are within `keepWithin` tiles of their places. */
     keepReady: number; keepWithin: number;
+    /** Only those within this of the guide stop it for an enemy, and share what they see. */
+    shareWithin: number;
     /** A building further than this is marched on; seconds with no enemy in sight before falling in again; tiles from the Town Centre to where a retreat ends. */
     marchFrom: number; calmSeconds: number; rally: number;
     /** The roles from the front to the back, and those that go on the flanks. */

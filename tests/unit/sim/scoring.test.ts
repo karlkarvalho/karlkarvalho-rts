@@ -16,7 +16,7 @@ describe('losing the Town Centre', () => {
     const b = tc(s, 1), m = middle(b);
     b.hp = 1;
     addUnit(s, 0, 'knight', { x: m.x - 2.5, y: m.y }).order = { t: 'attack', target: b.id };
-    stepCombat(s); checkEnd(s);
+    stepCombat(s, new Map()); checkEnd(s);
     expect([...s.buildings.values()].some(x => x.owner === 1)).toBe(false);
     expect(unitsOf(s, 1)).toHaveLength(0);
     expect(s.players[1].alive).toBe(false);

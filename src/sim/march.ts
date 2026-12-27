@@ -28,7 +28,7 @@ export function startMarch(s: GameState, units: Unit[], goal: Vec, end: MarchEnd
   return m;
 }
 
-/** The enemies in sight of anyone in a march, on the way to its goal. */
+/** The enemies in sight of those with the guide of a march, on the way to its goal. */
 export interface Seen { units: Unit[]; buildings: Building[] }
 
 /**
@@ -60,8 +60,13 @@ export function stepMarches(s: GameState): Map<number, Seen> {
   return sights;
 }
 
-/** What anyone in a march can see to attack on the way, or null: whatever `look` could find for one of them, but not what stands at the goal. */
-function sightOf(s: GameState, m: March, us: Unit[]): Seen | null {
+/** True for a soldier near enough to the guide to fight as one with the rest: one far off never turns an army round. */
+export const withGuide = (m: March, u: Unit): boolean => dist(u.pos, m.guide) <= balance.formation.shareWithin;
+
+/** What those with the guide can see to attack on the way, or null: whatever `look` could find for one of them, but not what stands at the goal. */
+function sightOf(s: GameState, m: March, all: Unit[]): Seen | null {
+  const us = all.filter(u => withGuide(m, u));
+  if (!us.length) return null;
   const team = s.players[m.owner].team, seen: Seen = { units: [], buildings: [] };
   // Most of the map is far from all of them: a box round them rules it out at a glance.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

@@ -60,7 +60,7 @@
   "combat": { "vs_buildings": 0.25, "chase": 8, "prefer": 3 },
   "formation": { "min": 3, "spacing": 0.8, "row_gap": 1, "width": 8, "flank_files": 2, "pace": 0.9, "turn": 0.15,
     "muster_seconds": 8, "muster_ready": 0.8, "keep_ready": 0.6, "keep_within": 3,
-    "march_from": 10, "calm_seconds": 2, "rally": 6,
+    "share_within": 10, "march_from": 10, "calm_seconds": 2, "rally": 6,
     "rows": ["spearman", "archer", "ram", "catapult"], "flanks": ["knight"] },
   "trade": { "give": 100, "gold": 40, "at": "warehouse", "age": 1 },
   "relic": { "radius": 4, "seconds": 8, "gold_per_second": 1, "points_per_second": 0.5 },

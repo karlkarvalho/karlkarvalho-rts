@@ -7,7 +7,7 @@ import type { GameState, Unit, UnitKind } from '../../../src/sim/types';
 import { arena, unitsOf } from './helpers';
 
 const run = (s: GameState, seconds: number, until?: () => boolean): void => {
-  for (let i = 0; i < Math.round(seconds / TICK) && !until?.(); i++) { stepCombat(s); separate(s); s.tick++; }
+  for (let i = 0; i < Math.round(seconds / TICK) && !until?.(); i++) { stepCombat(s, new Map()); separate(s); s.tick++; }
 };
 const plain = { attack: false };
 
@@ -71,7 +71,7 @@ describe('catapults', () => {
     const c = addUnit(s, 0, 'catapult', { x: 20, y: 20 });
     const foes = [0, 0.6, 1.2].map(d => addUnit(s, 1, 'villager', { x: 27 + d, y: 20 })), far = addUnit(s, 1, 'villager', { x: 29.5, y: 20 }), friend = addUnit(s, 0, 'villager', { x: 27, y: 20.8 });
     c.order = { t: 'attack', target: foes[0].id };
-    stepCombat(s);
+    stepCombat(s, new Map());
     for (const f of foes) expect(f.hp).toBe(4);
     expect(far.hp).toBe(40);
     expect(friend.hp).toBe(40);
@@ -160,38 +160,38 @@ describe('preferred targets', () => {
   it('a spearman picks the knight over an archer just as near', () => {
     const s = arena(), u = at(s, 0, 'spearman', 30);
     at(s, 1, 'archer', 29); const knight = at(s, 1, 'knight', 31);
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(struck(s, u)).toEqual([knight.pos]);
   });
   it('but not one 4 tiles further', () => {
     const s = arena(), u = at(s, 0, 'spearman', 30);
     at(s, 1, 'archer', 28); at(s, 1, 'knight', 36);
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(u.pos.x).toBeLessThan(30); // walks to the archer, away from the knight
   });
   it('a knight picks a catapult over a spearman just as near', () => {
     const s = arena(), u = at(s, 0, 'knight', 30);
     at(s, 1, 'spearman', 31); const catapult = at(s, 1, 'catapult', 29);
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(struck(s, u)).toEqual([catapult.pos]);
   });
   it('a ram still goes for the building', () => {
     const s = arena(), u = at(s, 0, 'ram', 30);
     at(s, 1, 'spearman', 28); addBuilding(s, 1, 'house', { x: 34, y: 29 });
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(u.pos.x).toBeGreaterThan(30);
   });
   it('a soldier at rest strikes the enemy beside it, not leaving it for a preferred one past its leash', () => {
     const s = arena(), u = at(s, 0, 'spearman', 37);
     u.guard = { x: 30, y: 30 };
     const archer = at(s, 1, 'archer', 36.5); at(s, 1, 'knight', 39.8);
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(struck(s, u)).toEqual([archer.pos]);
   });
   it('a paladin is preferred by a berserker as a knight is', () => {
     const s = arena(), u = at(s, 0, 'berserker', 30);
     at(s, 1, 'archer', 29); const paladin = at(s, 1, 'paladin', 31);
-    stepCombat(s);
+    stepCombat(s, new Map());
     expect(struck(s, u)).toEqual([paladin.pos]);
   });
 });

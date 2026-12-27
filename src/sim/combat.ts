@@ -6,7 +6,7 @@ import { roleOf } from './civs';
 import { removeBuilding } from './construction';
 import { gapTo } from './economy';
 import { middle } from './map';
-import { keepPlace, type Seen } from './march';
+import { keepPlace, withGuide, type Seen } from './march';
 import { moveToward } from './movement';
 import { eliminate } from './scoring';
 import type { Building, BuildingKind, Cost, EntityId, GameState, PlayerId, Unit, UnitKind, Vec } from './types';
@@ -31,7 +31,7 @@ type Target = { unit: Unit; building?: undefined } | { unit?: undefined; buildin
 type Blows = Map<EntityId, { amount: number; by: PlayerId }>;
 
 /** One step of all fighting and marching; `sights` is what each march has in sight, from stepMarches. */
-export function stepCombat(s: GameState, sights: Map<number, Seen> = new Map()): void {
+export function stepCombat(s: GameState, sights: Map<number, Seen>): void {
   const blows: Blows = new Map(), units = [...s.units.values()], buildings = [...s.buildings.values()];
   for (const u of units) {
     u.cooldown = Math.max(0, u.cooldown - TICK);
@@ -134,7 +134,7 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
       // Whatever the march is doing, whoever sees an enemy fights: a place never holds anyone back.
       const t = look(s, u, units, buildings);
       if (t) { engage(s, u, t, units, buildings, blows); return; }
-      if (m.phase === 'fight') { // those behind go up to whom the others see
+      if (m.phase === 'fight' && withGuide(m, u)) { // the back lines go up to whom the others see; who is far off comes along first
         const seen = sights.get(m.id), far = seen && look(s, u, seen.units, seen.buildings, undefined, Infinity);
         if (far) moveToward(s, u, far.unit ? far.unit.pos : middle(far.building), 0);
         return;
