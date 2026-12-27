@@ -30,7 +30,15 @@ describe('the standing cast', () => {
   it('muitos dias de uma vez dão o mesmo que um a um', () => { const a = newCast(100), b = newCast(100); drift(a, 130); for (let d = 101; d <= 130; d++) drift(b, d); expect(a).toEqual(b); });
   it('escolhe entre os 5 de pontos mais próximos que não encontrou', () => {
     const c = newCast(100), by = [...c.members].sort((x, y) => Math.abs(x.points - 1100) - Math.abs(y.points - 1100)), met = by.slice(0, 3).map((m) => ({ id: m.id }));
-    for (let i = 0; i < 50; i++) expect(by.slice(3, 8)).toContain(pick(c, { points: 1100, counted: 9, met }, makeRng(i)));
+    const got = Array.from({ length: 50 }, (_, i) => pick(c, { points: 1100, counted: 9, met }, makeRng(i)));
+    for (const m of got) expect(by.slice(3, 8)).toContain(m);
+    expect(new Set(got).size).toBeGreaterThan(1);
+  });
+  it('já encontrou todos: volta aos mais próximos', () => {
+    const c = newCast(100), met = c.members.map((m) => ({ id: m.id }));
+    const by = [...c.members].sort((x, y) => Math.abs(x.points - 1100) - Math.abs(y.points - 1100));
+    expect(by.slice(0, 5)).toContain(pick(c, { points: 1100, counted: 9, met }, makeRng(1)));
+    expect(pick(c, { points: 1100, counted: 0, met }, makeRng(1)).level).toBe(0);
   });
   it('a primeira partida de sempre é contra a força 0', () => { for (let i = 0; i < 20; i++) expect(pick(newCast(100), { points: 1000, counted: 0, met: [] }, makeRng(i)).level).toBe(0); });
 });
