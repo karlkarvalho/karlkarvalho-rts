@@ -405,6 +405,20 @@ describe('the points of a match', () => {
   });
 });
 
+describe('leaving the table', () => {
+  const unplaced = { points: ranking.start, league: null, left: ranking.placement, next: null };
+  it('wipes what is kept of them, who start again as new', () => {
+    const { l, book, f: [a] } = table([], [rec({ points: 1300 })]); a.say({ t: 'forget' });
+    expect(a.last('forgot')).toEqual({ t: 'forgot' }); expect(book.forgotten).toEqual([keyFor(a.token)]);
+    l.gone(a); expect(a.back().last('hi')!.rank).toEqual(unplaced);
+  });
+  it('is not done in the middle of a search or of a match', () => {
+    const { l, book, f: [a] } = table([5], [rec({ points: 1300 })]);
+    const refused = (): void => { const had = a.heard.length; a.say({ t: 'forget' }); expect(a.heard).toHaveLength(had); expect(book.forgotten).toEqual([]); expect(book.of(keyFor(a.token))!.points).toBe(1300); };
+    seek(a); refused(); wait(l, 5 * SECOND); expect(a.last('go')).toBeDefined(); refused();
+  });
+});
+
 describe('the server itself', () => {
   it('survives any nonsense, and does nothing for whoever has not said who they are', () => {
     const l = lobby(), heard: ToPage[] = [], line: Line = { send: m => { heard.push(m); }, close() {} };
@@ -448,7 +462,8 @@ describe('a rematch', () => {
   });
 });
 
-describe('a rematch against the cast', () => {
+// Hundreds of matches to a test: long on a busy machine.
+describe('a rematch against the cast', { timeout: 30_000 }, () => {
   const SEEDS = 200, goes = (f: Friend) => f.heard.filter(m => m.t === 'go');
   /** Somebody who has just resigned to one of the cast, all of it drawn from `seed`. */
   function after(seed: number) {

@@ -39,6 +39,7 @@ interface Rematch { two: [Person, Person | Stock]; want: Set<Person | Stock>; wa
 interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; stock: Stock | null; loads: number; early: Set<number>; room: Room | null; mode: Mode }
 /** One side of a match to come: a person, one of the cast, or a room's own computer. */
 interface Side { who: Person | null; stock?: Stock; name: string; team: number }
+const isStock = (o: Person | Stock): o is Stock => 'level' in o;
 interface Member { who: Person; ready: boolean; team: number }
 /** The host is the first member who is here, so that a room never waits for one who is not. */
 interface Room { code: string; mode: Mode; members: Member[]; bots: number; count: number | null; told: number | null; playing: Playing | null }
@@ -152,23 +153,23 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     g.who.forEach((p, i) => { const { why } = moved[i]; if (p) tell(p, { t: 'rated', before: before[i]!, after: after[i]!, ...(why ? { why } : {}) }); });
   }
   /** No rematch with whoever leaves, and the other is told. */
-  function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) if (!('level' in o)) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
+  function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) if (!isStock(o)) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
   function again(p: Person): void {
     const x = p.rematch; if (!x) { if (!p.playing) tell(p, { t: 'alone' }); return; } if (x.want.has(p)) return;
     wish(x, p);
-    if (p.rematch && 'level' in x.two[1]) { const { agrees, leaves } = asked(rng); x.wants = now + agrees; x.leaves = now + leaves; }
+    if (p.rematch && isStock(x.two[1])) { const { agrees, leaves } = asked(rng); x.wants = now + agrees; x.leaves = now + leaves; }
   }
   /** One of the two wants another: it begins if both do, or else the other is told. */
   function wish(x: Rematch, by: Person | Stock): void {
     x.want.add(by);
-    const all = x.two.filter(o => !('level' in o)) as Person[];
+    const all = x.two.filter(o => !isStock(o)) as Person[];
     if (x.want.size < 2) { for (const o of all) if (o !== by) tell(o, { t: 'wants' }); return; }
     for (const o of all) o.rematch = null;
     pair(...x.two);
   }
   /** What one of the cast does by now about a rematch with them. */
   function respond(p: Person): void {
-    const x = p.rematch, o = x?.two[1]; if (!x || !o || !('level' in o)) return;
+    const x = p.rematch, o = x?.two[1]; if (!x || !o || !isStock(o)) return;
     if (now >= x.wants - SLACK) { x.wants = Infinity; wish(x, o); } else if (now >= x.leaves - SLACK) { p.rematch = null; tell(p, { t: 'alone' }); }
   }
   function speak(p: Person, what: unknown, at: unknown): void {
@@ -219,7 +220,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   }
   /** The two in either order, so that a place says nothing of who waited, or for whom. */
   function pair(p: Person, o: Person | Stock): void {
-    const two = [{ who: p, name: p.name }, 'level' in o ? { who: null, stock: o, name: o.name } : { who: o, name: o.name }];
+    const two = [{ who: p, name: p.name }, isStock(o) ? { who: null, stock: o, name: o.name } : { who: o, name: o.name }];
     if (rng() < 0.5) two.reverse();
     begin(two.map((x, team) => ({ ...x, team })), 'free', null);
   }
@@ -296,6 +297,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
       } break;
       case 'bots': if (r && host && r.mode === 'free') { r.bots = Math.max(0, Math.min(data.seats - r.members.length, r.bots + (m.add === true ? 1 : -1))); unsettle(r); show(r); } break;
       case 'drop': if (r && host) { const x = r.members.find(y => y.who.id === m.id); if (x && !x.who.line) part(x.who); } break;
+      // Not while a match is on, or on its way: its points would bring them back.
+      case 'forget': if (!p.playing && !p.looking) { book.forget(p.key); tell(p, { t: 'forgot' }); } break;
       case 'find': find(p); break;
       case 'stop': if (!p.playing) { p.looking = false; tell(p, { t: 'stopped' }); } break;
       case 'loaded': loaded(p); break;
