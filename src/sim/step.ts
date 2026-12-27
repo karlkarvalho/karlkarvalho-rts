@@ -9,6 +9,7 @@ import { stepMarches } from './march';
 import { separate } from './movement';
 import { stepProduction } from './production';
 import { stepFortune } from './fortune';
+import { stepHeal } from './heal';
 import { stepRelic } from './relic';
 import { checkEnd } from './scoring';
 import type { Command, GameState, PlayerId, Reason } from './types';
@@ -33,6 +34,7 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   stepConstruction(s);
   stepEconomy(s);
   stepCombat(s, stepMarches(s));
+  stepHeal(s);
   separate(s);
   stepFortune(s);
   stepRelic(s);
