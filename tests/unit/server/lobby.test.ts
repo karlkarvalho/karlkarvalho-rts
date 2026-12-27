@@ -394,10 +394,14 @@ describe('the points of a match', () => {
     const { l, book, a, b } = duo(rec(), rec()); l.gone(b); wait(l, 1); l.gone(a); wait(l, 179.5 * SECOND); expect(of(book, b).counted).toBe(20); wait(l, 5 * SECOND);
     expect(l.size).toMatchObject({ matches: 0, people: 0 }); expect(book.changed().recs.filter(x => x.rec.counted > 20).map(x => x.key)).toEqual([keyFor(b.token)]);
   });
-  it('stay as they were for both when one of them could not be read', () => {
+  it('stay as they were for a player who could not be read, and for the cast against them', () => {
     const { l, a, foe: m } = solo(undefined), was = m.points; wait(l, 130 * SECOND); finish(l, a, 'resign');
     const [x] = told(a); expect(told(a)).toHaveLength(1); expect(x.why).toBe('off'); expect(x.after).toEqual(x.before); expect(m.points).toBe(was);
-    const two = duo(rec(), undefined); finish(two.l, two.b, 'resign'); expect(told(two.a)).toEqual([{ t: 'rated', before: standing(rec()), after: standing(rec()), why: 'off' }]); expect(told(two.b)[0].why).toBe('off'); expect(of(two.book, two.a)).toMatchObject({ points: 1000, counted: 20 });
+  });
+  it('move as usual for a player whose opponent could not be read, with no word of it', () => {
+    const { l, book, a, b } = duo(rec(), undefined); wait(l, 130 * SECOND); finish(l, b, 'resign'); const { points } = of(book, a); expect(points).toBeGreaterThan(1000);
+    expect(told(a)).toEqual([{ t: 'rated', before: standing(rec()), after: standing(rec({ points })) }]);
+    const [y] = told(b); expect(told(b)).toHaveLength(1); expect(y.why).toBe('off'); expect(y.after).toEqual(y.before);
   });
 });
 

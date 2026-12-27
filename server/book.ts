@@ -18,7 +18,7 @@ export interface Book {
   drop(key: string): void;
   /** Its `day` is today. */
   readonly cast: CastDoc;
-  /** Writes down a finished match; each side is a person's key or the id of one of the cast. */
+  /** Writes down a finished match; each side is a person's key or the id of one of the cast. `off` is only for whoever could not be read, and for the cast against them. */
   end(a: string, b: string, e: Ended): [Moved, Moved];
   /** What has changed since last asked, to be kept: copies. */
   changed(): { recs: { key: string; rec: Rec }[]; cast: boolean };
@@ -38,6 +38,8 @@ export function createBook(cast: CastDoc, day: number): Book {
     const m = members.get(id); if (m) return { id, points: m.points, counted: data.placement, met: [], weight: data.weight.cast };
     const r = recs.get(id); return r ? { id, points: r.points, counted: r.counted, met: r.met } : null;
   };
+  /** Stands in for a person who could not be read. */
+  const unread = (id: string): Side => ({ id, points: data.start, counted: data.placement, met: [] });
   const unforget = (key: string): void => { const i = forgotten.indexOf(key); if (i >= 0) forgotten.splice(i, 1); };
   function write(id: string, other: string, x: Moved, on: number): void {
     const m = members.get(id); if (m) { if (x.counts) { m.points = x.points; castMoved = true; } return; }
@@ -61,10 +63,13 @@ export function createBook(cast: CastDoc, day: number): Book {
     of: key => recs.get(key) ?? null,
     drop(key) { recs.delete(key); },
     end(a, b, e) {
-      const x = sideOf(a), y = sideOf(b);
-      if (!x || !y) { const off = (s: Side | null): Moved => ({ points: s?.points ?? data.start, counts: false, won: false, why: 'off' }); return [off(x), off(y)]; }
-      const moved = settle([x, y], e);
-      write(a, b, moved[0], e.day); write(b, a, moved[1], e.day);
+      const x = sideOf(a), y = sideOf(b), off = (s: Side | null): Moved => ({ points: s?.points ?? data.start, counts: false, won: false, why: 'off' });
+      // One of the cast stays put against somebody who could not be read, and so do two such.
+      if ((!x && (!y || members.has(b))) || (!y && members.has(a))) return [off(x), off(y)];
+      // A person moves as usual: `off` would tell them that their opponent was a person too.
+      const moved = settle([x ?? unread(a), y ?? unread(b)], e);
+      if (x) write(a, b, moved[0], e.day); else moved[0] = off(x);
+      if (y) write(b, a, moved[1], e.day); else moved[1] = off(y);
       return moved;
     },
     changed() {

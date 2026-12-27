@@ -35,11 +35,17 @@ describe('the book', () => {
     b.end('a', 'b', ended()); const { recs } = b.changed(); expect(b.changed()).toEqual({ recs: [], cast: false });
     b.end('a', 'b', ended()); expect(recs[0].rec.counted).toBe(21);
   });
-  it('counts nothing for anyone when one of them could not be read', () => {
-    const b = book({ a: undefined, b: rec() }), before = pointsOf(b); expect(b.of('a')).toBeNull();
-    for (const other of ['b', 'c3']) for (const m of b.end('a', other, ended())) expect(m).toMatchObject({ counts: false, won: false, why: 'off' });
-    expect(b.end('b', 'a', ended())[0].points).toBe(1000);
-    expect(b.of('b')).toEqual(rec()); expect(pointsOf(b)).toEqual(before); expect(b.changed()).toEqual({ recs: [], cast: false });
+  it('counts nothing for whoever could not be read, nor for one of the cast against them', () => {
+    const b = book({ a: undefined, d: undefined }), before = pointsOf(b); expect(b.of('a')).toBeNull();
+    for (const other of ['d', 'c3']) for (const m of [...b.end('a', other, ended()), ...b.end(other, 'a', ended())]) expect(m).toMatchObject({ counts: false, won: false, why: 'off' });
+    expect(pointsOf(b)).toEqual(before); expect(b.changed()).toEqual({ recs: [], cast: false }); expect(b.of('a')).toBeNull();
+  });
+  it('counts as usual for a person whose opponent could not be read, as if that one had the points of the start', () => {
+    const off = { points: data.start, counts: false, won: false, why: 'off' }, b = book({ a: undefined, b: rec({ points: 1100 }) }), known = book({ a: rec({ points: data.start }), b: rec({ points: 1100 }) });
+    expect(b.end('b', 'a', ended())).toEqual([known.end('b', 'a', ended())[0], off]); expect(b.end('a', 'b', ended())[0]).toEqual(off);
+    expect(b.of('b')).toMatchObject({ counted: 22, won: 8, met: [{ id: 'a', day: DAY }, { id: 'a', day: DAY }] }); expect(b.of('a')).toBeNull();
+    expect(b.changed()).toMatchObject({ recs: [{ key: 'b' }], cast: false });
+    b.end('b', 'a', ended()); const { points } = b.of('b')!; expect(b.end('b', 'a', ended())).toEqual([{ points, counts: false, won: false, why: 'same' }, off]);
   });
   it('starts somebody new, and keeps nothing of them until a match counts', () => {
     const b = book({ a: null, b: rec() }); expect(b.of('a')).toMatchObject({ points: data.start, counted: 0, won: 0, met: [] });
