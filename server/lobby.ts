@@ -6,6 +6,7 @@ import opponents from '../data/opponents.json' with { type: 'json' };
 import ranking from '../data/ranking.json' with { type: 'json' };
 import { cleanName } from '../src/net/names';
 import { cleanLook, type Look, PLAIN } from '../src/net/look';
+import { asked, unasked } from '../src/net/rematch';
 import { type League, type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type Standing, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
 import { CIVS, cleanCiv } from '../src/sim/civs';
@@ -30,12 +31,12 @@ export interface Lobby {
 
 /** `since` and `until`: when the search they are in began, and when it has lasted enough. */
 interface Person { id: number; token: string; key: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number }
-/** Two who have just played each other, and which of them want another. */
-interface Rematch { two: [Person, Person]; want: Set<Person> }
+/** Two who have just played each other, and which of them want another. `wants` and `leaves`: when one of the cast will. */
+interface Rematch { two: [Person, Person | Stock]; want: Set<Person | Stock>; wants: number; leaves: number }
 /** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
- * `loads`: when one of the cast has the match on its screen; `early`: those who had it before that.
+ * `stock`: the one of the cast in it, if any; `loads`: when one of the cast has the match on its screen; `early`: those who had it before that.
  * `scored`: its points are in the book, and nothing that comes later moves them. */
-interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; loads: number; early: Set<number>; room: Room | null; mode: Mode }
+interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; stock: Stock | null; loads: number; early: Set<number>; room: Room | null; mode: Mode }
 /** One side of a match to come: a person, one of the cast, or a room's own computer. */
 interface Side { who: Person | null; stock?: Stock; name: string; team: number }
 interface Member { who: Person; ready: boolean; team: number }
@@ -114,11 +115,11 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     const who = sides.map(x => x.who);
     if (matches.size >= data.matches) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
     const rated = !room; // whoever has no room met by Jogar
-    const seed = 1 + Math.floor(rng() * 2147483000), seats = sides.map(seat);
+    const seed = 1 + Math.floor(rng() * 2147483000), seats = sides.map(seat), stock = sides.find(x => x.stock)?.stock ?? null;
     const playing: Playing = {
       id: ids++, match: createMatch({ seed, rated, seats: seats.map(x => x.plays) }), room, mode, rated, scored: false,
       who, ids: seats.map(x => x.id), names: seats.map(x => x.name), looks: seats.map(x => x.look), leagues: seats.map(x => x.league),
-      loads: sides.some(x => x.stock) ? now + soonest + rng() * (latest - soonest) : now, early: new Set(),
+      stock, loads: stock ? now + soonest + rng() * (latest - soonest) : now, early: new Set(),
     };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
@@ -151,12 +152,24 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     g.who.forEach((p, i) => { const { why } = moved[i]; if (p) tell(p, { t: 'rated', before: before[i]!, after: after[i]!, ...(why ? { why } : {}) }); });
   }
   /** No rematch with whoever leaves, and the other is told. */
-  function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
+  function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) if (!('level' in o)) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
   function again(p: Person): void {
     const x = p.rematch; if (!x) { if (!p.playing) tell(p, { t: 'alone' }); return; } if (x.want.has(p)) return;
-    x.want.add(p);
-    if (x.want.size < 2) { for (const o of x.two) if (o !== p) tell(o, { t: 'wants' }); return; }
-    const [a, b] = x.two; a.rematch = b.rematch = null; begin([a, b].map((who, team) => ({ who, name: who.name, team })), 'free', null);
+    wish(x, p);
+    if (p.rematch && 'level' in x.two[1]) { const { agrees, leaves } = asked(rng); x.wants = now + agrees; x.leaves = now + leaves; }
+  }
+  /** One of the two wants another: it begins if both do, or else the other is told. */
+  function wish(x: Rematch, by: Person | Stock): void {
+    x.want.add(by);
+    const all = x.two.filter(o => !('level' in o)) as Person[];
+    if (x.want.size < 2) { for (const o of all) if (o !== by) tell(o, { t: 'wants' }); return; }
+    for (const o of all) o.rematch = null;
+    pair(...x.two);
+  }
+  /** What one of the cast does by now about a rematch with them. */
+  function respond(p: Person): void {
+    const x = p.rematch, o = x?.two[1]; if (!x || !o || !('level' in o)) return;
+    if (now >= x.wants - SLACK) { x.wants = Infinity; wish(x, o); } else if (now >= x.leaves - SLACK) { p.rematch = null; tell(p, { t: 'alone' }); }
   }
   function speak(p: Person, what: unknown, at: unknown): void {
     const g = p.playing; if (!g || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
@@ -185,7 +198,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     matches.delete(g);
     if (!g.room && state.result) {
       const here = g.who.filter(p => p?.line) as Person[];
-      if (here.length === 2) { const x: Rematch = { two: [here[0], here[1]], want: new Set() }; for (const p of here) p.rematch = x; } else for (const p of here) tell(p, { t: 'alone' });
+      const [p, o = g.stock] = here, { asks, leaves } = g.stock ? unasked(rng) : { asks: Infinity, leaves: Infinity };
+      if (p && o) { const x: Rematch = { two: [p, o], want: new Set(), wants: now + asks, leaves: now + leaves }; for (const q of here) q.rematch = x; } else if (p) tell(p, { t: 'alone' });
     }
     for (const p of g.who) if (p) { p.playing = null; if (!state.result) tell(p, { t: 'left' }); }
     if (g.room) { g.room.playing = null; unsettle(g.room); show(g.room); }
@@ -307,6 +321,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
         const at = places(r), called = names(r);
         if (begin(at.map((x, i) => ({ who: x.member?.who ?? null, name: called[i], team: x.team })), r.mode, r)) show(r); else { unsettle(r); show(r); }
       }
+      for (const p of people.values()) respond(p);
       search();
       for (const p of [...people.values()]) if (!p.line && (p.absent += TICK) >= data.holdSeat && !p.playing) { part(p); people.delete(p.token); book.drop(p.key); }
     },
