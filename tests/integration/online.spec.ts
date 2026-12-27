@@ -78,7 +78,7 @@ test('two friends side by side in teams, and one gives up', async ({ browser }) 
   await expect(a.locator('.team')).toHaveCount(2); await a.screenshot({ path: `${SHOTS}/21-sala-equipas.png` });
   await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
   const shared = await a.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.some(u => u.owner === 1) && !v.units.some(u => u.owner > 1); }); expect(shared).toBe(true);
-  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(button(b, 'Mensagens')).toBeEnabled({ timeout: 4000 }); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
+  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(button(b, 'Mensagens')).toBeEnabled({ timeout: 4000 }); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); for (const p of [a, b]) await expect(p.locator('.heard button.word')).toHaveCount(1); // with the place, for both await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
   await button(a, 'Mensagens').click(); for (const w of [844, 667]) { await a.setViewportSize({ width: w, height: 375 }); await expect(button(a, 'Bom jogo!')).toBeInViewport({ ratio: 1 }); } await a.setViewportSize({ width: 844, height: 390 }); await a.waitForTimeout(600); await a.screenshot({ path: `${SHOTS}/37-mensagens.png` }); await button(a, 'Fechar').first().click();
   await giveUp(b); await expect(b.getByText('Desististe da partida')).toBeVisible(); await button(b, 'Voltar à sala').click(); await expect(b.getByText(/ainda decorre/)).toBeVisible();
   const before = (await view(a)).tick; await expect.poll(async () => (await view(a)).tick).toBeGreaterThan(before + 5); expect((await view(a)).result).toBeNull();
@@ -108,8 +108,23 @@ test('a match that ends while a friend is away leaves them in the room, not in a
 test('a short break in the line does not stop the match', async ({ browser }) => {
   test.setTimeout(90_000);
   const b = await phone(browser, 'Bruno'), line = await wired(b); await b.goto(home); const a = await phone(browser, 'Rita'); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]); await inMatch(a, b);
-  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible(); line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 });
+  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible();
+  await button(b, 'Mensagens').click(); await button(b, 'Boa sorte!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(b.locator('.heard .word')).toHaveCount(0); // nobody would get it
+  line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 }); for (const p of [a, b]) await expect(p.locator('.heard .word')).toHaveCount(0);
   const gap = async (): Promise<number> => Math.abs((await view(a)).tick - (await view(b)).tick); await expect.poll(gap).toBeLessThan(8);
+});
+
+test('what a player says shows at once, before the server answers, and only once', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]), held: (() => void)[] = [];
+  // The server's word on what was said waits here until it is let through.
+  await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); far.onMessage(m => { if (String(m).includes('"said"')) held.push(() => ws.send(m)); else ws.send(m); }); });
+  await a.goto(home); await button(a, 'Jogar').click(); await button(b, 'Jogar').click(); await inMatch(a, b);
+  await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard .word')).toHaveText(['RitaBoa sorte!'], { timeout: 1500 });
+  await expect(b.locator('.heard .word')).toHaveText(['RitaBoa sorte!']); await expect.poll(() => held.length).toBe(1);
+  held[0](); await a.waitForTimeout(400); await expect(a.locator('.heard .word')).toHaveText(['RitaBoa sorte!'], { timeout: 1 }); await expect(b.locator('.heard .word')).toHaveCount(1);
+  // What the other says still comes by the server.
+  await button(b, 'Mensagens').click(); await button(b, 'Bom jogo!').click(); await expect.poll(() => held.length).toBe(2); held[1](); await expect(a.locator('.heard')).toContainText('BrunoBom jogo!');
 });
 
 test('an order shows its effect at once, and stays', async ({ browser }) => {
