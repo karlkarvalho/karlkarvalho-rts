@@ -32,8 +32,9 @@ export interface Lobby {
 interface Person { id: number; token: string; key: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number }
 /** Two who have just played each other, and which of them want another. */
 interface Rematch { two: [Person, Person]; want: Set<Person> }
-/** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away. */
-interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; room: Room | null; mode: Mode }
+/** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
+ * `loads`: when one of the cast has the match on its screen; `early`: those who had it before that. */
+interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; loads: number; early: Set<number>; room: Room | null; mode: Mode }
 /** One side of a match to come: a person, one of the cast, or a room's own computer. */
 interface Side { who: Person | null; stock?: Stock; name: string; team: number }
 interface Member { who: Person; ready: boolean; team: number }
@@ -42,7 +43,7 @@ interface Room { code: string; mode: Mode; members: Member[]; bots: number; coun
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no code ever spells a word
 const TEAM = data.seats / 2;
-const { queue } = ranking, { shortest, longest } = opponents.wait, SLACK = 1e-6; // tenths of a second do not add up exactly
+const { least } = ranking.queue, [soonest, latest] = ranking.cast.loads, { shortest, longest } = opponents.wait, SLACK = 1e-6; // tenths of a second do not add up exactly
 
 /** Makes an empty server; `rng` gives numbers from 0 to 1. */
 export function createLobby(rng: () => number = Math.random, book: Book = createBook(newCast(0), 0)): Lobby {
@@ -103,8 +104,10 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (matches.size >= data.matches) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
     const rated = !room; // whoever has no room met by Jogar
     const match = createMatch({ seed: 1 + Math.floor(rng() * 2147483000), rated, seats: sides.map(x => ({ team: x.team, bot: !x.who, civ: (x.who ?? x.stock)?.civ ?? CIVS[Math.floor(rng() * CIVS.length)], level: x.stock?.level })) });
-    const leagues = sides.map(x => { const own = x.who && book.of(x.who.key); return x.stock ? leagueOf(x.stock.points) : own ? standing(own).league : null; });
-    const playing: Playing = { id: ids++, match, who, ids: sides.map(x => x.who?.key ?? x.stock?.id ?? ''), names: sides.map(x => x.name), looks: sides.map(x => (x.who ?? x.stock)?.look ?? PLAIN), leagues, rated, room, mode };
+    // Somebody still to be placed shows one too: the cast is always placed, so none at all would mean a person.
+    const leagues = sides.map(x => { const own = x.stock ?? (x.who && recordOf(x.who)); return own && leagueOf(own.points); });
+    const loads = sides.some(x => x.stock) ? now + soonest + rng() * (latest - soonest) : now;
+    const playing: Playing = { id: ids++, match, who, ids: sides.map(x => x.who?.key ?? x.stock?.id ?? ''), names: sides.map(x => x.name), looks: sides.map(x => (x.who ?? x.stock)?.look ?? PLAIN), leagues, rated, loads, early: new Set(), room, mode };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
     return true;
@@ -114,6 +117,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     tell(p, { t: 'go', id: g.id, me, players: g.names.map((name, i) => ({ name, team: g.match.state.players[i].team, look: g.looks[i], civ: g.match.state.players[i].civ, league: g.leagues[i] })), friends: !!g.room, mode: g.mode });
     news(p);
   }
+  function rejoin(p: Person): void { const g = p.playing!; g.match.back(g.who.indexOf(p)); invite(p); }
   function news(p: Person): void { const g = p.playing!, n = p.line && g.match.news(g.who.indexOf(p)); if (n) tell(p, { t: 's', ...n }); }
   function quit(p: Person): void {
     const g = p.playing; if (!g) return;
@@ -133,8 +137,13 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     const by = g.who.indexOf(p), team = g.match.state.players[by].team, plan = PLAN.includes(what as Saying), where = POINTING.includes(what as Saying) ? point(at) : null;
     g.who.forEach((o, i) => { if (o && (!plan || g.match.state.players[i].team === team)) tell(o, { t: 'said', by, what: what as Saying, ...(where ? { at: where } : {}) }); });
   }
+  /** They have the match on the screen; the match hears of it once one of the cast would have too. */
+  function loaded(p: Person): void { const g = p.playing; if (!g) return; const at = g.who.indexOf(p); if (now < g.loads - SLACK) g.early.add(at); else g.match.loaded(at); }
   function play(g: Playing): void {
-    g.match.step();
+    const loading = now < g.loads - SLACK;
+    if (!loading) { for (const at of g.early) g.match.loaded(at); g.early.clear(); }
+    // A match starts without whoever is away, but not before the cast has loaded.
+    if (!loading || !g.who.some(p => p && !p.line)) g.match.step();
     const { state } = g.match;
     g.who.forEach((p, i) => {
       if (!p) return;
@@ -155,27 +164,32 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   // Jogar ------------------------------------------------------------------------------------
   /** What the search goes by. Whoever could not be read is taken for somebody in the middle, who has played before. */
   const recordOf = (p: Person): { points: number; counted: number; met: { id: string }[] } => book.of(p.key) ?? { points: ranking.start, counted: ranking.placement, met: [] };
-  function find(p: Person): void { part(p); p.looking = true; p.since = now; p.until = now + shortest + rng() * (longest - shortest); }
+  function find(p: Person): void {
+    // Their page missed the start: it is told again, whole.
+    if (p.playing) { rejoin(p); return; }
+    part(p); p.looking = true; p.since = now; p.until = now + shortest + rng() * (longest - shortest);
+  }
   /** The two in either order, so that a place says nothing of who waited, or for whom. */
   function pair(p: Person, o: Person | Stock): void {
     const two = [{ who: p, name: p.name }, 'level' in o ? { who: null, stock: o, name: o.name } : { who: o, name: o.name }];
     if (rng() < 0.5) two.reverse();
     begin(two.map((x, team) => ({ ...x, team })), 'free', null);
   }
-  /** Brings together those who look, whoever has waited longest first, and at the end of a wait gives one of the cast. */
+  /**
+   * At the end of each wait, brings whoever waited together with the nearest in points of those who came later, or
+   * gives one of the cast. Never sooner: how long it took would say which of the two it was.
+   */
   function search(): void {
     const all = [...people.values()].filter(p => p.looking).sort((a, b) => a.since - b.since);
     all.forEach((p, i) => {
-      if (!p.looking) return; // someone before them took them
-      const me = recordOf(p), done = now >= p.until - SLACK, ripe = (o: Person): boolean => now - o.since >= queue.least - SLACK;
+      if (!p.looking || now < p.until - SLACK) return; // someone before them took them, or it is not time yet
+      const me = recordOf(p), gap = (o: Person): number => Math.abs(recordOf(o).points - me.points);
       // Nobody's first match ever is against a person.
-      const others = me.counted ? all.slice(i + 1).filter(o => o.looking && recordOf(o).counted) : [], gap = (o: Person): number => Math.abs(recordOf(o).points - me.points);
-      // From five seconds on the points may be further and further apart; at the end of the wait, as far as they like.
-      const reach = done ? Infinity : queue.close * (p.until - p.since - queue.least) / (p.until - now);
-      const near = ripe(p) ? others.filter(o => ripe(o) && gap(o) <= reach).sort((a, b) => gap(a) - gap(b))[0] : undefined;
+      const others = me.counted ? all.slice(i + 1).filter(o => o.looking && recordOf(o).counted) : [];
+      const near = others.filter(o => now - o.since >= least - SLACK).sort((a, b) => gap(a) - gap(b))[0];
       if (near) pair(p, near);
       // Waits a little more for whoever came late, but never longer than a wait may be.
-      else if (done && !others.some(o => o.since + queue.least <= p.since + longest + SLACK)) pair(p, pick(book.cast, me, rng));
+      else if (!others.some(o => o.since + least <= p.since + longest + SLACK)) pair(p, pick(book.cast, me, rng));
     });
   }
 
@@ -201,10 +215,11 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     p.line = line; p.absent = 0; lines.set(line, p);
     hello(p);
     const { room, playing } = p;
-    if (typeof m.then === 'object' && m.then !== null && (m.then as { t?: unknown }).t !== 'hi') hear(line, m.then);
+    const then = typeof m.then === 'object' && m.then !== null ? (m.then as { t?: unknown }).t : 'hi';
+    if (then !== 'hi' && !(then === 'find' && playing)) hear(line, m.then);
     // Not gone elsewhere: back to where they were.
     if (p.room && p.room === room) show(p.room);
-    if (p.playing && p.playing === playing) { p.playing.match.back(p.playing.who.indexOf(p)); invite(p); }
+    if (p.playing && p.playing === playing) rejoin(p);
   }
 
   function hear(line: Line, raw: unknown, key?: string): void {
@@ -238,7 +253,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
       case 'drop': if (r && host) { const x = r.members.find(y => y.who.id === m.id); if (x && !x.who.line) part(x.who); } break;
       case 'find': find(p); break;
       case 'stop': if (!p.playing) { p.looking = false; tell(p, { t: 'stopped' }); } break;
-      case 'loaded': if (p.playing) p.playing.match.loaded(p.playing.who.indexOf(p)); break;
+      case 'loaded': loaded(p); break;
       case 'do': if (p.playing) p.playing.match.order(p.playing.who.indexOf(p), m.n as number, m.c); break;
     }
   }

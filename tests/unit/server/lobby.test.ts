@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import online from '../../../data/online.json' with { type: 'json' };
+import ranking from '../../../data/ranking.json' with { type: 'json' };
 import { type Book, createBook } from '../../../server/book';
 import { newCast } from '../../../server/cast';
 import { createLobby, type Line, type Lobby } from '../../../server/lobby';
@@ -26,7 +27,9 @@ class Friend implements Line {
   get names(): string[] { return this.room.seats.map(s => s.name); }
 }
 const token = (n: number): string => `chave-de-teste-${n}-0000`;
-const lobby = (): Lobby => createLobby(makeRng(3));
+/** What the lobbies of these tests draw next, before their own luck. */
+const draws: number[] = [];
+const lobby = (): Lobby => { const usual = makeRng(3); return createLobby(() => draws.shift() ?? usual()); };
 const wait = (l: Lobby, steps: number): void => { for (let i = 0; i < steps; i++) l.tick(); };
 /** So many friends in one room, the first its host. */
 function party(n: number): { l: Lobby; f: Friend[] } {
@@ -37,7 +40,7 @@ function party(n: number): { l: Lobby; f: Friend[] } {
 const begin = (l: Lobby, f: Friend[]): void => { for (const x of f) x.say({ t: 'ready', on: true }); wait(l, 4 * SECOND); for (const x of f) x.say({ t: 'loaded' }); wait(l, 1); };
 const seek = (f: Friend): Friend => f.say({ t: 'find' });
 /** Two look for an opponent at once, and find each other. */
-const meet = (l: Lobby, a: Friend, b: Friend): void => { seek(a); seek(b); wait(l, 5.2 * SECOND); expect(a.last('go')!.id).toBe(b.last('go')!.id); };
+const meet = (l: Lobby, a: Friend, b: Friend): void => { draws.push(0, 0.9); seek(a); seek(b); wait(l, 5.2 * SECOND); expect(a.last('go')!.id).toBe(b.last('go')!.id); };
 const teams = (r: RoomView): string[] => [0, 1].map(t => r.seats.filter(s => s.team === t).map(s => s.bot ? 'bot' : s.name).join('+'));
 
 describe('a room of friends', () => {
@@ -184,7 +187,7 @@ describe('the search, by the server alone', () => {
   function table(waits: number[], known: (Rec | null | undefined)[]): { l: Lobby; book: Book; f: Friend[] } {
     const drawn = waits.map(w => (w - 5) / 6), usual = makeRng(3), book = createBook(newCast(0), 0);
     known.forEach((r, i) => { book.learn(keyFor(token(i)), r); });
-    const l = createLobby(() => drawn.shift() ?? usual(), book);
+    const l = createLobby(() => draws.shift() ?? drawn.shift() ?? usual(), book);
     return { l, book, f: known.map((_, i) => new Friend(l, token(i), `Amigo${i}`)) };
   }
   /** Seconds until they have an opponent, from now. */
@@ -204,8 +207,21 @@ describe('the search, by the server alone', () => {
     }
     expect([...orders].sort()).toEqual([0, 1]);
   });
-  it('brings together two who look at once, not before five seconds', () => {
-    const { l, f: [a, b] } = table([6, 9], [rec(), rec()]); seek(a); seek(b); expect(until(l, a)).toBe(5); expect(foe(a).name).toBe('Amigo1'); expect(foe(b).name).toBe('Amigo0'); expect(l.size.matches).toBe(1);
+  it('brings together two who look at once when the wait of the first is over', () => {
+    const { l, f: [a, b] } = table([6, 9], [rec(), rec()]); seek(a); seek(b); expect(until(l, a)).toBe(6); expect(foe(a).name).toBe('Amigo1'); expect(foe(b).name).toBe('Amigo0'); expect(l.size.matches).toBe(1);
+  });
+  it('takes as long to find a person as to find one of the cast', () => {
+    const took: number[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const book = createBook(newCast(0), 0); for (const i of [0, 1]) book.learn(keyFor(token(i)), rec());
+      const l = createLobby(makeRng(seed), book), [a, b] = [0, 1].map(i => seek(new Friend(l, token(i), `Amigo${i}`))), t = until(l, a);
+      if (foe(a).name === 'Amigo1') { took.push(t); expect(b.last('go')!.id).toBe(a.last('go')!.id); }
+    }
+    expect(took.length).toBeGreaterThan(50); expect(Math.min(...took)).toBeGreaterThanOrEqual(5); expect(Math.max(...took)).toBeLessThanOrEqual(11.1);
+    for (let from = 5; from < 10; from++) expect(took.some(t => t >= from && t < from + 1)).toBe(true); expect(took.filter(t => t === 5).length).toBeLessThan(took.length / 10);
+  });
+  it('gives the cast to the later one whose wait ends first, and the first goes on waiting', () => {
+    const { l, book, f: [a, b] } = table([10, 6], [rec(), rec()]); seek(a); seek(b); expect(until(l, b)).toBe(6); expect(member(book, foe(b).name)).toBeDefined(); expect(a.last('go')).toBeUndefined(); expect(until(l, a)).toBe(4);
   });
   it('stretches a wait until whoever came later has waited five seconds', () => {
     for (const [came, joined] of [[3, 8], [5.5, 10.5]]) {
@@ -222,14 +238,16 @@ describe('the search, by the server alone', () => {
     const { l, book, f: [a, b] } = table([6, 10], [rec(), rec()]); seek(a); wait(l, 5 * SECOND); seek(b); wait(l, 2 * SECOND); expect(a.last('go')).toBeUndefined();
     b.say({ t: 'stop' }); expect(until(l, a)).toBe(0.1); expect(member(book, foe(a).name)).toBeDefined();
   });
-  it('takes longer to bring together two far apart in points, and picks the closest', () => {
-    const far = table([10, 10], [rec(), rec({ points: 1400 })]); seek(far.f[0]); seek(far.f[1]);
-    const took = until(far.l, far.f[0]); expect(took).toBeGreaterThan(6); expect(took).toBeLessThan(10); expect(foe(far.f[0]).name).toBe('Amigo1');
-    const { l, f } = table([8, 8, 8], [rec(), rec({ points: 1100 }), rec({ points: 1050 })]); for (const x of f) seek(x); expect(until(l, f[0])).toBe(5); expect(foe(f[0]).name).toBe('Amigo2'); expect(f[1].last('go')).toBeUndefined();
+  it('brings together two far apart in points no later, but picks the closest', () => {
+    const far = table([10, 11], [rec(), rec({ points: 1400 })]); seek(far.f[0]); seek(far.f[1]); expect(until(far.l, far.f[0])).toBe(10); expect(foe(far.f[0]).name).toBe('Amigo1');
+    const { l, f } = table([8, 9, 9], [rec(), rec({ points: 1100 }), rec({ points: 1050 })]); for (const x of f) seek(x); expect(until(l, f[0])).toBe(8); expect(foe(f[0]).name).toBe('Amigo2'); expect(f[1].last('go')).toBeUndefined();
   });
   it('gives the first match ever to the weakest of the cast, even with somebody waiting', () => {
     const { l, book, f: [a, b] } = table([7, 7], [null, rec()]); seek(a); seek(b); wait(l, 7 * SECOND);
-    expect(member(book, foe(a).name)!.level).toBe(0); expect(member(book, foe(b).name)).toBeDefined(); expect(a.last('go')!.players[a.last('go')!.me].league).toBeNull();
+    expect(member(book, foe(a).name)!.level).toBe(0); expect(member(book, foe(b).name)).toBeDefined(); expect(a.last('go')!.players[a.last('go')!.me].league).toBe('bronze');
+  });
+  it('shows a league for a person still to be placed, as for anyone', () => {
+    const { l, f: [a, b] } = table([], [rec(), rec({ counted: 2, points: 1060 })]); expect(b.last('hi')!.rank!.league).toBeNull(); meet(l, a, b); expect(foe(a).league).toBe('silver'); expect(foe(b).league).toBe('bronze');
   });
   it('is over once they stop', () => {
     const { l, f: [a] } = table([6], [rec()]); seek(a); wait(l, 3 * SECOND); a.say({ t: 'stop' }); expect(a.last('stopped')).toBeDefined(); expect(until(l, a)).toBe(Infinity); expect(l.size.matches).toBe(0);
@@ -245,8 +263,28 @@ describe('the search, by the server alone', () => {
     const { l, f: [a] } = table([6], [rec()]); seek(a); const b = new Friend(l, a.token, 'Amigo0'); wait(l, 20 * SECOND); expect(b.last('go')).toBeUndefined();
   });
   it('plays on with whoever could not be read, as with anyone', () => {
-    const { l, book, f: [a, b] } = table([7, 7, 7], [undefined, rec()]); seek(a); wait(l, 7 * SECOND); expect(member(book, foe(a).name)!.level).toBeGreaterThan(0); expect(a.last('go')!.players[a.last('go')!.me].league).toBeNull();
+    const { l, book, f: [a, b] } = table([7, 7, 7], [undefined, rec()]); seek(a); wait(l, 7 * SECOND); expect(member(book, foe(a).name)!.level).toBeGreaterThan(0); expect(a.last('go')!.players[a.last('go')!.me].league).toBe('bronze');
     a.say({ t: 'leave' }); wait(l, 1); meet(l, a, b);
+  });
+  it('waits for one of the cast to load, as it would for a person', () => {
+    const [soonest, latest] = ranking.cast.loads, took: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const book = createBook(newCast(0), 0); book.learn(keyFor(token(0)), rec());
+      const l = createLobby(makeRng(seed), book), a = seek(new Friend(l, token(0), 'Ana')), k = () => a.last('s')!.d.k; until(l, a); a.say({ t: 'loaded' });
+      let steps = 0; while (k() === 0 && steps < 100) { l.tick(); steps++; }
+      took.push(steps / SECOND); wait(l, 5); expect(k()).toBe(6);
+    }
+    expect(Math.min(...took)).toBeGreaterThanOrEqual(soonest); expect(Math.max(...took)).toBeLessThanOrEqual(latest + 0.2); expect(Math.max(...took) - Math.min(...took)).toBeGreaterThan(3);
+  });
+  it('does not start while one of the cast loads because the player went away, nor later because they never load', () => {
+    const { l, f: [a, b] } = table([5], [rec(), null]), k = (x: Friend) => x.last('s')!.d.k; seek(a); wait(l, 5 * SECOND); l.gone(a); wait(l, 1 * SECOND); a.back(); expect(k(a)).toBe(0);
+    draws.push(0); seek(b); wait(l, 5 * SECOND); expect(b.last('go')).toBeDefined(); wait(l, online.loading * SECOND - 2); expect(k(b)).toBe(0); wait(l, 3); expect(k(b)).toBeGreaterThan(0);
+  });
+  it('takes a second search in a match for a page that missed its start', () => {
+    const { l, f: [a, b] } = table([], [rec(), rec()]); meet(l, a, b); const go = a.last('go')!, n = () => a.heard.filter(m => m.t === 'go').length;
+    seek(a); expect(n()).toBe(2); expect(a.last('go')).toEqual(go); expect(a.last('s')!.d.size).toBe(64); expect(l.size.matches).toBe(1);
+    l.gone(a); const again = new Friend(l, a.token, 'Amigo0', { t: 'find' }); expect(again.heard.filter(m => m.t === 'go')).toEqual([go]);
+    for (const x of [again, b]) x.say({ t: 'loaded' }); wait(l, 12 * SECOND); expect(b.last('s')!.d.end).toBeUndefined(); expect(again.heard.filter(m => m.t === 'go')).toHaveLength(1);
   });
   it('says no when the server is full, and leaves them with no match', () => {
     const n = online.matches + 1, { l, f } = table([], Array.from({ length: n }, () => null)); for (const x of f) seek(x); wait(l, 12 * SECOND);
