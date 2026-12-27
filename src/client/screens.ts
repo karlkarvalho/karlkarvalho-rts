@@ -25,7 +25,7 @@ const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; buzz(on: boolean): void; buzzOn(): boolean; /** False where the phone cannot shake. */ buzzAble(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -78,6 +78,9 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const musicText = el('span'), musicButton = button('secondary', '', () => { act.music(!act.musicOn()); paintMusic(); }, icon('music'), musicText);
   const paintMusic = (): void => { const t = act.musicOn() ? T.musicOn : T.musicOff; say(musicText, t); musicButton.setAttribute('aria-label', t); };
   paintMusic();
+  const buzzText = el('span'), buzzButton = button('secondary', '', () => { act.buzz(!act.buzzOn()); paintBuzz(); }, icon('vibrate'), buzzText);
+  const paintBuzz = (): void => { const t = act.buzzOn() ? T.vibrationOn : T.vibrationOff; say(buzzText, t); buzzButton.setAttribute('aria-label', t); };
+  paintBuzz();
 
   const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), change = el('span'), who = button('nick', '', () => room.askName(), called, change);
   const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
@@ -118,7 +121,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const dialog = el('dialog', 'panel'), pages = { menu: el('div', 'page'), sure: el('div', 'page') };
   const menuAims = el('ul', 'aim-list'), resignText = el('span'), resignWhy = el('p');
   const resignButton = button('secondary', T.resign, () => { if (act.standing() === 'out') { resume(); act.home(); return; } pages.menu.hidden = true; pages.sure.hidden = false; }, resignText);
-  pages.menu.append(el('h2', '', T.menu), menuAims, primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), resignButton);
+  pages.menu.append(el('h2', '', T.menu), menuAims, primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton, act.buzzAble() ? buzzButton : null), resignButton);
   pages.sure.append(el('h2', '', T.resignSure), resignWhy, primary(T.keepPlaying, resume), button('secondary danger', T.resign, () => { resume(); act.resign(); }, el('span', '', T.resign)));
   dialog.append(pages.menu, pages.sure);
   dialog.addEventListener('click', e => { if (e.target === dialog) resume(); });

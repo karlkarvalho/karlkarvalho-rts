@@ -15,6 +15,7 @@ import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
 import { createSounds, HEAR } from './client/sound';
 import { createCharges } from './client/feel';
+import { createBuzz } from './client/buzz';
 import { createLink } from './client/link';
 import { createDaily, type DayChallenge, dailyOf, dayOf } from './client/daily';
 import { createSkill } from './client/skill';
@@ -59,7 +60,7 @@ type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteS
 let again: { go(): void; left: number } | null = null; // a match about to begin, behind the loading screen
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
-const renderer = createRenderer(canvas), sounds = createSounds();
+const renderer = createRenderer(canvas), sounds = createSounds(), buzz = createBuzz();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null; charges: ReturnType<typeof createCharges> };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
@@ -84,6 +85,7 @@ const screens = createScreens(ui, {
   resign() { if (match && match.session.send({ t: 'resign' }) === null) match.gaveUp = true; },
   standing() { const v = match?.session.view(); return !v ? 'two' : !v.me.alive ? 'out' : v.others.some(o => o.alive && o.team === v.me.team) ? 'partner' : v.others.filter(o => o.alive).length > 1 ? 'many' : 'two'; },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
+  buzz: on => buzz.turn(on), buzzOn: () => buzz.on, buzzAble: () => buzz.able,
   friends: () => withName(() => run({ t: 'make' })), enter: code => withName(() => run({ t: 'join', code })),
   leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
   swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
@@ -281,9 +283,11 @@ function draw(dt: number): void {
   const { session, scene, hands, hud } = match, events = session.takeEvents(), v = session.view();
   scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center, v); sounds.live(v, scene.camera.center, dt);
   for (const e of events) if (e.t === 'collapse' && e.kind === 'townCenter') match.fall = e.at; // only falls in sight are told of
-  if (hud.alarmed()) sounds.play('alarm');
+  if (hud.alarmed()) { sounds.play('alarm'); buzz.pulse('alarm'); }
+  // After the alarm, as a new shake takes the place of the one before.
+  if (events.some(e => e.t === 'collapse' && e.player === session.me)) buzz.pulse('collapse');
   if (v.result && name === 'match') {
-    if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
+    if (!match.over) { sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat'); buzz.pulse('end'); }
     match.over += dt; if (match.over >= AFTERMATH) {
       const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
       if (!match.friends && !match.day) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); part(match); }
@@ -294,7 +298,7 @@ function draw(dt: number): void {
     for (const x of online.session.takeRefusals()) hud.toast(refusal(x.command, x.reason, v));
     if (link!.state === 'open') screens.note(v.tick === 0 && match.friends ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
   }
-  if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; hands.cancelPlacing(); sounds.play('defeat'); screens.fallen(); }
+  if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; hands.cancelPlacing(); sounds.play('defeat'); buzz.pulse('end'); screens.fallen(); }
   if (v.tick !== match.seen) {
     match.seen = v.tick; if (v.tick - noted >= BEAT || v.tick < noted) note();
     // Once a step, as a ride is judged step by step.
