@@ -74,7 +74,7 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   };
   s.players = opts.players.map((p, id): Player => ({
     id, team: p.team, bot: p.bot, civ: p.civ ?? null, res: { ...balance.start.resources }, age: 0, ageLeft: null, upgrades: [], researching: [],
-    priority: 'balanced', alive: true, base: { x: 0, y: 0 }, score: { economy: 0, military: 0, ages: 0, relic: 0 }, stats: noStats(),
+    priority: 'balanced', alive: true, cry: { left: 0, ready: 0 }, base: { x: 0, y: 0 }, score: { economy: 0, military: 0, ages: 0, relic: 0 }, stats: noStats(),
     explored: new Uint8Array(size * size), visible: new Uint8Array(size * size), seenBuildings: new Map(),
   }));
 

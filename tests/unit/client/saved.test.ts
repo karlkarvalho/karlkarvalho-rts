@@ -10,14 +10,14 @@ function phone() { const m = new Map<string, string>(); return { m, getItem: (k:
 describe('a match to go back to', () => {
   it('is not gone back to under other rules, which would make another match of the same orders', () => {
     const store = phone(), a = createSaved(store, () => 1); a.start(setup); a.order(4, { t: 'buildFarm' }); expect(createSaved(store, () => 1).find()).not.toBeNull();
-    const kept = JSON.parse(store.getItem('tres-eras.partida')!); for (const rules of [undefined, 1, 5]) { store.setItem('tres-eras.partida', JSON.stringify({ ...kept, rules })); expect(createSaved(store, () => 1).find()).toBeNull(); }
+    const kept = JSON.parse(store.getItem('tres-eras.partida')!); for (const rules of [undefined, 1, 6]) { store.setItem('tres-eras.partida', JSON.stringify({ ...kept, rules })); expect(createSaved(store, () => 1).find()).toBeNull(); }
   });
   it('goes by the version of the rules, not by how the page and the server talk', () => {
     const store = phone(), a = createSaved(store, () => 1); a.start(setup); expect(JSON.parse(store.getItem('tres-eras.partida')!).rules).toBe(balance.rules);
     expect(readFileSync('src/client/saved.ts', 'utf8')).not.toContain('PROTOCOL');
   });
   it('is found when it was kept before the two versions were told apart', () => {
-    const store = phone(); store.setItem('tres-eras.partida', JSON.stringify({ rules: 6, setup, orders: [[4, { t: 'buildFarm' }]] })); store.setItem('tres-eras.partida-passo', '1 30');
+    const store = phone(); store.setItem('tres-eras.partida', JSON.stringify({ rules: 7, setup, orders: [[4, { t: 'buildFarm' }]] })); store.setItem('tres-eras.partida-passo', '1 30');
     expect(createSaved(store, () => 1).find()).toEqual({ setup, orders: [[4, { t: 'buildFarm' }]], until: 30, late: false });
   });
   it('is found again with every order, up to where it was', () => {

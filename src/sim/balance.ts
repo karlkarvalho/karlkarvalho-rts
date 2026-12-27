@@ -28,7 +28,7 @@ export interface BuildingStats {
 export interface CivStats { gather?: Partial<Record<Resource, number>>; training?: number }
 
 /** How well a bot plays: seconds to notice something, orders at a time, seconds between two thoughts, and how long it leaves the others in peace. Never anything others do not have. */
-export interface BotLevel { reaction: number; orders: number; every: number; peace: number; moreFirstWave: number; moreVillagers: number }
+export interface BotLevel { reaction: number; orders: number; every: number; peace: number; moreFirstWave: number; moreVillagers: number; /** Whether it gives the war cry. */ cry: boolean }
 
 /** One way for the bot to play. Counts of villagers or soldiers. */
 export interface BotPlan {
@@ -79,14 +79,18 @@ export interface Balance {
     /** The roles from the front to the back, and those that go on the flanks. */
     rows: UnitKind[]; flanks: UnitKind[];
   };
+  /** Units near their own Town Centre or Castle, with no enemy near, get this share of their health back each second. */
+  heal: { rate: number; radius: number; calmRadius: number; at: BuildingKind[] };
+  /** The war cry: how long it lasts, how long before it can be given again, and the share more damage and speed. */
+  warCry: { seconds: number; cooldown: number; damage: number; speed: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   /** What happens in the middle of a match: when, and what each kind gives to whoever holds the ground round it for so many seconds. */
   /** What a warehouse gives in gold for so much food or wood: the mines run dry, and a match must not. */
   trade: { give: number; gold: number; at: BuildingKind; age: Age };
   fortune: { times: [number, number]; /** Seconds between those after the first two. */ again: number; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
-  /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. */
-  bot: { levels: BotLevel[]; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** Soldiers enough to strike with, whatever the plan. */ fullWave: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. `cry`: the soldiers of its own and of the enemy, within so many tiles, that call for the war cry. `healed`: the share of health it counts as healed. */
+  bot: { levels: BotLevel[]; cry: { own: number; foes: number; within: number }; healed: number; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** Soldiers enough to strike with, whatever the plan. */ fullWave: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
