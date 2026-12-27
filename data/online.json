@@ -10,6 +10,7 @@
   "ordersWaiting": 40,
   "matches": 12,
   "people": 400,
+  "perAddress": 20,
   "messagesPerSecond": 30,
   "silence": 12,
   "beat": 4

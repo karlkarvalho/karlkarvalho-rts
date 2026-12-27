@@ -2,12 +2,13 @@
 //   npm run server      builds everything and starts it on http://localhost:8080
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, relative, sep } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import data from '../data/online.json' with { type: 'json' };
 import { SOCKET_PATH, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
+import { addressOf, createGate, sameSite } from './gate';
 import { createLobby, type Line } from './lobby';
 
 const TYPES: Record<string, string> = {
@@ -35,12 +36,27 @@ const http = createServer((q, a) => {
   a.end(q.method === 'HEAD' ? undefined : body);
 });
 
-const lobby = createLobby(), sockets = new WebSocketServer({ server: http, path: SOCKET_PATH, maxPayload: LARGEST, perMessageDeflate: false });
+// Only Cloud Run sets K_SERVICE; anywhere else nobody stands in front, and anyone could write the header.
+const behindProxy = !!process.env.K_SERVICE, gate = createGate(data.perAddress);
+let told = -Infinity;
+/** Says in the log why someone was refused, never who; once a minute at most, so that nobody can fill it. */
+function refused(why: 'origin' | 'address', forwarded: string | undefined): void {
+  if (performance.now() - told < 60_000) return;
+  told = performance.now(); console.warn(`refused: ${why} (${forwarded ? forwarded.split(',').length : 0} in X-Forwarded-For)`);
+}
+const forwardedOf = (q: IncomingMessage): string | undefined => q.headers['x-forwarded-for']?.toString();
+
+const lobby = createLobby(), sockets = new WebSocketServer({
+  server: http, path: SOCKET_PATH, maxPayload: LARGEST, perMessageDeflate: false,
+  verifyClient: ({ req }: { req: IncomingMessage }) => { const ours = sameSite(req.headers.origin, req.headers.host); if (!ours) refused('origin', forwardedOf(req)); return ours; },
+});
 const alive = new Map<WebSocket, { silent: number; left: number; age: number; known: boolean }>();
 
-sockets.on('connection', socket => {
+sockets.on('connection', (socket, q) => {
   socket.on('error', () => { /* the close that follows is enough; without this, one bad frame would end everything */ });
   if (alive.size >= data.people) { socket.close(1013); return; }
+  const address = addressOf(forwardedOf(q), q.socket.remoteAddress, behindProxy);
+  if (!gate.enter(address)) { refused('address', forwardedOf(q)); socket.close(1013); return; }
   const state = { silent: 0, left: data.messagesPerSecond * 2, age: 0, known: false }; alive.set(socket, state);
   const line: Line = {
     // Whoever cannot keep up is let go: on coming back they are told everything afresh.
@@ -55,7 +71,7 @@ sockets.on('connection', socket => {
     if ((m as { t?: unknown } | null)?.t === 'hi') state.known = true;
     try { lobby.hear(line, m); } catch (e) { console.error('hear', e); }
   });
-  socket.on('close', () => { alive.delete(socket); lobby.gone(line); });
+  socket.on('close', () => { alive.delete(socket); gate.leave(address); lobby.gone(line); });
 });
 
 // Ten steps a second, counted from the clock so that a late one is made up for.
