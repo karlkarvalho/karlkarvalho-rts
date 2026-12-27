@@ -10,8 +10,7 @@ import { T } from '../strings';
 import { el } from './dom';
 
 const SIDE = 112, RIM = 3; // CSS pixels
-const REACH = 0.6; // of the map's side, from its middle to the edge of the circle
-const SEA = '#4f93ad';
+const REACH = 0.5; // of the map's side, from its middle to the edge of the circle: any more and the map's own edges show
 const GROUND = { meadow: [118, 160, 72], autumn: [170, 146, 74], snow: [206, 218, 226] } as const, NODE = { tree: [54, 92, 48], bush: [214, 60, 70], mine: [255, 207, 61] } as const;
 
 /** The small map. */
@@ -40,7 +39,7 @@ export function createMinimap(cam: CameraRig, size: number): Minimap {
       for (const o of v.nodes) { const i = (o.at.y * n + o.at.x) * 4, s = v.visible[i / 4] ? 1 : 0.7; for (let c = 0; c < 3; c++) d[i + c] = NODE[o.kind][c] * s; }
       lg.putImageData(px, 0, 0);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, SIDE, SIDE);
-      g.save(); ring(); g.fillStyle = SEA; g.fill(); g.clip();
+      g.save(); ring(); g.clip();
       g.save(); g.translate(SIDE / 2, SIDE / 2); g.rotate(cam.yaw); g.scale(k, k); g.imageSmoothingEnabled = false; g.drawImage(land, -half, -half); g.restore();
       const dot = (at: Vec, r: number, css: string, edge = '#10151b'): void => { const p = turn(at); g.fillStyle = edge; g.fillRect(p.x - r - 0.8, p.y - r - 0.8, r * 2 + 1.6, r * 2 + 1.6); g.fillStyle = css; g.fillRect(p.x - r, p.y - r, r * 2, r * 2); };
       for (const b of v.buildings) if (b.kind !== 'farm') dot(center(b), 1.6, PLAYER_COLORS[b.owner]);

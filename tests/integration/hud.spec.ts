@@ -117,6 +117,9 @@ test('a touch on the small map moves the view there', async ({ page }) => {
   const up = await page.evaluate(() => { const v = window.game!.state as PlayerView, c = window.game!.camera!, b = v.others[0].base; return Math.hypot(c.x - b.x, c.y - b.y); });
   expect(up).toBeLessThan(12);
   expect(await page.locator('.minimap canvas').evaluate((c: HTMLCanvasElement) => { const g = c.getContext('2d')!, a = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[3]; return [a(3, 3), a(c.width - 4, c.height - 4), a(c.width / 2, c.height / 2)]; })).toEqual([0, 0, 255]);
+  // The land fills the circle to its rim all the way round: no straight edge of the map, and no sea, shows inside.
+  const blue = await page.locator('.minimap canvas').evaluate((c: HTMLCanvasElement) => { const g = c.getContext('2d')!, m = c.width / 2; let n = 0; for (let a = 0; a < 360; a += 3) { const [r, , b] = g.getImageData(Math.round(m + Math.cos(a * Math.PI / 180) * m * 0.88), Math.round(m + Math.sin(a * Math.PI / 180) * m * 0.88), 1, 1).data; if (b > r + 30) n++; } return n; });
+  expect(blue).toBe(0);
   if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/42-minimapa.png' });
 });
 
