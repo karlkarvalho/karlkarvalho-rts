@@ -43,6 +43,8 @@ export interface PrizeStats { radius: number; seconds: number; gold: number; poi
 
 /** Every tuning value of the game. */
 export interface Balance {
+  /** Goes up whenever the same orders would make another match, so that those kept on phones are not gone back to. */
+  rules: number;
   tickSeconds: number; popMax: number; queueMax: number;
   start: { villagers: number; resources: Record<Resource, number> };
   units: Record<UnitKind, UnitStats>; buildings: Record<BuildingKind, BuildingStats>;

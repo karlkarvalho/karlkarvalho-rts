@@ -34,8 +34,8 @@ describe('the line to the server', () => {
 
 describe('the player on this phone', () => {
   const box = (): Storage => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } } as Storage; };
-  it('stays the same between visits, with a name from the start', () => { const b = box(), a = createSelf(b); expect(a.name.length).toBeGreaterThan(2); expect(createSelf(b)).toMatchObject({ token: a.token, name: a.name }); expect(createSelf(box()).token).not.toBe(a.token); });
+  it('stays the same between visits', () => { const b = box(), a = createSelf(b); expect(createSelf(b).token).toBe(a.token); expect(createSelf(box()).token).not.toBe(a.token); });
   it('takes a new name, but not an insult', () => { const b = box(), a = createSelf(b); expect(a.rename(' Zé ')).toBe(true); expect(a.rename('merda')).toBe(false); expect(createSelf(b).name).toBe('Zé'); });
   it('remembers for twenty minutes that it was playing', () => { let t = 1e9; const a = createSelf(box(), () => t); expect(a.wasBusy()).toBe(false); a.busy(true); expect(a.wasBusy()).toBe(true); t += 21 * 60_000; expect(a.wasBusy()).toBe(false); });
-  it('works where nothing can be stored', () => { const no = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } }; expect(createSelf(no).name).toBeTruthy(); });
+  it('works where nothing can be stored', () => { const no = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } }; const s = createSelf(no); expect(s.token).toHaveLength(32); expect(s.rename('Rita')).toBe(true); expect(s).toMatchObject({ name: 'Rita', named: true }); });
 });

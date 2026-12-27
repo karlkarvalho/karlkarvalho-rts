@@ -11,6 +11,7 @@ export interface RoomActions {
   leaveRoom(): void; ready(on: boolean): void; mode(m: Mode): void; swap(id: number): void; bots(add: boolean): void; drop(id: number): void;
   /** Takes a new name; false when it cannot be used. */
   rename(name: string): boolean;
+  /** The name they chose, or '' if they have not. */
   myName(): string;
   /** Whether the link goes through the phone's own sheet, with its apps; else it is copied. */
   readonly sheet: boolean;
@@ -24,7 +25,8 @@ export interface RoomActions {
 export interface RoomScreen {
   readonly el: HTMLElement;
   show(r: RoomView): void;
-  askName(): void;
+  /** Opens the window for the name; `then` runs only once one is kept. */
+  askName(then?: () => void): void;
   askCode(): void;
   closeAll(): void;
 }
@@ -62,7 +64,7 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
     const state = s.bot ? '' : !s.here ? T.isAway : s.ready ? T.isReady : T.isNot;
     const words = el('span', 'seat-words', '', el('b', '', s.name), el('small', '', [me ? T.you : '', s.host ? T.host : '', s.civ ? T.civs[s.civ] : '', state].filter(Boolean).join(', ')));
     const line = el('div', `seat${s.ready && !s.bot ? ' is-ready' : ''}${s.here ? '' : ' is-away'}${me ? ' is-me' : ''}`, '', dot, words);
-    if (me && !r.playing) line.append(button('seat-act', `${T.change}: ${T.nickname}`, askName, el('span', '', T.change)));
+    if (me && !r.playing) line.append(button('seat-act', `${T.change}: ${T.nickname}`, () => askName(), el('span', '', T.change)));
     if (me && !r.playing) line.append(button('seat-act', T.civ, act.pickCiv, icon('helmet')));
     if (host && r.mode === 'teams' && !s.bot) line.append(button('seat-act', `${T.swap}: ${s.name}`, () => act.swap(s.id), el('span', '', '⇄')));
     if (host && s.bot && r.mode === 'free') line.append(button('seat-act', T.removeBot, () => act.bots(false), icon('close')));
@@ -88,13 +90,13 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
 
   // The windows ------------------------------------------------------------------------------
   const field = (label: string, most: number): HTMLInputElement => { const i = el('input', 'field'); i.type = 'text'; i.maxLength = most; i.autocomplete = 'off'; i.spellcheck = false; i.enterKeyHint = 'done'; i.setAttribute('aria-label', label); return i; };
-  const name = field(T.nickname, LONGEST_NAME), wrong = el('p', 'wrong'); wrong.id = 'nome-recusado'; wrong.setAttribute('role', 'alert'); name.setAttribute('autocapitalize', 'words');
-  const nameBox = ask(root, T.nickname, [name, wrong, el('div', 'ask-buttons', '', cancel(), choice('ok', T.save))], () => {});
+  const name = field(T.nickname, LONGEST_NAME), wrong = el('p', 'wrong'); let after: (() => void) | undefined; wrong.id = 'nome-recusado'; wrong.setAttribute('role', 'alert'); name.setAttribute('autocapitalize', 'words');
+  const nameBox = ask(root, T.nickname, [name, wrong, el('div', 'ask-buttons', '', cancel(), choice('ok', T.save))], c => { if (c === 'ok') after?.(); });
   nameBox.querySelector('form')!.addEventListener('submit', e => {
     if (((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'no' || act.rename(name.value)) return;
-    e.preventDefault(); say(wrong, T.badName); name.setAttribute('aria-describedby', wrong.id); name.select();
+    e.preventDefault(); say(wrong, T.badName); wrong.classList.remove('why'); name.setAttribute('aria-describedby', wrong.id); name.select();
   });
-  function askName(): void { say(wrong, ''); name.value = act.myName(); showWindow(nameBox); name.focus(); name.select(); }
+  function askName(then?: () => void): void { after = then; name.value = act.myName(); say(wrong, name.value ? '' : T.sorry.name); wrong.classList.add('why'); name.removeAttribute('aria-describedby'); showWindow(nameBox); name.focus(); name.select(); }
   const digits = field(T.roomCode, 4); digits.classList.add('code-field'); digits.setAttribute('autocapitalize', 'characters'); digits.enterKeyHint = 'go';
   const codeBox = ask(root, T.enterCode, [digits, el('div', 'ask-buttons', '', cancel(), choice('ok', T.join))], c => { if (c === 'ok' && digits.value.trim()) act.enter(digits.value.trim().toUpperCase()); });
   // The Enter key takes the first button of a form, and that is the one that gives up.

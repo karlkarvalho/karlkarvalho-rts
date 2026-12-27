@@ -6,7 +6,9 @@ import { pathToFileURL } from 'node:url';
 const shoot = (page: Page, name: string) => process.env.EVIDENCE ? page.screenshot({ path: `production/qa/evidence/${name}.png` }) : null;
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const step = (page: Page, n: number): Promise<void> => page.evaluate(k => window.game!.step(k), n);
-async function open(page: Page, query: string): Promise<void> {
+/** Opens the game as somebody called Rita, or, unless `named`, as a phone that never had a name. */
+async function open(page: Page, query: string, named = true): Promise<void> {
+  if (named) await page.addInitScript(() => { if (!localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.alcunha-escolhida', '1'); });
   await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?${query}`);
   await expect.poll(() => page.evaluate(() => typeof window.game?.step), { timeout: 20_000 }).toBe('function');
 }
@@ -29,6 +31,14 @@ for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) test(`every window op
   await button(page, 'Tenho um código').click(); await middle(page, 'code'); await close();
   await button(page, /^Perfil|^O teu perfil/).click(); await middle(page, 'profile'); expect(await page.locator('dialog.profile').evaluate(d => [...d.querySelectorAll('.profile-side, .profile-side *, .look-choice')].filter(e => !e.matches('.who-name') /* a long name ends in dots */ && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className || e.tagName))).toEqual([]); await shoot(page, `54-perfil-${w}`); await page.locator('dialog.profile').getByRole('button', { name: 'Mudar: A tua alcunha' }).click(); await middle(page, 'name'); await close(); await close();
   await button(page, 'Partida com amigos').click(); await middle(page, 'news');
+});
+for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) test(`whoever has no name is asked for one, all of it in sight at ${w} by ${h}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h }); await open(page, 'manual=1&seed=1', false);
+  await page.waitForFunction(() => (window.game!.drawn?.calls ?? 0) > 5, null, { timeout: 20_000 });
+  const pick = button(page, 'Escolher alcunha'), box = (await pick.boundingBox())!; expect(box.height).toBeGreaterThanOrEqual(44); expect(box.x + box.width).toBeLessThanOrEqual(w); expect(await page.locator('.home-more, .home-more *').evaluateAll(all => all.filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').length)).toBe(0);
+  await pick.click(); await middle(page, 'name'); await expect(page.locator('dialog[open]')).toContainText('Escolhe uma alcunha para jogares com outras pessoas.'); await page.keyboard.press('Escape');
+  await button(page, /^Perfil/).click(); const profile = page.locator('dialog.profile'); await expect(profile.getByRole('button', { name: 'Escolher alcunha' })).toBeVisible(); await middle(page, 'profile');
+  await profile.getByRole('button', { name: 'Escolher alcunha' }).click(); await page.getByRole('textbox', { name: 'A tua alcunha' }).fill('Rita'); await button(page, 'Guardar').click(); await expect(page.locator('.who-name')).toHaveText('Rita'); await expect(page.locator('.nick b')).toHaveText('Rita');
 });
 test('the windows of a match open in the middle', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 }); await open(page, 'manual=1&seed=1&scene=feudal');

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createSaved, type Setup } from '../../../src/client/saved';
 import { PLAIN } from '../../../src/net/look';
+import { balance } from '../../../src/sim/balance';
 
 const setup: Setup = { seed: 7, level: 3, aims: ['villagers', 'razed', 'hold'], foe: { name: 'Rui', look: PLAIN, civ: 'norse', seat: 1 }, civ: 'lusos' };
 function phone() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; }
@@ -9,6 +11,14 @@ describe('a match to go back to', () => {
   it('is not gone back to under other rules, which would make another match of the same orders', () => {
     const store = phone(), a = createSaved(store, () => 1); a.start(setup); a.order(4, { t: 'buildFarm' }); expect(createSaved(store, () => 1).find()).not.toBeNull();
     const kept = JSON.parse(store.getItem('tres-eras.partida')!); for (const rules of [undefined, 1]) { store.setItem('tres-eras.partida', JSON.stringify({ ...kept, rules })); expect(createSaved(store, () => 1).find()).toBeNull(); }
+  });
+  it('goes by the version of the rules, not by how the page and the server talk', () => {
+    const store = phone(), a = createSaved(store, () => 1); a.start(setup); expect(JSON.parse(store.getItem('tres-eras.partida')!).rules).toBe(balance.rules);
+    expect(readFileSync('src/client/saved.ts', 'utf8')).not.toContain('PROTOCOL');
+  });
+  it('is found when it was kept before the two versions were told apart', () => {
+    const store = phone(); store.setItem('tres-eras.partida', JSON.stringify({ rules: 4, setup, orders: [[4, { t: 'buildFarm' }]] })); store.setItem('tres-eras.partida-passo', '1 30');
+    expect(createSaved(store, () => 1).find()).toEqual({ setup, orders: [[4, { t: 'buildFarm' }]], until: 30, late: false });
   });
   it('is found again with every order, up to where it was', () => {
     const store = phone(); let t = 1000;

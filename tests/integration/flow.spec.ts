@@ -6,7 +6,9 @@ import type { PlayerView } from '../../src/sim/vision';
 
 test.use({ viewport: { width: 844, height: 390 } });
 
-async function open(page: Page, query = 'manual=1&seed=1'): Promise<string[]> {
+/** Opens the game as somebody called Rita, or, unless `named`, as a phone that never had a name. */
+async function open(page: Page, query = 'manual=1&seed=1', named = true): Promise<string[]> {
+  if (named) await page.addInitScript(() => { if (!localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.alcunha-escolhida', '1'); });
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -37,6 +39,12 @@ test('one touch on Jogar finds an opponent and leads to a match', async ({ page 
   await play(page);
   await expect(button(page, 'Construir')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('Jogar asks for a name first even with no line to a server, and then goes on by itself', async ({ page }) => {
+  const errors = await open(page, 'manual=1&seed=1', false); await button(page, 'Jogar').click();
+  const box = page.getByRole('textbox', { name: 'A tua alcunha' }); await expect(box).toBeVisible(); await step(page, 200); expect(await scene(page)).toBe('home');
+  await box.fill('Rita'); await page.keyboard.press('Enter'); await meet(page); expect(errors).toEqual([]);
 });
 
 test('a phone held upright is asked to turn, and the match goes on', async ({ page }) => {

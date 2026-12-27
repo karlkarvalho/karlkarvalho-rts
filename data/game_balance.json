@@ -1,4 +1,5 @@
 {
+  "rules": 4,
   "tick_seconds": 0.1,
   "pop_max": 50,
   "queue_max": 5,

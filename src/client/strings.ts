@@ -59,7 +59,7 @@ export const T = {
   dailyRules: 'Hoje, todos os jogadores enfrentam este comandante do jogo, no mesmo mapa.', dailyLevel: 'Dificuldade', dailyLevels: ['Muito fácil', 'Fácil', 'Média', 'Difícil', 'Muito difícil', 'Extrema'],
   dailyFoe: { lusos: 'Comandante dos Lusos', norse: 'Comandante dos Nórdicos', franks: 'Comandante dos Francos', moors: 'Comandante dos Mouros' } satisfies Record<Civ, string>, dailyWay: { rush: 'Ataca cedo e sem descanso', fastCastle: 'Corre para a Era dos Castelos', boom: 'Enriquece primeiro, ataca em força' } satisfies Record<Plan, string>, dailyCiv: 'Jogas com', dailyRun: 'Dias seguidos', dailyBest: 'O teu melhor hoje', dailyGo: 'Começar', dailyAgain: 'Tentar outra vez', dailyMet: 'Desafio cumprido', dailyMissed: 'Desafio por cumprir', dailyRunNow: (n: number): string => `${days(n)} a cumprir o desafio`,
   dailyShare: (date: string, met: boolean, goal: string, run: number, points: number): string => `Três Eras, desafio de ${date}: ${goal}. ${met ? `Cumpri! ${run > 1 ? `Vou em ${days(run)}. ` : ''}` : 'Ainda não consegui. '}Fiz ${points.toLocaleString('pt-PT')} pontos. E tu?`,
-  play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
+  play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', pickName: 'Escolher alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
   tagline: 'Recolhe, constrói, conquista.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
@@ -103,7 +103,7 @@ export const T = {
   enterCode: 'Escreve o código da sala', join: 'Entrar', connecting: 'A ligar', reconnecting: 'Sem ligação. A tentar outra vez…', waitOthers: 'À espera dos outros jogadores', backToRoom: 'Voltar à sala',
   sorry: {
     unknown: 'Essa sala não existe ou já fechou. Confirma o código.', full: 'A sala está cheia: já são quatro.', playing: 'Essa sala está a meio de uma partida. Tenta daqui a pouco.',
-    busy: 'Há demasiada gente a jogar agora. Tenta daqui a pouco.', version: 'Há uma versão nova do jogo. Fecha-o e volta a abrir.', offline: 'Não foi possível ligar. Verifica a internet e tenta outra vez.', lost: 'A partida ou a sala já não existe.', ended: 'A partida acabou enquanto estavas sem ligação.', moved: 'Abriste o jogo noutro sítio. Só dá para jogar num de cada vez.',
+    busy: 'Há demasiada gente a jogar agora. Tenta daqui a pouco.', version: 'Há uma versão nova do jogo. Fecha-o e volta a abrir.', offline: 'Não foi possível ligar. Verifica a internet e tenta outra vez.', lost: 'A partida ou a sala já não existe.', ended: 'A partida acabou enquanto estavas sem ligação.', moved: 'Abriste o jogo noutro sítio. Só dá para jogar num de cada vez.', name: 'Escolhe uma alcunha para jogares com outras pessoas.',
   },
   fallen: 'A tua vila caiu', fallenWhy: 'Os outros continuam. Queres ver como acaba?', watch: 'Ficar a ver', watching: 'Estás a assistir', ok: 'Está bem', place: 'Jogador',
   loadFailed: 'Não foi possível carregar o jogo. Verifica a ligação e tenta outra vez.', retry: 'Tentar outra vez',

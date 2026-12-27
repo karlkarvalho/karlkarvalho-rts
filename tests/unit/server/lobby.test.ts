@@ -171,8 +171,12 @@ describe('the server itself', () => {
     const { l: k, f: [a] } = party(1); for (const m of [null, {}, { t: 'join' }, { t: 'join', code: 9 }, { t: 'mode', mode: 'x' }, { t: 'swap', id: 'a' }, { t: 'ready', on: 'yes' }, { t: 'do' }, { t: 'loaded' }, { t: '__proto__' }, { t: 'drop', id: a.room.me }]) k.hear(a, m);
     expect(a.names).toEqual(['Amigo0']);
   });
-  it('asks an old page to load again', () => { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v: PROTOCOL + 1, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version', back: false }]); });
-  it('gives a name to whoever brings none', () => { const { f: [a] } = party(1); a.say({ t: 'leave' }); const b = new Friend(a.lobby, token(5), '   ').say({ t: 'make' }); expect(b.names[0].length).toBeGreaterThan(2); });
+  it('asks an old page to load again', () => { for (const v of [4, PROTOCOL + 1]) { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version', back: false }]); } });
+  it('takes nobody in without a name, but keeps the one they had', () => {
+    const l = lobby(), a = new Friend(l, token(1), ''); expect(a.last('no')).toEqual({ t: 'no', why: 'name', back: false }); expect(a.last('hi')).toBeUndefined(); expect(l.size.people).toBe(0);
+    a.say({ t: 'hi', v: PROTOCOL, token: token(1), name: 'Rita' }); expect(a.last('hi')!.name).toBe('Rita');
+    const again = new Friend(l, token(1), ''); expect(again.last('hi')!.name).toBe('Rita');
+  });
   it('forgets people who are gone', () => { const { l, f } = party(4); f.forEach(x => l.gone(x)); wait(l, 200 * SECOND); expect(l.size).toEqual({ rooms: 0, matches: 0, people: 0 }); });
 });
 
