@@ -168,6 +168,10 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     // Their page missed the start: it is told again, whole.
     if (p.playing) { rejoin(p); return; }
     part(p); p.looking = true; p.since = now; p.until = now + shortest + rng() * (longest - shortest);
+    if (!recordOf(p).counted) return;
+    // Whoever would be served too soon to meet them waits longer, if they may: to no fixed moment, which would give a person away.
+    const ripe = now + least;
+    for (const o of people.values()) if (o.looking && o !== p && recordOf(o).counted && o.until < ripe - SLACK && ripe <= o.since + longest + SLACK) o.until = ripe + rng() * Math.max(0, o.since + longest - ripe);
   }
   /** The two in either order, so that a place says nothing of who waited, or for whom. */
   function pair(p: Person, o: Person | Stock): void {
@@ -176,21 +180,18 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     begin(two.map((x, team) => ({ ...x, team })), 'free', null);
   }
   /**
-   * At the end of each wait, brings whoever waited together with the nearest in points of those who came later, or
-   * gives one of the cast. Never sooner: how long it took would say which of the two it was.
+   * At the end of each wait, brings whoever waited together with the nearest in points of those who have waited long
+   * enough, or gives one of the cast. Never sooner: how long it took would say which of the two it was.
    */
   function search(): void {
     const all = [...people.values()].filter(p => p.looking).sort((a, b) => a.since - b.since);
-    all.forEach((p, i) => {
-      if (!p.looking || now < p.until - SLACK) return; // someone before them took them, or it is not time yet
+    for (const p of all) {
+      if (!p.looking || now < p.until - SLACK) continue; // someone before them took them, or it is not time yet
       const me = recordOf(p), gap = (o: Person): number => Math.abs(recordOf(o).points - me.points);
       // Nobody's first match ever is against a person.
-      const others = me.counted ? all.slice(i + 1).filter(o => o.looking && recordOf(o).counted) : [];
-      const near = others.filter(o => now - o.since >= least - SLACK).sort((a, b) => gap(a) - gap(b))[0];
-      if (near) pair(p, near);
-      // Waits a little more for whoever came late, but never longer than a wait may be.
-      else if (!others.some(o => o.since + least <= p.since + longest + SLACK)) pair(p, pick(book.cast, me, rng));
-    });
+      const others = me.counted ? all.filter(o => o !== p && o.looking && recordOf(o).counted && now - o.since >= least - SLACK) : [];
+      pair(p, others.sort((a, b) => gap(a) - gap(b))[0] ?? pick(book.cast, me, rng));
+    }
   }
 
   // People -----------------------------------------------------------------------------------

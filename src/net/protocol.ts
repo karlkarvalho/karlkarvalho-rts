@@ -16,7 +16,7 @@ export type Mode = 'free' | 'teams';
 export interface Seat { id: number; name: string; team: number; bot: boolean; ready: boolean; here: boolean; host: boolean; look: Look; /** Null for the computer: drawn at the start. */ civ: Civ | null }
 /** A room as its people see it. */
 export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number; /** Whole seconds to the start. */ count: number | null; playing: boolean }
-/** Who plays, by player number. `league` null: unplaced, or none to show. */
+/** Who plays, by player number. `league`: where their points fall, even while still to be placed; null only for a room's own computer. */
 export interface Rival { name: string; team: number; look: Look; civ: Civ | null; league: League | null }
 
 /** From the lowest up, as in data/ranking.json. */
