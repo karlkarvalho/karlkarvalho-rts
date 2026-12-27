@@ -104,6 +104,19 @@ export function inSight(s: GameState, from: Vec, goal: Vec): boolean {
   return Math.hypot(goal.x - from.x, goal.y - from.y) < 12 && !isBlocked(s, Math.floor(goal.x), Math.floor(goal.y)) && clear(s, from, goal);
 }
 
+/** How far there is still to walk to a goal, in tiles: straight when it is in sight, else by the way round. */
+export function wayLeft(s: GameState, from: Vec, goal: Vec): number {
+  if (inSight(s, from, goal)) return Math.hypot(goal.x - from.x, goal.y - from.y);
+  const { cost } = field(s, goal), n = s.size, x0 = Math.floor(from.x), y0 = Math.floor(from.y);
+  // Measured to the middles of the tiles around, so that every small step counts and not only each new tile.
+  let least = Infinity;
+  for (let y = y0 - 1; y <= y0 + 1; y++) for (let x = x0 - 1; x <= x0 + 1; x++) {
+    if ((x !== x0 || y !== y0) && (isBlocked(s, x, y) || isBlocked(s, x0, y) || isBlocked(s, x, y0))) continue;
+    least = Math.min(least, cost[y * n + x] / STRAIGHT + Math.hypot(x + 0.5 - from.x, y + 0.5 - from.y));
+  }
+  return least;
+}
+
 /**
  * Takes one step towards a goal. True once within `reach` of it (of its walls, for a
  * building), or when there is no getting any nearer.

@@ -155,7 +155,7 @@ describe('a march', () => {
       const s = arena(); shut(s, [...cells]);
       const us = [0, 1, 2, 3, 4, 5].map(i => addUnit(s, 0, 'spearman', { x: 34, y: 29.5 + i * 0.3 })), late = addUnit(s, 0, 'spearman', { x: 34 - back, y: 30.5 }); us.push(late);
       const m = startMarch(s, us, goal, 'stand')!, slot = late.order.t === 'march' ? late.order.slot : goal;
-      run(s, 60, () => !s.marches.size); expect(late.order).toEqual({ t: 'move', to: placeOf(s, m, slot) });
+      run(s, 60, () => !s.marches.size); expect(late.order).toMatchObject({ t: 'move', to: placeOf(s, m, slot) });
       run(s, 60, allIdle(us)); expect(allIdle(us)()).toBe(true);
       expect(dist(late.pos, placeOf(s, m, slot))).toBeLessThanOrEqual(balance.formation.keepWithin);
     }
@@ -289,7 +289,7 @@ describe('a march that attacks', () => {
     const s = arena({ keepBases: true }), tc = baseOf(s, 1), goal = middle(tc), us = army(s, 0, before(s, goal, 25), USUAL), m = startMarch(s, us, goal, 'base')!, hp = tc.hp;
     run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0);
     expect(dist(m.guide, goal)).toBeLessThanOrEqual(10); expect(dist(m.guide, goal)).toBeGreaterThan(9.5);
-    for (const u of us) expect(u.order).toEqual({ t: 'attackMove', to: goal });
+    for (const u of us) expect(u.order).toMatchObject({ t: 'attackMove', to: goal });
     run(s, 15); expect(tc.hp).toBeLessThan(hp);
   });
 
@@ -313,7 +313,7 @@ describe('a march that attacks', () => {
     run(s, 3); removeBuilding(s, home); step(s, []);
     expect(m.end).toBe('base'); expect(m.goal).toEqual(goal); for (const u of us) expect(u.order).toMatchObject({ t: 'march', end: 'base' });
     const [foe] = foes(s, { x: 46, y: 30 }, 1);
-    run(s, 60, () => !s.marches.size); for (const u of us) expect(u.order).toEqual({ t: 'attackMove', to: goal });
+    run(s, 60, () => !s.marches.size); for (const u of us) expect(u.order).toMatchObject({ t: 'attackMove', to: goal });
     run(s, 60, allIdle(us)); expect(s.units.has(foe.id)).toBe(false);
     for (const u of us) expect(dist(u.pos, goal)).toBeLessThan(4);
   });

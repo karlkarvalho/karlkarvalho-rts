@@ -5,9 +5,11 @@ import { balance } from './balance';
 import { kindFor, trainingTime } from './civs';
 import { canPlace, cancelBuilding, count, crewOf, findFarmSpot, freeHands, placeBuilding, popCap, popUsed, villagersOf, sendBuilders } from './construction';
 import { canAfford, pay } from './economy';
+import { slotsFor, spotOf } from './formation';
 import { isBlocked, middle } from './map';
+import { startMarch } from './march';
 import { resign } from './scoring';
-import type { Building, Command, GameState, PlayerId, Reason, Unit, Vec } from './types';
+import type { Building, Command, GameState, Player, PlayerId, Reason, Unit, Vec } from './types';
 import { RESOURCES } from './types';
 
 const REPAIR_CREW = 3;
@@ -28,6 +30,39 @@ function shortest(s: GameState, p: PlayerId, kind: Building['kind']): Building |
 }
 const army = (s: GameState, p: PlayerId): Unit[] => [...s.units.values()].filter(u => u.owner === p && u.kind !== 'villager');
 
+const centre = (us: Unit[]): Vec => ({ x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, y: us.reduce((n, u) => n + u.pos.y, 0) / us.length });
+const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Whether a soldier is on an attack. One at rest that defends its place is not, nor one in a march that only moves. */
+export function attacking({ kind, order: o }: Pick<Unit, 'kind' | 'order'>): boolean {
+  return kind !== 'villager' && (o.t === 'attack' || o.t === 'attackMove' || (o.t === 'march' && o.end !== 'stand'));
+}
+
+type Land = Pick<GameState, 'size' | 'blocked'>;
+/** The way from a base to the middle of the map. */
+function outwards(s: Land, base: Vec): Vec {
+  const x = s.size / 2 - base.x, y = s.size / 2 - base.y, d = Math.hypot(x, y);
+  return d ? { x: x / d, y: y / d } : { x: 1, y: 0 };
+}
+/** A point near a base if it is open, else the nearest open ground, so long as the Town Centre's arrows reach there. */
+function openNear(s: Land, v: Vec, base: Vec): Vec {
+  if (!isBlocked(s, Math.floor(v.x), Math.floor(v.y))) return v;
+  const x0 = Math.floor(v.x), y0 = Math.floor(v.y), reach = balance.buildings.townCenter.range!;
+  let near: Vec | null = null, any: Vec | null = null;
+  // Ring by ring; nothing in one is nearer than its number less a half.
+  for (let r = 1; r < s.size && !(near && dist(near, v) <= r - 1); r++) for (let y = y0 - r; y <= y0 + r; y++) for (let x = x0 - r; x <= x0 + r; x++) {
+    if (Math.max(Math.abs(x - x0), Math.abs(y - y0)) !== r || isBlocked(s, x, y)) continue;
+    const at = { x: x + 0.5, y: y + 0.5 }, d = dist(at, v);
+    if (!any || d < dist(any, v)) any = at;
+    if (dist(at, base) <= reach && (!near || d < dist(near, v))) near = at;
+  }
+  return near ?? any ?? v;
+}
+/** Where a player gathers the army on a retreat: in front of the base, on the side of the middle of the map. */
+export function rallyOf(s: Pick<GameState, 'size' | 'blocked'>, p: Pick<Player, 'base'>): Vec {
+  return openNear(s, spotOf(p.base, outwards(s, p.base), { x: balance.formation.rally, y: 0 }), p.base);
+}
+
 /** Why an order would be refused, or null when it is fine. Never changes the match. */
 export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | null {
   const me = s.players[p];
@@ -44,7 +79,7 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       if (s.players[foe.owner].team === me.team) return 'invalid';
       return seen(s, p, u ? u.pos : middle(b!)) || me.seenBuildings.has(c.target) ? null : 'notVisible';
     }
-    case 'attackNearest': return army(s, p).length ? null : 'requirement';
+    case 'attackNearest': case 'retreat': return army(s, p).length ? null : 'requirement';
     case 'gather': {
       const bad = ours(s, p, c.units);
       if (bad) return bad;
@@ -113,24 +148,38 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
   if (bad) return bad;
   const me = s.players[p];
   switch (c.t) {
-    case 'move':
+    case 'move': {
       if (c.prize !== undefined) { for (const id of c.units) s.units.get(id)!.order = { t: 'move', to: { ...c.to }, prize: c.prize }; break; }
-      march(s, c.units.map(id => s.units.get(id)!), c.to, 'move'); break;
+      const us = c.units.map(id => s.units.get(id)!);
+      // Enough soldiers go in formation, and the villagers with them walk; fewer all walk.
+      spread(s, startMarch(s, us.filter(u => u.kind !== 'villager'), c.to, 'stand') ? us.filter(u => u.kind === 'villager') : us, c.to); break;
+    }
     case 'attack': {
       // Only remembered, and gone since: they go and see.
       const ghost = s.units.has(c.target) || s.buildings.has(c.target) ? undefined : me.seenBuildings.get(c.target), to = ghost && middle(ghost);
-      for (const id of c.units) { const u = s.units.get(id)!; u.order = to ? { t: u.kind === 'villager' ? 'move' : 'attackMove', to: { ...to } } : { t: 'attack', target: c.target }; }
+      const us = c.units.map(id => s.units.get(id)!), soldiers = us.filter(u => u.kind !== 'villager'), b = s.buildings.get(c.target) ?? ghost, goal = b && middle(b);
+      // On a building far enough they march; after people never, or at the pace of the slowest they would catch nobody.
+      const gone = goal && soldiers.length && dist(centre(soldiers), goal) > balance.formation.marchFrom && startMarch(s, soldiers, goal, 'target', { target: c.target });
+      for (const u of gone ? us.filter(u => u.kind === 'villager') : us) { u.order = to ? { t: u.kind === 'villager' ? 'move' : 'attackMove', to: { ...to } } : { t: 'attack', target: c.target }; }
       break;
     }
     case 'attackNearest': {
-      const us = army(s, p), n = us.length;
-      const from = { x: us.reduce((a, u) => a + u.pos.x, 0) / n, y: us.reduce((a, u) => a + u.pos.y, 0) / n };
+      // Whoever is already on an attack is left alone, so that asking again never holds anyone up.
+      const us = army(s, p).filter(u => !attacking(u));
+      if (!us.length) break;
+      const from = centre(us);
       let to: Vec | null = null, far = Infinity;
       for (const b of s.buildings.values()) if (b.kind === 'townCenter' && s.players[b.owner].team !== me.team) {
-        const m = middle(b), d = Math.hypot(m.x - from.x, m.y - from.y);
+        const m = middle(b), d = dist(m, from);
         if (d < far) { far = d; to = m; }
       }
-      if (to) for (const u of us) u.order = { t: 'attackMove', to };
+      if (to && !startMarch(s, us, to, 'base', { muster: true })) for (const u of us) u.order = { t: 'attackMove', to };
+      break;
+    }
+    case 'retreat': {
+      // In their places at the end, but each at its own pace: at the slowest one's the whole army would be lost.
+      const us = army(s, p), slots = slotsFor(us), at = rallyOf(s, me), way = outwards(s, me.base);
+      for (const u of us) u.order = { t: 'move', to: openNear(s, spotOf(at, way, slots.get(u.id)!), me.base), by: { ...at } };
       break;
     }
     case 'gather': {
@@ -176,12 +225,12 @@ function till(s: GameState, farm: Building, sent: Unit[]): void {
 }
 
 /** Sends units to spots side by side round a point, the nearest spots first. */
-function march(s: GameState, units: Unit[], to: Vec, t: 'move' | 'attackMove'): void {
+function spread(s: GameState, units: Unit[], to: Vec): void {
   const spots: Vec[] = [], r = Math.ceil(Math.sqrt(units.length));
   if (units.length > 1) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
     const v = { x: to.x + x * SPACING, y: to.y + y * SPACING };
     if (!isBlocked(s, Math.floor(v.x), Math.floor(v.y))) spots.push(v);
   }
   spots.sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y));
-  units.forEach((u, i) => { u.order = { t, to: spots[i] ?? { ...to } }; });
+  units.forEach((u, i) => { u.order = { t: 'move', to: spots[i] ?? { ...to } }; });
 }

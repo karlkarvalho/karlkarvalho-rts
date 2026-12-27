@@ -41,13 +41,16 @@ export interface March {
   clock: number;
 }
 
+/** How a walk is getting on: the least way left so far, in tiles, and the seconds since it last grew less. */
+export interface Headway { left: number; still: number }
+
 /** What a unit is doing. */
 export type Order =
   | { t: 'idle' }
-  /** With a `prize`, wherever it has got to. */
-  | { t: 'move'; to: Vec; prize?: EntityId }
+  /** With a `prize`, wherever it has got to. `by`: the point a whole army makes for, until each sees its own place. */
+  | { t: 'move'; to: Vec; prize?: EntityId; by?: Vec; headway?: Headway }
   | { t: 'attack'; target: EntityId; last?: Vec }
-  | { t: 'attackMove'; to: Vec }
+  | { t: 'attackMove'; to: Vec; headway?: Headway }
   /** In a march, at a place seen from its guide: x tiles ahead, y to the right. */
   | { t: 'march'; march: number; slot: Vec; end: MarchEnd }
   | { t: 'gather'; node: EntityId; manual?: boolean }
@@ -142,6 +145,8 @@ export type Command =
   | { t: 'move'; units: EntityId[]; to: Vec; prize?: EntityId }
   | { t: 'attack'; units: EntityId[]; target: EntityId }
   | { t: 'attackNearest' }
+  /** The whole army back to its own base, without stopping to fight. */
+  | { t: 'retreat' }
   | { t: 'gather'; units: EntityId[]; node: EntityId }
   | { t: 'build'; kind: BuildingKind; at: Vec }
   | { t: 'buildFarm' }

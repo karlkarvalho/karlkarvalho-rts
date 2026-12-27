@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TICK } from '../../../src/sim/balance';
+import { balance, TICK } from '../../../src/sim/balance';
 import { damage, stepCombat } from '../../../src/sim/combat';
 import { addBuilding, addUnit } from '../../../src/sim/map';
-import { separate } from '../../../src/sim/movement';
-import type { GameState, Unit, UnitKind } from '../../../src/sim/types';
+import { invalidatePaths, separate } from '../../../src/sim/movement';
+import type { GameState, Unit, UnitKind, Vec } from '../../../src/sim/types';
 import { arena, unitsOf } from './helpers';
 
 const run = (s: GameState, seconds: number, until?: () => boolean): void => {
@@ -193,5 +193,66 @@ describe('preferred targets', () => {
     at(s, 1, 'archer', 29); const paladin = at(s, 1, 'paladin', 31);
     stepCombat(s, new Map());
     expect(struck(s, u)).toEqual([paladin.pos]);
+  });
+});
+
+describe('a soldier who gets no nearer', () => {
+  const far = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+  const crowd = (s: GameState, kinds: UnitKind[], t: 'move' | 'attackMove', to: Vec): Unit[] => kinds.map((k, i) => { const u = addUnit(s, 0, k, { x: 10 + i % 8 * 0.7, y: 28 + Math.floor(i / 8) * 0.7 }); u.order = { t, to: { ...to } }; return u; });
+  const shut = (s: GameState, closed: (x: number, y: number) => boolean): void => { for (let i = 0; i < s.size ** 2; i++) if (closed(i % s.size, Math.floor(i / s.size))) s.blocked[i] = 1; invalidatePaths(s); };
+  const kinds: UnitKind[] = ['spearman', 'archer', 'knight', 'ram', 'catapult'];
+
+  it('rests, so that forty sent to one place all come to a stop', () => {
+    for (const t of ['move', 'attackMove'] as const) for (const mixed of [false, true]) {
+      const s = arena(), us = crowd(s, Array.from({ length: 40 }, (_, i) => mixed ? kinds[i % 5] : 'spearman'), t, { x: 45, y: 30 });
+      run(s, 60, () => us.every(u => u.order.t === 'idle'));
+      expect(us.filter(u => u.order.t !== 'idle')).toEqual([]);
+      for (const u of us) { expect(far(u.pos, { x: 45, y: 30 })).toBeLessThan(5); expect(far(u.guard, u.pos)).toBeLessThan(2); }
+    }
+  });
+
+  it('is not one who walks a long road, whatever their pace', () => {
+    for (const kind of [...kinds, 'villager'] as const) for (const t of ['move', 'attackMove'] as const) {
+      const s = arena(), [u] = crowd(s, [kind], t, { x: 60, y: 60 });
+      run(s, 90, () => u.order.t === 'idle'); expect(far(u.pos, { x: 60, y: 60 })).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('nor one who has to go a long way round, away from the place at first', () => {
+    for (const kind of kinds) {
+      const s = arena(); shut(s, (x, y) => x === 30 && y > 15 || y === 40 && x > 5 && x < 30);
+      const u = addUnit(s, 0, kind, { x: 28, y: 38 }); u.order = { t: 'move', to: { x: 34.5, y: 38.5 } };
+      run(s, 120, () => u.order.t === 'idle'); expect(far(u.pos, { x: 34.5, y: 38.5 })).toBeLessThan(0.5);
+    }
+  });
+
+  it('nor one whose way is closed ahead and who must turn back', () => {
+    for (const kind of kinds) for (const y of [20, 12, 9, 7]) { // the new way is longer by much, or by little
+      const s = arena(); shut(s, (x, at) => x === 30 && at !== 22 && at !== y);
+      const u = addUnit(s, 0, kind, { x: 20, y: 22.5 }); u.order = { t: 'move', to: { x: 40.5, y: 22.5 } };
+      run(s, 4); shut(s, (x, at) => x === 30 && at === 22);
+      run(s, 90, () => u.order.t === 'idle'); expect(far(u.pos, { x: 40.5, y: 22.5 })).toBeLessThan(0.5);
+    }
+  });
+
+  it('is told in so many seconds, a villager too', () => {
+    const s = arena(), u = addUnit(s, 0, 'villager', { x: 30, y: 30 }); u.order = { t: 'move', to: { x: 40, y: 30 } };
+    const held = (n: number): void => { for (let i = 0; i < n; i++) { stepCombat(s, new Map()); u.pos = { x: 30, y: 30 }; } };
+    held(balance.combat.giveUp / TICK - 1); expect(u.order.t).toBe('move'); held(3); expect(u.order.t).toBe('idle');
+  });
+
+  it('is not one who fights on the way: the count is for walking', () => {
+    const s = arena(), u = addUnit(s, 0, 'spearman', { x: 30, y: 30 }), foe = addUnit(s, 1, 'spearman', { x: 30.8, y: 30 }), to = { x: 45, y: 30 };
+    u.hp = 1e6; foe.hp = 1e6; u.order = { t: 'attackMove', to };
+    run(s, balance.combat.giveUp * 3); expect(u.order).toEqual({ t: 'attackMove', to });
+    s.units.delete(foe.id); run(s, 30, () => u.order.t === 'idle'); expect(far(u.pos, to)).toBeLessThanOrEqual(1);
+  });
+
+  it('is not one of many who queue at a narrow way', () => {
+    for (const t of ['move', 'attackMove'] as const) {
+      const s = arena(); shut(s, (x, y) => x >= 28 && x < 36 && y !== 30 && y !== 31);
+      const us = crowd(s, Array(40).fill('spearman'), t, { x: 50, y: 30 });
+      run(s, 90, () => us.every(u => u.order.t === 'idle')); for (const u of us) expect(u.pos.x).toBeGreaterThan(40);
+    }
   });
 });

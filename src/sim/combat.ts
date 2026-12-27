@@ -7,12 +7,13 @@ import { removeBuilding } from './construction';
 import { gapTo } from './economy';
 import { middle } from './map';
 import { keepPlace, withGuide, type Seen } from './march';
-import { moveToward } from './movement';
+import { inSight, moveToward, wayLeft } from './movement';
 import { eliminate } from './scoring';
-import type { Building, BuildingKind, Cost, EntityId, GameState, PlayerId, Unit, UnitKind, Vec } from './types';
+import type { Building, BuildingKind, Cost, EntityId, GameState, Headway, Order, PlayerId, Unit, UnitKind, Vec } from './types';
 import { RESOURCES } from './types';
 
 const ARRIVE = 0.35;
+const NEARER = 0.1; // tiles: less than this is being jostled, not getting on
 const isUnit = (k: UnitKind | BuildingKind): k is UnitKind => k in balance.units;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -99,6 +100,30 @@ function engage(s: GameState, u: Unit, t: Target, units: Unit[], buildings: Buil
 
 function rest(u: Unit): void { u.order = { t: 'idle' }; u.guard = { ...u.pos }; }
 
+/**
+ * Walks to where an order leads; true once there, or once it has got no nearer for a while. In a crowd the last
+ * ones never reach a place that is taken, and would push for ever.
+ */
+function walkTo(s: GameState, u: Unit, o: Extract<Order, { t: 'move' | 'attackMove' }>, reach: number): boolean {
+  const by = o.t === 'move' ? o.by : undefined;
+  if (by) {
+    // One way worked out for all of them, not one for each.
+    if (inSight(s, u.pos, o.to) || dist(u.pos, by) <= balance.formation.keepWithin || stalled(s, u, o, by) || moveToward(s, u, by, ARRIVE)) { delete (o as { by?: Vec }).by; delete o.headway; }
+    return false;
+  }
+  return stalled(s, u, o, o.to) || moveToward(s, u, o.to, reach);
+}
+
+/** Keeps count of how a walk is getting on; true once it has got no nearer for too long. */
+function stalled(s: GameState, u: Unit, o: { headway?: Headway }, to: Vec): boolean {
+  const left = wayLeft(s, u.pos, to), h = o.headway;
+  // A way that has just grown much longer was closed ahead: the walk begins again, by another.
+  const detour = balance.units[u.kind].speed * balance.combat.giveUp / 2;
+  if (!h || left <= h.left - NEARER || left > h.left + detour) o.headway = { left, still: 0 };
+  else h.still += TICK;
+  return o.headway!.still >= balance.combat.giveUp - 1e-9;
+}
+
 function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows: Blows, sights: Map<number, Seen>): void {
   const o = u.order, p = s.players[u.owner];
   if (o.t === 'move' && o.prize !== undefined) { // it may be on its way somewhere
@@ -106,7 +131,7 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
     if (!p || moveToward(s, u, p.at, balance.fortune[p.kind].radius * 0.6)) rest(u);
     return;
   }
-  if (o.t === 'move') { if (moveToward(s, u, o.to, ARRIVE)) rest(u); return; }
+  if (o.t === 'move') { if (walkTo(s, u, o, ARRIVE)) rest(u); return; }
   if (o.t === 'attack') {
     const unit = s.units.get(o.target), building = s.buildings.get(o.target);
     if (building) { engage(s, u, { building }, units, buildings, blows); return; }
@@ -124,8 +149,8 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
   }
   if (o.t === 'attackMove') {
     const t = look(s, u, units, buildings);
-    if (t) engage(s, u, t, units, buildings, blows);
-    else if (moveToward(s, u, o.to, 1)) rest(u);
+    if (t) { delete o.headway; engage(s, u, t, units, buildings, blows); } // a fight may lead away: the count is for walking
+    else if (walkTo(s, u, o, 1)) rest(u);
     return;
   }
   if (o.t === 'march') {

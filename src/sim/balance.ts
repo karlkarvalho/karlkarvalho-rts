@@ -56,8 +56,8 @@ export interface Balance {
   gather: { rate: number; carry: number; balanced: Record<Resource, number>; focus: number; other: number; dangerRadius: number; calmSeconds: number; reach: Record<NodeKind, number> };
   build: { helperBonus: number; maxBuilders: number; cancelRefund: number; repairCost: number; farmRadius: number; autoBuilders: number };
   nodes: { bush: number; tree: number; baseMine: number; centerMine: number; sideMine: number; bushesPerBase: number };
-  /** `prefer`: how many tiles further a soldier looks past a nearer enemy for one it beats. */
-  combat: { vsBuildings: number; chase: number; prefer: number };
+  /** `prefer`: how many tiles further a soldier looks past a nearer enemy for one it beats. `giveUp`: seconds of getting no nearer before a walker rests where it is. */
+  combat: { vsBuildings: number; chase: number; prefer: number; giveUp: number };
   /** How an army marches together. */
   formation: {
     /** The fewest soldiers that make a formation. */

@@ -60,6 +60,11 @@ describe('what a player is sent', () => {
     expect(got.units.find(u => u.id === mine.id)!.order).toEqual(order); expect(got.units.find(u => u.id === foe.id)!.order).toEqual({ t: 'idle' });
   });
 
+  it('sends where a soldier is bound, and not how it is getting on', () => {
+    const s = arena(), u = addUnit(s, 0, 'spearman', { x: 10, y: 10 }), to = { x: 40, y: 10 }; u.order = { t: 'attackMove', to }; for (let i = 0; i < 5; i++) step(s, []);
+    expect(u.order).toHaveProperty('headway'); expect(unpack(null, over(createPacker().pack(viewFor(s, 0)))).units[0].order).toEqual({ t: 'attackMove', to });
+  });
+
   it('tells whoever comes back no more of what is in the dark than they knew', () => {
     const s = arena(); s.players[0].visible.fill(0); addUnit(s, 0, 'villager', { x: 10, y: 10 }); for (const id of [900, 901]) s.nodes.set(id, { id, kind: 'mine', at: { x: 50, y: id - 850 }, left: 800 });
     updateVision(s); const packer = createPacker(); packer.pack(viewFor(s, 0)); s.nodes.get(900)!.left = 100; s.nodes.delete(901); packer.reset();

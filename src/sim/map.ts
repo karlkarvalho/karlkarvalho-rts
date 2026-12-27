@@ -15,7 +15,7 @@ const THIRD_AT = 0.255;
 const SIDE_AT = 0.13;
 
 /** True when nothing can walk on the tile (outside the map included). */
-export function isBlocked(s: GameState, x: number, y: number): boolean {
+export function isBlocked(s: Pick<GameState, 'size' | 'blocked'>, x: number, y: number): boolean {
   return x < 0 || y < 0 || x >= s.size || y >= s.size || s.blocked[y * s.size + x] === 1;
 }
 
