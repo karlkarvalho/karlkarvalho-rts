@@ -69,7 +69,7 @@ export function newGame(opts: { seed: number; players: { team: number; bot: bool
   const rng = makeRng(opts.seed);
   const s: GameState = {
     tick: 0, size, seed: opts.seed, theme: (['meadow', 'autumn', 'snow'] as const)[Math.floor(rng() * 3)],
-    blocked: new Uint8Array(size * size), players: [], units: new Map(), buildings: new Map(), nodes: new Map(),
+    blocked: new Uint8Array(size * size), players: [], units: new Map(), buildings: new Map(), nodes: new Map(), marches: new Map(),
     relic: { at: { x: size / 2, y: size / 2 }, owner: null, claim: null }, fortune: { prizes: [], blessed: 0 }, nextId: 1, rng, events: [], result: null,
   };
   s.players = opts.players.map((p, id): Player => ({

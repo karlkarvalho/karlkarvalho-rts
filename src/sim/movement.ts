@@ -88,7 +88,7 @@ function downhill(s: GameState, f: Field, at: number): number {
 }
 
 /** True when a unit can walk straight from a to b. */
-function clear(s: GameState, a: Vec, b: Vec): boolean {
+export function clear(s: GameState, a: Vec, b: Vec): boolean {
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), steps = Math.ceil(len / 0.3);
   if (!steps) return true;
   const sx = -dy / len * 0.2, sy = dx / len * 0.2; // a little room on both sides
@@ -99,6 +99,11 @@ function clear(s: GameState, a: Vec, b: Vec): boolean {
   return true;
 }
 
+/** True when a goal is near and there is a straight way to it, so that none has to be worked out. */
+export function inSight(s: GameState, from: Vec, goal: Vec): boolean {
+  return Math.hypot(goal.x - from.x, goal.y - from.y) < 12 && !isBlocked(s, Math.floor(goal.x), Math.floor(goal.y)) && clear(s, from, goal);
+}
+
 /**
  * Takes one step towards a goal. True once within `reach` of it (of its walls, for a
  * building), or when there is no getting any nearer.
@@ -106,7 +111,7 @@ function clear(s: GameState, a: Vec, b: Vec): boolean {
 export function moveToward(s: GameState, u: Walker, goal: Vec, reach: number): boolean {
   const n = s.size, away = Math.hypot(goal.x - u.pos.x, goal.y - u.pos.y);
   // In plain sight there is no way to work out: most of a chase costs nothing.
-  if (away < 12 && !isBlocked(s, Math.floor(goal.x), Math.floor(goal.y)) && clear(s, u.pos, goal)) return away <= reach || walk(s, u, goal);
+  if (inSight(s, u.pos, goal)) return away <= reach || walk(s, u, goal);
   const f = field(s, goal), gap = f.rect ? rectGap(u.pos, f.rect) : away;
   if (gap <= reach) return true;
   let at = Math.floor(u.pos.y) * n + Math.floor(u.pos.x), aim: Vec | null = null;

@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { balance, TICK } from '../../../src/sim/balance';
+import { roleOf } from '../../../src/sim/civs';
+import { placeBuilding } from '../../../src/sim/construction';
+import { spotOf } from '../../../src/sim/formation';
+import { addUnit } from '../../../src/sim/map';
+import { startMarch } from '../../../src/sim/march';
+import { invalidatePaths } from '../../../src/sim/movement';
+import { eliminate } from '../../../src/sim/scoring';
+import { step } from '../../../src/sim/step';
+import type { GameState, March, PlayerId, Unit, UnitKind, Vec } from '../../../src/sim/types';
+import { arena, rich, snapshot, unitsOf } from './helpers';
+
+const KINDS: UnitKind[] = ['spearman', 'archer', 'knight', 'ram', 'catapult'];
+const USUAL = [8, 6, 4, 1, 1];
+const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+const mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
+/** How far ahead of the guide a point is, along the way it faces. */
+const ahead = (m: March, p: Vec): number => (p.x - m.guide.x) * m.heading.x + (p.y - m.guide.y) * m.heading.y;
+
+/** Soldiers strewn up to three tiles from a point: spearmen, archers, knights, rams, catapults. */
+function army(s: GameState, owner: PlayerId, at: Vec, counts: number[]): Unit[] {
+  const kinds = counts.flatMap((n, i) => Array<UnitKind>(n).fill(KINDS[i]));
+  return kinds.map((kind, i) => { const r = 3 * Math.sqrt((i + 0.5) / kinds.length), a = i * 2.4; return addUnit(s, owner, kind, { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r }); });
+}
+/** Lets time go by, until something is true if given; tells how many seconds went. */
+function run(s: GameState, seconds: number, until?: () => boolean): number {
+  let n = 0;
+  for (; n < Math.round(seconds / TICK) && !until?.(); n++) step(s, []);
+  return n * TICK;
+}
+const shut = (s: GameState, cells: Vec[]): void => { for (const c of cells) s.blocked[c.y * s.size + c.x] = 1; invalidatePaths(s); };
+/** The eight tiles round one. */
+const ring = (x: number, y: number): Vec[] => [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => ({ x: x + dx, y: y + dy }))).filter(c => c.x !== x || c.y !== y);
+const allIdle = (us: Unit[]) => (): boolean => us.every(u => u.order.t === 'idle');
+
+describe('a march', () => {
+  it('keeps everyone within 6 tiles of the guide all the way', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, USUAL), m = startMarch(s, us, { x: 50, y: 50 }, 'stand')!;
+    run(s, 3);
+    let steps = 0;
+    for (; steps < 900 && s.marches.size; steps++) { step(s, []); for (const u of us) expect(dist(u.pos, m.guide)).toBeLessThanOrEqual(6); }
+    expect(steps).toBeLessThan(900); expect(dist(m.guide, { x: 50, y: 50 })).toBeLessThan(0.4);
+  });
+
+  it('no knight runs ahead', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, USUAL), m = startMarch(s, us, { x: 50, y: 50 }, 'stand')!;
+    run(s, 3);
+    while (s.marches.size && s.tick < 900) {
+      step(s, []);
+      const front = Math.max(...us.filter(u => u.kind === 'spearman').map(u => ahead(m, u.pos)));
+      for (const u of us) if (u.kind === 'knight') expect(ahead(m, u.pos)).toBeLessThanOrEqual(front + 1);
+    }
+    expect(s.marches.size).toBe(0);
+  });
+
+  it('arrives with spearmen in front of archers, and archers in front of siege', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, USUAL), m = startMarch(s, us, { x: 50, y: 50 }, 'stand')!;
+    run(s, 90, () => !s.marches.size);
+    expect(allIdle(us)()).toBe(true);
+    const of = (...kinds: UnitKind[]): number => mean(us.filter(u => kinds.includes(roleOf(u.kind))).map(u => ahead(m, u.pos)));
+    expect(of('spearman')).toBeGreaterThan(of('archer') + 0.5); expect(of('archer')).toBeGreaterThan(of('ram', 'catapult') + 0.5);
+    for (const u of us) expect(dist(u.pos, u.guard)).toBeLessThan(0.8);
+  });
+
+  it('moves at nine tenths of the slowest', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), goal = { x: 50, y: 30 }, m = startMarch(s, us, goal, 'stand')!;
+    const due = dist(m.guide, goal) / (balance.units.catapult.speed * balance.formation.pace), took = run(s, 90, () => dist(m.guide, goal) <= 0.35);
+    expect(took).toBeGreaterThan(due * 0.85); expect(took).toBeLessThan(due * 1.15);
+  });
+
+  it('threads a gap two tiles wide and opens out again', () => {
+    const s = arena(); shut(s, Array.from({ length: s.size }, (_, y) => ({ x: 30, y })).filter(c => c.y !== 29 && c.y !== 30));
+    const us = army(s, 0, { x: 15, y: 20 }, USUAL), m = startMarch(s, us, { x: 48, y: 36 }, 'stand')!;
+    run(s, 90, () => !s.marches.size);
+    expect(s.marches.size).toBe(0);
+    for (const u of us) { expect(u.pos.x).toBeGreaterThan(31); expect(dist(u.pos, m.guide)).toBeLessThanOrEqual(6); }
+    const across = us.map(u => (u.pos.y - m.guide.y) * m.heading.x - (u.pos.x - m.guide.x) * m.heading.y);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(5);
+  });
+
+  it('gets eighty through a long narrow way', () => {
+    const s = arena(); shut(s, Array.from({ length: s.size * 12 }, (_, i) => ({ x: 26 + i % 12, y: Math.floor(i / 12) })).filter(c => c.y !== 29 && c.y !== 30));
+    const us = army(s, 0, { x: 14, y: 30 }, [30, 30, 20, 0, 0]);
+    startMarch(s, us, { x: 50, y: 30 }, 'stand');
+    run(s, 90, () => !s.marches.size);
+    expect(s.marches.size).toBe(0); for (const u of us) expect(u.pos.x).toBeGreaterThan(38);
+  });
+
+  it('sets off after 8 seconds even if one of them is shut in', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [2]), held = addUnit(s, 0, 'spearman', { x: 20.5, y: 20.5 });
+    shut(s, ring(20, 20));
+    const m = startMarch(s, [...us, held], { x: 10, y: 50 }, 'stand', { muster: true })!, from = { ...m.guide };
+    run(s, 7.8); expect(m.guide).toEqual(from); expect(m.phase).toBe('muster');
+    run(s, 1.2); expect(dist(m.guide, from)).toBeGreaterThan(0.5); expect(m.phase).toBe('march');
+    run(s, 60, () => !s.marches.size); // the one shut in ends its march too, where it stands
+    expect(s.marches.size).toBe(0); expect(dist(held.pos, { x: 20.5, y: 20.5 })).toBeLessThan(1);
+    for (const u of us) expect(dist(u.pos, { x: 10, y: 50 })).toBeLessThan(2);
+  });
+
+  it('never waits more than 8 seconds on the way either', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [2]), held = [addUnit(s, 0, 'spearman', { x: 20.5, y: 20.5 }), addUnit(s, 0, 'spearman', { x: 24.5, y: 20.5 })];
+    shut(s, [...ring(20, 20), ...ring(24, 20)]);
+    const m = startMarch(s, [...us, ...held], { x: 10, y: 50 }, 'stand')!, from = { ...m.guide };
+    run(s, 7.8); expect(m.guide).toEqual(from);
+    run(s, 40); expect(dist(m.guide, m.goal)).toBeLessThan(0.4); expect(s.marches.size).toBe(0);
+  });
+
+  it('waits for most of them before setting off', () => {
+    const s = arena(), us = [0, 1, 2, 3, 4, 5].map(i => addUnit(s, 0, 'spearman', { x: 30 + Math.cos(i * Math.PI / 3) * 12, y: 30 + Math.sin(i * Math.PI / 3) * 12 }));
+    const m = startMarch(s, us, { x: 50, y: 50 }, 'stand', { muster: true })!, from = { ...m.guide };
+    run(s, 1); expect(m.guide).toEqual(from); expect(m.phase).toBe('muster');
+    run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0);
+  });
+
+  it('sets off as soon as most are in place', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [8]), m = startMarch(s, us, { x: 50, y: 50 }, 'stand', { muster: true })!;
+    run(s, 2); expect(m.phase).toBe('march');
+  });
+
+  it('falls in behind the guide when a house is built on its place', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), m = startMarch(s, us, { x: 45, y: 30 }, 'stand')!;
+    rich(s, 0); run(s, 10);
+    const u = us.find(x => x.kind === 'spearman' && x.order.t === 'march' && Math.abs(x.order.slot.y) > 2)!, spot = u.order.t === 'march' ? spotOf(m.guide, m.heading, u.order.slot) : u.pos;
+    placeBuilding(s, 0, 'house', { x: Math.floor(spot.x), y: Math.floor(spot.y) });
+    run(s, 60, () => !s.marches.size);
+    expect(s.marches.size).toBe(0); expect(dist(m.guide, { x: 45, y: 30 })).toBeLessThan(0.4);
+    for (const x of us) expect(dist(x.pos, m.guide)).toBeLessThanOrEqual(6);
+  });
+
+  it('comes to rest where there is no room to form up', () => {
+    const s = arena(); shut(s, Array.from({ length: 400 }, (_, i) => ({ x: 40 + i % 20, y: 20 + Math.floor(i / 20) })).filter(c => c.y !== 29 && c.y !== 30));
+    const us = army(s, 0, { x: 20, y: 30 }, USUAL);
+    startMarch(s, us, { x: 50, y: 30 }, 'stand'); run(s, 60, () => !s.marches.size);
+    expect(s.marches.size).toBe(0);
+    const before = us.map(u => ({ ...u.pos })); run(s, 5); us.forEach((u, i) => expect(dist(u.pos, before[i])).toBeLessThan(1.5));
+  });
+
+  it('goes when its owner falls', () => {
+    const s = arena({ teams: [0, 1, 2], keepBases: true }), us = army(s, 0, { x: 30, y: 30 }, USUAL);
+    startMarch(s, us, { x: 50, y: 50 }, 'stand'); startMarch(s, army(s, 1, { x: 60, y: 60 }, [3]), { x: 50, y: 60 }, 'stand');
+    run(s, 1); eliminate(s, 0, 1); step(s, []);
+    expect([...s.marches.values()].map(m => m.owner)).toEqual([1]); expect(unitsOf(s, 0)).toHaveLength(0);
+  });
+
+  it('needs three', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [2]), v = addUnit(s, 0, 'villager', { x: 11, y: 10 }), before = snapshot(s);
+    expect(startMarch(s, us, { x: 50, y: 50 }, 'stand')).toBeNull();
+    expect(startMarch(s, [...us, v], { x: 50, y: 50 }, 'stand')).toBeNull(); // villagers do not march
+    expect(snapshot(s)).toBe(before);
+  });
+
+  it('goes on to the end when only two are left', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [3]), m = startMarch(s, us, { x: 30, y: 30 }, 'stand')!;
+    const slots = new Map(us.map(u => [u.id, u.order.t === 'march' ? u.order.slot : null]));
+    run(s, 5); s.units.delete(us[0].id); run(s, 40, () => !s.marches.size);
+    expect(s.marches.size).toBe(0);
+    for (const u of us.slice(1)) { expect(u.order.t).toBe('idle'); expect(dist(u.pos, spotOf(m.guide, m.heading, slots.get(u.id)!))).toBeLessThan(0.5); }
+    expect(dist(m.guide, { x: 30, y: 30 })).toBeLessThan(0.4);
+  });
+
+  it('a new order takes a soldier out of its march', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [5]);
+    startMarch(s, us, { x: 30, y: 30 }, 'stand'); run(s, 5);
+    const [out, ...rest] = us, at = { ...out.pos }; out.order = { t: 'idle' }; out.guard = { ...at };
+    run(s, 40, () => !s.marches.size);
+    expect(s.marches.size).toBe(0); expect(dist(out.pos, at)).toBeLessThan(1); for (const u of rest) expect(dist(u.pos, { x: 30, y: 30 })).toBeLessThan(3);
+  });
+
+  it('a second march takes them over, and the first is gone', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [5]);
+    startMarch(s, us, { x: 30, y: 30 }, 'stand'); run(s, 1); const m = startMarch(s, us, { x: 10, y: 30 }, 'stand')!;
+    step(s, []); expect([...s.marches.keys()]).toEqual([m.id]);
+  });
+
+  it('is the same match from the same orders', () => {
+    const play = (): string => { const s = arena(); startMarch(s, army(s, 0, { x: 10, y: 10 }, USUAL), { x: 50, y: 50 }, 'stand', { muster: true }); startMarch(s, army(s, 1, { x: 50, y: 12 }, USUAL), { x: 12, y: 50 }, 'stand'); run(s, 20); return snapshot(s); };
+    expect(play()).toBe(play());
+  });
+});

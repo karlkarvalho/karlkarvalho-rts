@@ -91,6 +91,7 @@ function change(old: Map<number, Bag>, now: Bag[]): Change {
 function tidy(o: Order): Order {
   if (o.t === 'move' || o.t === 'attackMove') return { t: o.t, to: at(o.to) };
   if (o.t === 'attack') return { t: 'attack', target: o.target };
+  if (o.t === 'march') return { ...o, slot: at(o.slot) };
   if (o.t === 'flee') return { t: 'flee', from: at(o.from), safeSince: null };
   return o;
 }

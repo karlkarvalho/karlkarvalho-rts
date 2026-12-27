@@ -52,6 +52,14 @@ describe('what a player is sent', () => {
     expect(unpack(first, over(packer.pack(viewFor(s, 0)))).nodes).toHaveLength(0);
   });
 
+  it('tells a player of the marches of their own, and an enemy of none', () => {
+    const s = arena(), order = { t: 'march', march: 77, slot: { x: -1, y: 2.4 }, end: 'stand' } as const;
+    const mine = addUnit(s, 0, 'spearman', { x: 10, y: 10 }), foe = addUnit(s, 1, 'spearman', { x: 14, y: 10 }); mine.order = { ...order, slot: { x: -1, y: 0.8 * 3 } }; foe.order = { ...order };
+    updateVision(s);
+    const got = unpack(null, over(createPacker().pack(viewFor(s, 0))));
+    expect(got.units.find(u => u.id === mine.id)!.order).toEqual(order); expect(got.units.find(u => u.id === foe.id)!.order).toEqual({ t: 'idle' });
+  });
+
   it('tells whoever comes back no more of what is in the dark than they knew', () => {
     const s = arena(); s.players[0].visible.fill(0); addUnit(s, 0, 'villager', { x: 10, y: 10 }); for (const id of [900, 901]) s.nodes.set(id, { id, kind: 'mine', at: { x: 50, y: id - 850 }, left: 800 });
     updateVision(s); const packer = createPacker(); packer.pack(viewFor(s, 0)); s.nodes.get(900)!.left = 100; s.nodes.delete(901); packer.reset();

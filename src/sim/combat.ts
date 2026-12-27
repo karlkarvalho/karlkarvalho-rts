@@ -6,6 +6,7 @@ import { roleOf } from './civs';
 import { removeBuilding } from './construction';
 import { gapTo } from './economy';
 import { middle } from './map';
+import { keepPlace } from './march';
 import { moveToward } from './movement';
 import { eliminate } from './scoring';
 import type { Building, BuildingKind, Cost, EntityId, GameState, PlayerId, Unit, UnitKind, Vec } from './types';
@@ -125,6 +126,11 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
     const t = look(s, u, units, buildings);
     if (t) engage(s, u, t, units, buildings, blows);
     else if (moveToward(s, u, o.to, 1)) rest(u);
+    return;
+  }
+  if (o.t === 'march') {
+    const m = s.marches.get(o.march), post = m ? keepPlace(s, u, m, o.slot) : u.pos;
+    if (post) { u.order = { t: 'idle' }; u.guard = { ...post }; }
     return;
   }
   if (o.t !== 'idle' || u.kind === 'villager') return;

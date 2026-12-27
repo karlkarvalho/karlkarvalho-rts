@@ -5,6 +5,7 @@ import { stepCombat } from './combat';
 import { stepConstruction } from './construction';
 import { stepEconomy } from './economy';
 import { newGame } from './map';
+import { stepMarches } from './march';
 import { separate } from './movement';
 import { stepProduction } from './production';
 import { stepFortune } from './fortune';
@@ -31,6 +32,7 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   stepProduction(s);
   stepConstruction(s);
   stepEconomy(s);
+  stepMarches(s);
   stepCombat(s);
   separate(s);
   stepFortune(s);

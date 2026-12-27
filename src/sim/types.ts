@@ -27,6 +27,18 @@ export type Split = Record<Resource, number>;
 /** A point in tiles: x to the right, y down. */
 export interface Vec { x: number; y: number }
 
+/** What a march does once there: attacks the base, attacks one building, or stands. */
+export type MarchEnd = 'base' | 'target' | 'stand';
+/** Soldiers who go together, each at a place beside or behind the guide, a point that walks. */
+export interface March {
+  id: number; owner: PlayerId; guide: Vec; /** A unit vector. */ heading: Vec; goal: Vec; end: MarchEnd;
+  /** The building to attack, with `end` 'target'. */
+  target?: EntityId;
+  phase: 'muster' | 'march' | 'fight';
+  /** Seconds spent waiting for those behind, or of calm in a fight. */
+  clock: number;
+}
+
 /** What a unit is doing. */
 export type Order =
   | { t: 'idle' }
@@ -34,6 +46,8 @@ export type Order =
   | { t: 'move'; to: Vec; prize?: EntityId }
   | { t: 'attack'; target: EntityId; last?: Vec }
   | { t: 'attackMove'; to: Vec }
+  /** In a march, at a place seen from its guide: x tiles ahead, y to the right. */
+  | { t: 'march'; march: number; slot: Vec; end: MarchEnd }
   | { t: 'gather'; node: EntityId; manual?: boolean }
   | { t: 'deliver'; building: EntityId; back?: EntityId; manual?: boolean }
   | { t: 'build' | 'repair'; building: EntityId }
@@ -109,6 +123,8 @@ export interface GameState {
   /** 1 where nothing can walk. */
   blocked: Uint8Array;
   players: Player[]; units: Map<EntityId, Unit>; buildings: Map<EntityId, Building>; nodes: Map<EntityId, ResourceNode>;
+  /** Never shown to anyone: a player sees only the orders of their own soldiers. */
+  marches: Map<number, March>;
   relic: { at: Vec; owner: PlayerId | null; claim: { by: PlayerId; left: number } | null };
   /** `blessed` is how much longer the relic pays more; a cart goes along its `way`. */
   fortune: { prizes: (Prize & { way?: Vec[] })[]; blessed: number };
