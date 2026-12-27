@@ -35,6 +35,8 @@ export interface March {
   /** The building to attack, with `end` 'target'. */
   target?: EntityId;
   phase: 'muster' | 'march' | 'fight';
+  /** The guide is at the goal, or as near as it gets: one inside a wood is never reached. */
+  arrived: boolean;
   /** Seconds spent waiting for those behind, or of calm in a fight. */
   clock: number;
 }

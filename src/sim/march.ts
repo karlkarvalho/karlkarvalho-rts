@@ -8,8 +8,6 @@ import { clear, inSight, moveToward } from './movement';
 import type { EntityId, GameState, March, MarchEnd, Unit, Vec } from './types';
 
 const ARRIVE = 0.35;
-/** How much of the way to a new heading is turned in one step, so that the line wheels instead of jumping. */
-const TURN = 0.15;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Sets soldiers marching together; with fewer than `formation.min` it returns null and touches nothing. */
@@ -22,7 +20,7 @@ export function startMarch(s: GameState, units: Unit[], goal: Vec, end: MarchEnd
   const far = dist(first.pos, goal);
   const m: March = {
     id: s.nextId++, owner: first.owner, guide: { ...first.pos }, heading: far ? { x: (goal.x - first.pos.x) / far, y: (goal.y - first.pos.y) / far } : { x: 1, y: 0 },
-    goal: { ...goal }, end, ...(opts.target === undefined ? {} : { target: opts.target }), phase: opts.muster ? 'muster' : 'march', clock: 0,
+    goal: { ...goal }, end, ...(opts.target === undefined ? {} : { target: opts.target }), phase: opts.muster ? 'muster' : 'march', arrived: false, clock: 0,
   };
   s.marches.set(m.id, m);
   for (const u of us) u.order = { t: 'march', march: m.id, slot: slots.get(u.id)!, end };
@@ -55,26 +53,28 @@ function muster(s: GameState, m: March, us: Unit[]): void {
 
 /** Takes the guide one step on, unless too many have fallen behind; they too are waited for only so long. */
 function advance(s: GameState, m: March, us: Unit[]): void {
-  if (arrived(m)) return;
+  if (m.arrived) { // in a crowd some never get to their place: they stop where they are, or they would march for ever
+    m.clock += TICK;
+    if (m.end === 'stand' && waited(m)) for (const u of us) { u.order = { t: 'idle' }; u.guard = { ...u.pos }; }
+    return;
+  }
   if (ready(s, m, us) >= balance.formation.keepReady - 1e-9) m.clock = 0;
   else if (!waited(m)) { m.clock += TICK; return; }
   const from = { ...m.guide }, speed = Math.min(...us.map(u => balance.units[u.kind].speed)) * balance.formation.pace;
-  // As near as it gets is where they were bound: a goal inside a wood is never reached.
-  if (moveToward(s, { pos: m.guide, speed }, m.goal, ARRIVE)) { m.goal = { ...m.guide }; return; }
+  if (moveToward(s, { pos: m.guide, speed }, m.goal, ARRIVE)) { m.arrived = true; m.clock = 0; return; }
   turn(m, { x: m.guide.x - from.x, y: m.guide.y - from.y });
 }
 
 const waited = (m: March): boolean => m.clock >= balance.formation.musterSeconds - 1e-9;
-const arrived = (m: March): boolean => m.phase === 'march' && dist(m.guide, m.goal) <= ARRIVE;
 
 /** Wheels towards where the guide has just gone. */
 function turn(m: March, gone: Vec): void {
-  const far = Math.hypot(gone.x, gone.y), h = m.heading;
+  const far = Math.hypot(gone.x, gone.y), h = m.heading, by = balance.formation.turn;
   if (!far) return;
   let to = { x: gone.x / far, y: gone.y / far };
   // Turning back goes by the side: straight through the middle there is no way round.
   if (h.x * to.x + h.y * to.y < 0) to = h.x * to.y - h.y * to.x < 0 ? { x: h.y, y: -h.x } : { x: -h.y, y: h.x };
-  const x = h.x + (to.x - h.x) * TURN, y = h.y + (to.y - h.y) * TURN, d = Math.hypot(x, y);
+  const x = h.x + (to.x - h.x) * by, y = h.y + (to.y - h.y) * by, d = Math.hypot(x, y);
   m.heading = { x: x / d, y: y / d };
 }
 
@@ -93,11 +93,12 @@ export function placeOf(s: GameState, m: March, slot: Vec): Vec {
 
 /** Takes a soldier one step towards its place. Once its march is over for it, the point it is to guard; null until then. */
 export function keepPlace(s: GameState, u: Unit, m: March, slot: Vec): Vec | null {
-  const at = placeOf(s, m, slot), over = m.end === 'stand' && arrived(m);
+  const at = placeOf(s, m, slot), over = m.end === 'stand' && m.arrived;
   // Those left without a place cannot all stand on the guide: near it will do.
   if (over && at === m.guide && dist(u.pos, at) <= balance.formation.keepWithin && clear(s, at, u.pos)) return u.pos;
+  // On the way they go right up to it, and so at the guide's pace: stopping short would be stop and go all along.
   // Who cannot see their place makes for the guide: one way worked out for all, not one for each.
-  const there = moveToward(s, u, inSight(s, u.pos, at) ? at : m.guide, ARRIVE);
+  const there = moveToward(s, u, inSight(s, u.pos, at) ? at : m.guide, over ? ARRIVE : 0);
   if (!over || !there) return null;
   return dist(u.pos, at) <= ARRIVE ? at : u.pos; // or shut in, and as near as it gets
 }

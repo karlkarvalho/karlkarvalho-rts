@@ -66,6 +66,8 @@ export interface Balance {
     spacing: number; rowGap: number; width: number; flankFiles: number;
     /** The guide goes at this share of the slowest soldier's speed. */
     pace: number;
+    /** How much of the way to a new heading is turned in one step, so that the line wheels instead of jumping. */
+    turn: number;
     /** The march leaves when `musterReady` of them are in place, or after `musterSeconds`. */
     musterSeconds: number; musterReady: number;
     /** The guide waits while fewer than `keepReady` of them are within `keepWithin` tiles of their places. */

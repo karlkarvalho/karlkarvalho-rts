@@ -99,11 +99,12 @@ describe('a march', () => {
   });
 
   it('never waits more than 8 seconds on the way either', () => {
-    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [2]), held = [addUnit(s, 0, 'spearman', { x: 20.5, y: 20.5 }), addUnit(s, 0, 'spearman', { x: 24.5, y: 20.5 })];
-    shut(s, [...ring(20, 20), ...ring(24, 20)]);
+    const s = arena(), us = army(s, 0, { x: 10, y: 10 }, [2]), held = [addUnit(s, 0, 'spearman', { x: 20.5, y: 10.5 }), addUnit(s, 0, 'spearman', { x: 2.5, y: 10.5 })];
+    shut(s, [...ring(20, 10), ...ring(2, 10)]); // one on each side, so that the guide starts with the free ones
     const m = startMarch(s, [...us, ...held], { x: 10, y: 50 }, 'stand')!, from = { ...m.guide };
     run(s, 7.8); expect(m.guide).toEqual(from);
-    run(s, 40); expect(dist(m.guide, m.goal)).toBeLessThan(0.4); expect(s.marches.size).toBe(0);
+    run(s, 40); expect(dist(m.guide, { x: 10, y: 50 })).toBeLessThan(0.4); expect(s.marches.size).toBe(0);
+    for (const u of us) expect(dist(u.pos, { x: 10, y: 50 })).toBeLessThan(2);
   });
 
   it('waits for most of them before setting off', () => {
@@ -134,6 +135,28 @@ describe('a march', () => {
     startMarch(s, us, { x: 50, y: 30 }, 'stand'); run(s, 60, () => !s.marches.size);
     expect(s.marches.size).toBe(0);
     const before = us.map(u => ({ ...u.pos })); run(s, 5); us.forEach((u, i) => expect(dist(u.pos, before[i])).toBeLessThan(1.5));
+  });
+
+  it('is over 8 seconds after the guide is there, however tight the crowd', () => {
+    const wall = Array.from({ length: 400 }, (_, i) => ({ x: 40 + i % 20, y: 20 + Math.floor(i / 20) }));
+    const corridor = wall.filter(c => c.y !== 29 && c.y !== 30), block = wall.filter(c => c.x < 50 && c.y >= 25 && c.y < 35);
+    for (const [cells, goal, counts] of [[corridor, { x: 50, y: 30 }, [20, 20, 10, 5, 5]], [corridor, { x: 50, y: 30 }, [30, 30, 20]], [block, { x: 45, y: 30 }, [30, 30, 20]]] as const) {
+      const s = arena(); shut(s, cells);
+      const us = army(s, 0, { x: 20, y: 30 }, [...counts]), m = startMarch(s, us, goal, 'stand')!;
+      run(s, 120, () => m.arrived); expect(m.arrived).toBe(true); expect(m.goal).toEqual(goal);
+      run(s, 8.3); expect(s.marches.size).toBe(0); expect(allIdle(us)()).toBe(true);
+    }
+  });
+
+  it('keeps soldiers in place walking, not stopping and starting', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL); startMarch(s, us, { x: 50, y: 30 }, 'stand');
+    run(s, 10);
+    const pace = balance.units.catapult.speed * balance.formation.pace * TICK, moved = new Map(us.map(u => [u.id, 0]));
+    for (let i = 0; i < 100; i++) {
+      const was = us.map(u => ({ ...u.pos })); step(s, []);
+      us.forEach((u, k) => { const d = dist(u.pos, was[k]); if (d > pace * 0.5 && d < pace * 1.5) moved.set(u.id, moved.get(u.id)! + 1); });
+    }
+    for (const u of us) expect(moved.get(u.id), u.kind).toBeGreaterThanOrEqual(95);
   });
 
   it('goes when its owner falls', () => {
