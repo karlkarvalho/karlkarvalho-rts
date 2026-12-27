@@ -73,4 +73,48 @@ describe('viewFor', () => {
     site.progress = 1; updateVision(s);
     expect(seen()).toBe(true);
   });
+
+  it('shows an enemy\'s cry only while one of their soldiers is in sight', () => {
+    const s = dark(arena({ teams: [0, 1, 1] }));
+    addUnit(s, 0, 'spearman', { x: 10, y: 10 }); addUnit(s, 1, 'villager', { x: 13, y: 10 }); addUnit(s, 2, 'spearman', { x: 14, y: 10 });
+    const soldier = addUnit(s, 1, 'spearman', { x: 40, y: 40 });
+    const shown = (): boolean => { updateVision(s); return viewFor(s, 0).others.find(o => o.id === 1)!.crying; };
+    s.players[1].cry = { left: 5, ready: 55 };
+    expect(shown()).toBe(false); // a villager and a partner's soldier in sight tell nothing
+    soldier.pos = { x: 12, y: 10 };
+    expect(shown()).toBe(true);
+    s.players[1].cry.left = 0;
+    expect(shown()).toBe(false);
+  });
+
+  it('shows a partner\'s cry wherever they are', () => {
+    const s = dark(arena({ teams: [0, 0, 1] }));
+    s.players[1].cry = { left: 5, ready: 55 };
+    updateVision(s);
+    expect(viewFor(s, 0).others.find(o => o.id === 1)!.crying).toBe(true);
+    expect(viewFor(s, 0).others.find(o => o.id === 2)!.crying).toBe(false);
+  });
+
+  it('never shows another player\'s countdowns', () => {
+    const s = arena({ teams: [0, 0, 1] });
+    for (const p of s.players) p.cry = { left: 5, ready: 55 };
+    for (const o of viewFor(s, 0).others) expect(o).not.toHaveProperty('cry');
+  });
+
+  it('gives a copy of one\'s own countdowns', () => {
+    const s = arena();
+    s.players[0].cry = { left: 5, ready: 55 };
+    const { cry } = viewFor(s, 0).me;
+    expect(cry).toEqual({ left: 5, ready: 55 });
+    expect(cry).not.toBe(s.players[0].cry);
+  });
+
+  it('the cry event reaches those who see its place and nobody else', () => {
+    const s = dark(arena({ teams: [0, 1, 1] })); addUnit(s, 0, 'spearman', { x: 10, y: 10 });
+    updateVision(s);
+    const near = { t: 'cry' as const, player: 1, at: { x: 12, y: 10 } };
+    s.events = [near, { t: 'cry', player: 2, at: { x: 40, y: 40 } }];
+    expect(viewFor(s, 0).events).toEqual([near]);
+    expect(viewFor(s, 1).events).toHaveLength(2); // one's own and a partner's, seen or not
+  });
 });

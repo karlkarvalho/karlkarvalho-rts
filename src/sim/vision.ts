@@ -4,6 +4,7 @@ import { balance, TICK } from './balance';
 import { popCap, popUsed } from './construction';
 import { footprint, middle } from './map';
 import { total } from './scoring';
+import { crying } from './warcry';
 import type { Age, Building, Civ, GameEvent, GameState, Player, PlayerId, Prize, ResourceNode, Result, Stats, Unit, Vec } from './types';
 
 const SITE = 1; // tiles seen round a building under way: marking one out is no way to spy
@@ -12,7 +13,7 @@ const SITE = 1; // tiles seen round a building under way: marking one out is no 
 export interface PlayerView {
   tick: number; size: number; theme: GameState['theme'];
   me: Omit<Player, 'bot'>; popCap: number; pop: number;
-  others: { id: PlayerId; team: number; civ: Civ | null; age: Age; alive: boolean; score: number; base: Vec }[];
+  others: { id: PlayerId; team: number; civ: Civ | null; age: Age; alive: boolean; score: number; base: Vec; crying: boolean }[];
   units: Unit[]; buildings: (Building & { stale: boolean })[]; nodes: ResourceNode[];
   relic: GameState['relic']; fortune: { prizes: Prize[]; blessed: number }; visible: Uint8Array; events: GameEvent[]; result: Result | null;
   /** Everyone's figures by player number, once it is over. */
@@ -57,12 +58,14 @@ export function viewFor(s: GameState, id: PlayerId): PlayerView {
     else if (sees(p, b, n)) buildings.push({ ...b, queue: [], stale: false });
   }
   for (const b of p.seenBuildings.values()) if (!buildings.some(x => x.id === b.id)) buildings.push({ ...b, stale: true });
+  // A cry is told by the soldiers who have it, so an enemy's takes seeing one of them.
+  const heard = (o: Player): boolean => crying(o) && (friend(o.id) || [...s.units.values()].some(u => u.owner === o.id && u.kind !== 'villager' && lit(u.pos)));
   const { bot: _, ...mine } = p; // who plays with whom is nobody's business
   return {
     tick: s.tick, size: n, theme: s.theme,
-    me: { ...mine, res: { ...p.res }, score: { ...p.score }, stats: { ...p.stats, gathered: { ...p.stats.gathered } }, upgrades: [...p.upgrades], researching: p.researching.map(r => ({ ...r })) },
+    me: { ...mine, cry: { ...p.cry }, res: { ...p.res }, score: { ...p.score }, stats: { ...p.stats, gathered: { ...p.stats.gathered } }, upgrades: [...p.upgrades], researching: p.researching.map(r => ({ ...r })) },
     popCap: popCap(s, id), pop: popUsed(s, id),
-    others: s.players.filter(o => o.id !== id).map(o => ({ id: o.id, team: o.team, civ: o.civ, age: o.age, alive: o.alive, score: Math.round(total(o)), base: o.base })),
+    others: s.players.filter(o => o.id !== id).map(o => ({ id: o.id, team: o.team, civ: o.civ, age: o.age, alive: o.alive, score: Math.round(total(o)), base: o.base, crying: heard(o) })),
     units: [...s.units.values()].filter(u => friend(u.owner) || lit(u.pos)).map(u => ({ ...u, pos: { ...u.pos }, carry: u.carry && { ...u.carry } })),
     buildings, nodes: [...s.nodes.values()].map(x => ({ ...x })),
     relic: { ...s.relic, claim: s.relic.claim && { ...s.relic.claim } },
