@@ -3,6 +3,8 @@ import { createMatch, type ServerMatch } from '../../../server/match';
 import type { ToServer } from '../../../src/net/protocol';
 import { type RemoteSession, remoteSession } from '../../../src/session/remoteSession';
 import { TICK } from '../../../src/sim/balance';
+import { attacking } from '../../../src/sim/commands';
+import { addUnit } from '../../../src/sim/map';
 import type { Unit } from '../../../src/sim/types';
 
 /** A server and a page, with so many steps of delay each way. */
@@ -35,6 +37,12 @@ describe('a match played over the network', () => {
     expect(queue()).toBe(1); const after = p.s.view().me.res.food; expect(after).toBeLessThanOrEqual(food - 50);
     for (let i = 0; i < 12; i++) { p.run(1); expect(queue()).toBe(1); expect(p.s.view().me.res.food).toBeLessThan(food); }
     expect(p.m.state.players[0].res.food).toBeLessThan(food);
+  });
+  it('shows an attack on a base never seen once the server answers, and a retreat at once', () => {
+    const p = pair(3), { base } = p.m.state.players[0]; for (let i = 0; i < 5; i++) addUnit(p.m.state, 0, 'spearman', { x: base.x + 3 + i * 0.8, y: base.y + 3 });
+    p.run(10); const any = (): boolean => p.s.view().units.some(u => u.owner === 0 && attacking(u));
+    expect(any()).toBe(false); expect(p.s.send({ t: 'attackNearest' })).toBeNull(); p.run(12); expect(any()).toBe(true);
+    expect(p.s.send({ t: 'retreat' })).toBeNull(); for (let i = 0; i < 12; i++) { expect(any()).toBe(false); p.run(1); }
   });
   it('refuses at once what cannot be, without asking the server', () => {
     const p = pair(); p.run(3); expect(p.s.send({ t: 'train', kind: 'knight' })).toBe('age'); expect(p.s.check({ t: 'advanceAge' })).toBe('requirement'); expect(p.sent.filter(x => x.t === 'do')).toHaveLength(0);

@@ -2,6 +2,7 @@
 // however it was done. Nothing is locked meanwhile, and it can be sent away.
 
 import { roleOf } from '../sim/civs';
+import { attacking } from '../sim/commands';
 import type { BuildingKind, UnitKind } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
@@ -27,7 +28,7 @@ const LEARNT: Record<Lesson, (v: PlayerView) => boolean> = {
   spearmen: v => v.me.stats.soldiers + waiting(v, 'spearman') >= SPEARMEN,
   feudal: v => v.me.age >= 1 || v.me.ageLeft !== null,
   relic: v => v.relic.owner === v.me.id,
-  attack: v => v.me.stats.defeated + v.me.stats.razed > 0 || v.units.some(u => u.owner === v.me.id && u.kind !== 'villager' && (u.order.t === 'attack' || u.order.t === 'attackMove') && Math.hypot(u.pos.x - v.me.base.x, u.pos.y - v.me.base.y) > 14),
+  attack: v => v.me.stats.defeated + v.me.stats.razed > 0 || v.units.some(u => u.owner === v.me.id && attacking(u) && Math.hypot(u.pos.x - v.me.base.x, u.pos.y - v.me.base.y) > 14),
 };
 
 /** Begins at the first lesson. */

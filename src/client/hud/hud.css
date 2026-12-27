@@ -41,7 +41,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .mark, .count { position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; font: 800 12.5px/1 inherit; font-family: inherit; font-style: normal; font-size: 12.5px; font-weight: 800; background: var(--war); border: 2px solid var(--cream); }
 .count { background: #2d6fd0; } .count.lazy { background: var(--war); }
 .bottom { position: absolute; left: var(--l); right: var(--r); bottom: var(--b); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
-.side { display: flex; align-items: flex-end; gap: 10px; } .stack { display: grid; gap: 8px; justify-items: center; }
+.side { display: flex; align-items: flex-end; gap: 10px; } .stack { position: relative; display: grid; gap: 8px; justify-items: center; }
+/* Beside Attack and above Train, out of the row, so that nothing moves when it comes and goes. */
+.fall-back { position: absolute; right: calc(100% + 16px); bottom: 78px; border-color: var(--brass); }
 .chosen { display: flex; gap: 4px; padding: 3px; border-radius: 12px; }
 .kind { min-width: 46px; height: 46px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #ffffff14; padding: 0 6px 0 1px; } .kind img { width: 36px; height: 36px; } .kind b { font-size: 15px; } .drop { background: none; padding: 0; }
 

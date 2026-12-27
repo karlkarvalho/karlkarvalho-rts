@@ -3,7 +3,7 @@ import { newBot, PLANS } from '../../../src/bot/bot';
 import { createGuide, LESSONS } from '../../../src/client/guide';
 import { T } from '../../../src/client/strings';
 import { CIVS, kindFor } from '../../../src/sim/civs';
-import { addBuilding } from '../../../src/sim/map';
+import { addBuilding, addUnit } from '../../../src/sim/map';
 import { step, startGame } from '../../../src/sim/step';
 import { viewFor } from '../../../src/sim/vision';
 
@@ -19,6 +19,14 @@ describe('the guided first match', () => {
   it('passes over what was already done, and never goes back', () => {
     const s = start(), g = createGuide(); s.players[0].stats.villagers = 1; addBuilding(s, 0, 'house', { x: 4, y: 4 }); expect(g.look(viewFor(s, 0))).toBe(true); expect(g.now).toBe('barracks');
     for (const b of [...s.buildings.values()]) if (b.kind === 'house') s.buildings.delete(b.id); expect(g.look(viewFor(s, 0))).toBe(false); expect(g.now).toBe('barracks');
+  });
+  it.each([['march', 'base', 15, true], ['march', 'target', 15, true], ['march', 'stand', 15, false], ['march', 'base', 13, false], ['attackMove', '', 15, true], ['move', '', 15, false]] as const)('knows an attack once it is well away from home: %s %s at %i tiles', (t, end, far, learnt) => {
+    const s = start(), g = createGuide(), p = s.players[0], to = { x: 32, y: 32 };
+    p.stats.villagers = 1; p.stats.soldiers = 3; p.age = 1; s.relic.owner = 0; addBuilding(s, 0, 'house', { x: 4, y: 4 }); addBuilding(s, 0, 'barracks', { x: 4, y: 8 });
+    const u = addUnit(s, 0, 'spearman', { x: p.base.x + (p.base.x < s.size / 2 ? far : -far), y: p.base.y });
+    g.look(viewFor(s, 0)); expect(g.now).toBe('attack');
+    u.order = t === 'march' ? { t, march: 1, slot: { x: 0, y: 0 }, end: end as 'base' | 'target' | 'stand' } : { t, to };
+    g.look(viewFor(s, 0)); expect(g.now).toBe(learnt ? null : 'attack');
   });
   /** When the other side's first soldier comes near, in seconds; the length of the look when none does. */
   const near = (level: number, plan: number, until = 3600): number => {

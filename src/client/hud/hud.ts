@@ -2,6 +2,7 @@
 // it holds nothing of the match itself.
 
 import { balance, TICK } from '../../sim/balance';
+import { attacking } from '../../sim/commands';
 import { type Age, type BuildingKind, type FortuneKind, type GameEvent, RESOURCES, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
 import type { Session } from '../../session/session';
 import type { Controls } from '../controls';
@@ -93,8 +94,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const workButton = big('mid work', T.villagers, 'people', () => open('villagers')), idle = el('i', 'count'); workButton.append(idle);
   const trainButton = big('mid drill', T.train, 'helmet', () => open('train')), allButton = big('small everyone', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
   const attackButton = big('big war', T.attack, 'swords', () => { const bad = s.send({ t: 'attackNearest' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
+  const retreatButton = big('small fall-back', T.retreat, 'back', () => { const bad = s.send({ t: 'retreat' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.goingHome); }); retreatButton.hidden = true;
   const chosen = el('div', 'chosen panel'); chosen.hidden = true;
-  const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton)));
+  const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton, retreatButton)));
 
   // Over the bottom row: an open menu, or the bar for putting a building in place.
   const title = el('h2'), shut = button('round close', T.close, () => close(), icon('close')), body = el('div', 'sheet-body');
@@ -180,6 +182,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     // Nothing more is said once it is over.
     if (talkButton && v.result) { talkButton.hidden = true; if (menu && menu === talk) close(); }
     showChosen();
+    // Only while some of the player's own are attacking; a partner's are in the view too.
+    retreatButton.hidden = !!v.result || !v.me.alive || !v.units.some(u => u.owner === v.me.id && attacking(u));
     const p = ui.placing;
     placing.hidden = !p; if (p) { bottom.hidden = true; say(placeName, T.buildings[p.kind]); say(placeNote, p.ok ? T.drag : T.badPlace); yes.disabled = !p.ok; } else bottom.hidden = !!menu;
   }

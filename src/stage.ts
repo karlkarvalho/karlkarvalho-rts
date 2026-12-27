@@ -53,6 +53,12 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     const tc = [...s.buildings.values()].find(b => b.owner === 1 && b.kind === 'townCenter')!; tc.hp = 30;
     for (let i = 0; i < 3; i++) { const u = addUnit(s, 0, 'ram', { x: tc.at.x - 0.7, y: tc.at.y + 0.6 + i }); u.order = { t: 'attack', target: tc.id }; }
   },
+  /** Two dozen soldiers of every kind, out in the open on the way to the other side. */
+  army(s) {
+    town(s, 0, 2); const b = s.players[0].base, dx = Math.sign(s.size / 2 - b.x), dy = Math.sign(s.size / 2 - b.y);
+    const open = Array.from({ length: 64 }, (_, i) => ({ x: b.x + dx * (8 + i % 8) + 0.5, y: b.y + dy * (8 + Math.floor(i / 8)) + 0.5 })).filter(p => !isBlocked(s, Math.floor(p.x), Math.floor(p.y)));
+    open.slice(0, 24).forEach((p, i) => addUnit(s, 0, kindFor(s.players[0].civ, ARMY[i % ARMY.length]), p));
+  },
   /** Every place taken: room for as many as there can ever be, and still no Castle. */
   full(s) {
     town(s, 0, 2, 'castle');

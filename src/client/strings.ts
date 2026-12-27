@@ -25,7 +25,7 @@ export const T = {
   advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
   advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
   lastAge: 'Era dos Castelos', ageNeeds: (next: number, n: number): string => next === 1 ? 'Falta um Quartel' : `Requer ${n} feudais`, ageIn: (s: number): string => `${T.lack(s)} ${s} s`, lack: (n: number): string => n === 1 ? 'Falta' : 'Faltam',
-  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos',
+  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos', retreat: 'Recuar',
   close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
   deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',
   buildings: {
@@ -48,7 +48,7 @@ export const T = {
   repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
   needFarms: 'Falta comida por perto: constrói quintas', needGold: 'Sem ouro por perto: constrói um Armazém junto a uma mina',
   underAttack: 'Estás a ser atacado',
-  toBattle: 'Ao ataque!', built: (b: string): string => `${b}: pronto`,
+  toBattle: 'Ao ataque!', goingHome: 'A recuar para a base', built: (b: string): string => `${b}: pronto`,
   newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
   relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
   fortune: {

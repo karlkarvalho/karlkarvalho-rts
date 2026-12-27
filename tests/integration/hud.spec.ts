@@ -175,8 +175,9 @@ test('touching a villager chooses it, and touching the ground sends it there', a
 
 for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`every button is big enough and none overlap at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
-  await open(page);
-  for (const menu of [null, 'Construir', 'Aldeões', 'Treinar']) {
+  for (const scene of ['match', 'feudal']) for (const menu of [null, 'Construir', 'Aldeões', 'Treinar']) {
+    if (!menu) await open(page, scene);
+    if (!menu && scene === 'feudal') { await button(page, 'Atacar').click(); await step(page, 1); await expect(button(page, 'Recuar')).toBeVisible(); }
     if (menu) { await button(page, menu).click(); await step(page, 1); }
     const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#ui button, #ui .minimap')].filter(b => b.offsetParent && getComputedStyle(b).visibility !== 'hidden').map(b => { const r = b.getBoundingClientRect(); return { n: b.textContent!.trim() || b.getAttribute('aria-label') || b.className, l: r.left, t: r.top, r: r.right, b: r.bottom }; }));
     for (const a of boxes) {
@@ -253,6 +254,69 @@ test('the age button says in short what is missing, and in full when touched', a
   await page.locator('.age').click(); await expect(toast).toHaveText(/^Faltam \d+ de (comida|ouro)/);
 });
 
+/** The orders of the player's soldiers, each once. */
+const orders = (page: Page): Promise<string[]> => page.evaluate(() => { const v = window.game!.state as PlayerView; return [...new Set(v.units.filter(u => u.owner === v.me.id && u.kind !== 'villager').map(u => u.order.t))]; });
+/** Steps on until the player's soldiers all rest. */
+async function rest(page: Page): Promise<void> {
+  for (let i = 0; i < 60 && (await orders(page)).join() !== 'idle'; i++) await step(page, 10);
+  expect(await orders(page)).toEqual(['idle']);
+}
+
+test('Retreat shows beside Attack only while troops are attacking, and calls them home', async ({ page }) => {
+  const errors = await open(page, 'village'), retreat = button(page, 'Recuar'), at = (n: string) => button(page, n).boundingBox();
+  const spearmen = (): Promise<number> => page.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.filter(u => u.owner === v.me.id && u.kind === 'spearman').length; });
+  const lacking = 5 - await spearmen(); await button(page, 'Treinar').click(); for (let i = 0; i < lacking; i++) await page.locator('.card[data-kind=spearman]').click();
+  await button(page, 'Fechar').click(); await step(page, 100 * lacking + 5); expect(await spearmen()).toBe(5);
+  await expect(retreat).toBeHidden();
+  const before = [await at('Atacar'), await at('Todos'), await at('Treinar')];
+  await button(page, 'Atacar').click(); await step(page, 1);
+  await expect(retreat).toBeVisible();
+  const box = (await retreat.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+  expect([await at('Atacar'), await at('Todos'), await at('Treinar')]).toEqual(before);
+  await step(page, 100); await expect(retreat).toBeVisible(); // on the way
+  await retreat.click(); await step(page, 1);
+  await expect(page.locator('.toast')).toHaveText('A recuar para a base'); await expect(retreat).toBeHidden();
+  await rest(page); await expect(retreat).toBeHidden();
+  expect([await at('Atacar'), await at('Todos'), await at('Treinar')]).toEqual(before);
+  // Once the match is over there is nothing to call back.
+  await button(page, 'Atacar').click(); await step(page, 1); await expect(retreat).toBeVisible();
+  await button(page, 'Menu').click(); await button(page, 'Desistir').first().click(); await button(page, 'Desistir').last().click(); await step(page, 3);
+  expect(await page.evaluate(() => !!(window.game!.state as PlayerView).result)).toBe(true); await expect(page.locator('.fall-back')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('an army of every kind marches in formation, and stands in it at the end', async ({ page }) => {
+  const errors = await open(page, 'army');
+  /** Brings the middle of the army to the middle of the screen, by dragging the map. */
+  const follow = async (): Promise<void> => { for (let i = 0; i < 20; i++) {
+    const c = await page.evaluate(() => { const v = window.game!.state as PlayerView, us = v.units.filter(u => u.owner === v.me.id && u.kind !== 'villager'); return window.game!.toScreen!({ x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, y: us.reduce((n, u) => n + u.pos.y, 0) / us.length }); });
+    const dx = Math.max(-200, Math.min(200, 400 - c.x)), dy = Math.max(-80, Math.min(80, 200 - c.y)); if (Math.hypot(dx, dy) < 15) return;
+    await page.mouse.move(400, 170); await page.mouse.down(); await page.mouse.move(400 + dx, 170 + dy, { steps: 6 }); await page.mouse.up(); await step(page, 1);
+  } };
+  const shoot = async (name: string): Promise<void> => { if (process.env.EVIDENCE) { await follow(); await page.waitForTimeout(300); await step(page, 2); await page.screenshot({ path: `production/qa/evidence/${name}.png` }); } };
+  await page.locator('.tip button').click(); await page.mouse.move(400, 170); for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
+  await button(page, 'Atacar').click(); await step(page, 150); expect(await orders(page)).toEqual(['march']); await expect(button(page, 'Recuar')).toBeVisible();
+  await shoot('formacao-em-marcha');
+  // Sent to open ground they march too, but attack nobody: there is nothing to call back.
+  await follow(); await button(page, 'Todos').click(); await step(page, 1); await page.mouse.click(330, 90); await step(page, 1);
+  expect(await orders(page)).toEqual(['march']); await expect(button(page, 'Recuar')).toBeHidden();
+  await button(page, 'Largar a seleção').click(); await rest(page); await step(page, 20); await shoot('formacao-parada');
+  expect(errors).toEqual([]);
+});
+
+test('Retreat stays inside every phone and clear of what is round it', async ({ page }) => {
+  await open(page, 'castles'); await button(page, 'Todos').click(); await button(page, 'Atacar').click(); await step(page, 1); await expect(page.locator('.chosen')).toBeVisible();
+  for (const p of PHONES) {
+    await phone(page, p); const [width, height, side] = p, r = (await button(page, 'Recuar').boundingBox())!;
+    expect(r.x, p.join()).toBeGreaterThanOrEqual(side); expect(r.x + r.width, p.join()).toBeLessThanOrEqual(width - side); expect(r.y + r.height, p.join()).toBeLessThanOrEqual(height - 10);
+    expect(r.x, `${p.join()}: off the middle`).toBeGreaterThan(width * 0.6);
+    for (const o of ['.corner', '.chosen', '.drill', '.everyone', '.war', '.work']) {
+      const b = (await page.locator(o).boundingBox())!;
+      expect(Math.min(r.x + r.width, b.x + b.width) - Math.max(r.x, b.x) > 0 && Math.min(r.y + r.height, b.y + b.height) - Math.max(r.y, b.y) > 0, `${p.join()}: over ${o}`).toBe(false);
+    }
+  }
+});
+
 /** The words that leave their card or button, or lie over other words of it. */
 const spilled = (page: Page): Promise<string[]> => page.evaluate(() => {
   const bad: string[] = [];
@@ -277,6 +341,7 @@ for (const [width, height] of [[568, 320], [667, 375], [874, 402], [932, 430]]) 
   await open(page, scene);
   // An iPhone with an island keeps 62 points free at each side.
   if (width > 700) await page.addStyleTag({ content: ':root { --l: 62px !important; --r: 62px !important; }' });
+  if (scene !== 'match') { await button(page, 'Atacar').click(); await step(page, 1); await expect(button(page, 'Recuar')).toBeVisible(); }
   expect(await spilled(page), 'round the map').toEqual([]);
   for (const menu of ['Construir', 'Aldeões', 'Treinar']) {
     await button(page, menu).click(); await step(page, 1);
