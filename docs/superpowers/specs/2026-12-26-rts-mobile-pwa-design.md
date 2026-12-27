@@ -6,6 +6,9 @@ Legenda: **[D]** decidido pelo dono do jogo · **[P]** proposta nossa, aberta a 
 Todos os números de equilíbrio são valores de partida, a afinar em testes, e vivem
 em ficheiros de dados, nunca no código.
 
+O início, as salas, o nome, as mensagens, as versões e os limites do servidor foram revistos a
+2026-12-27: ver o [desenho novo](2026-12-27-populacao-chat-convites-design.md) (secções 1, 3, 4.3, 5 e 6).
+
 ## 1. Intenção
 
 Um jogo no browser, instalável no telemóvel, inspirado no Age of Empires: recolher
@@ -43,9 +46,14 @@ Contas, classificações, loja, conversa livre, barcos, muralhas, monges, Maravi
 ## 3. Fluxo dos ecrãs
 
 ### Início
-Nome do jogo, alcunha (gerada automaticamente, editável, guardada no telemóvel) e três
+Nome do jogo, alcunha (escolhida por quem joga, editável, guardada no telemóvel) e três
 botões: **Jogar**, em destaque, **Desafio do dia** e **Partida com amigos**. Nos cantos, sem ser preciso tocar-lhes para jogar:
 som, perfil e civilização.
+
+O jogo não gera nomes para quem joga: a alcunha pede-se antes de Jogar, criar uma sala, entrar com
+código ou aceitar um convite, e sem uma válida não se avança. Quem já jogava é perguntado uma vez,
+mas nunca a meio de voltar a uma partida ou sala. Sem alcunha, o início mostra "Escolher alcunha"
+([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.3).
 
 ### Jogar [D]
 1. Entra na fila de 1 contra 1 e vê uma contagem de até 15 segundos, com "Cancelar".
@@ -54,19 +62,25 @@ som, perfil e civilização.
    em cada partida, e nada no ecrã diz que é um bot [D, 2026-12-26].
 4. Os modelos 3D descarregam durante a espera. O relógio só arranca quando ambos
    carregaram, com limite de 30 segundos; quem falhar é substituído por um bot.
+5. A partida tem mensagens prontas (ver "Mensagens", na secção 4), seja o adversário quem for.
 
 ### Desafio do dia
 Um mapa, um rival, duas civilizações e um objetivo por dia, calculados só a partir da data do
 telemóvel: iguais para toda a gente, sem servidor. O rival joga sempre com a mesma força. Pode
 repetir-se à vontade; conta-se um dia por data, seguidos, e guarda-se a melhor pontuação do dia
 no telemóvel. No fim, o cartão para partilhar leva a data, o objetivo e os dias seguidos. Os
-objetivos estão em `data/progress.json` (`daily`).
+objetivos estão em `data/progress.json` (`daily`). Sem alcunha, o resumo diz "Tu".
 
 ### Partida com amigos [D]
 1. Tocar cria logo a sala, com código de 4 letras e botão **Partilhar link**, que abre a
    partilha do telemóvel (WhatsApp, etc.); no computador, **Copiar link**. O link volta a abrir
    a sala com o mesmo código se ela entretanto tiver fechado. Até 3 convidados, 4 jogadores ao todo.
-2. Quem abre o link cai na sala. Só tem um botão: **Pronto**. Também se entra pelo código.
+2. Quem abre o link vê primeiro o convite, com o código, a alcunha (se faltar) e **Entrar na sala**;
+   na sala só há um botão: **Pronto**. **Agora não** volta ao que estava; uma partida a meio só se dá
+   por perdida ao entrar. Num navegador de telemóvel há também **Copiar código**, para a aplicação
+   instalada. Também se entra pelo código, numa janela com um teclado do próprio jogo e **Colar**, que
+   aceita o código ou o link e reabre uma sala fechada; escrito à mão, um código que não existe é
+   recusado ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.4 e 3.5).
 3. O botão de modo na sala alterna **Todos contra todos** (por omissão) e **Equipas** [D].
    Só o anfitrião o muda [P].
 4. Equipas: 4 pessoas jogam 2 contra 2; 2 pessoas jogam juntas contra 2 bots; com 3
@@ -111,6 +125,14 @@ Telemóvel deitado [D], com esta disposição, aprovada em esboço:
 - Alvos de toque com pelo menos 44 px, fora das zonas do entalhe e dos cantos.
 - Telemóvel ao alto: mensagem "Roda o telemóvel". A partida continua.
 - Primeira partida: três dicas curtas, sem bloquear o jogo [P].
+
+### Mensagens
+Só frases prontas, sem texto livre, nas partidas com amigos e em todas as do Jogar, desforras e
+partidas retomadas incluídas: "Boa sorte!", "Boa jogada!", "Vou atacar-te!", "Trégua?" e "Bom jogo!".
+"Ajuda!", "Ataca aqui!" e "Vou a caminho" só chegam aos parceiros de equipa. Há um intervalo entre
+mensagens, e o chat fecha quando a partida acaba. As próprias aparecem de imediato. No Jogar, contra o
+computador tudo se comporta como contra uma pessoa, mas não há resposta: nada no ecrã o pode revelar.
+O Desafio do dia não tem mensagens ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.2).
 
 ## 5. Regras da partida
 
@@ -302,7 +324,15 @@ Aliados partilham visão, não se ferem e não partilham recursos.
   frequência) e só envia a cada jogador o que ele pode ver.
 - **Sem base de dados:** nada persiste além da partida. Se o servidor reiniciar, as partidas
   em curso perdem-se e o jogador volta ao início com uma mensagem.
-- Alcunhas limitadas a 16 caracteres, com filtro simples de insultos.
+- Alcunhas limitadas a 16 caracteres, com filtro simples de insultos. O servidor recusa quem chega
+  sem uma válida.
+- **Versões:** a das mensagens (`PROTOCOL`, em `src/net/protocol.ts`) e a das regras (`rules`, em
+  `data/game_balance.json`) são separadas. Uma página antiga é convidada a atualizar; uma partida
+  guardada com outras regras não se retoma nem conta como derrota.
+- **Porta do servidor:** só aceita páginas do próprio jogo e no máximo 20 ligações por endereço
+  (`perAddress` em `data/online.json`; 0 é sem limite). No Cloud Run o endereço é o último de
+  `X-Forwarded-For`, o que se supõe e se confirma depois de publicar, a partir de duas redes. O registo
+  conta as recusas, no máximo uma linha por minuto, sem endereços ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.6).
 - **Idioma:** português de Portugal, com os textos num só ficheiro.
 
 ### Limites a respeitar
@@ -311,7 +341,8 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 - Ecrã inicial utilizável em 3 segundos em 4G; até 15 MB de modelos e sons para jogar.
 - Chrome no Android e Safari no iPhone, nas duas últimas versões principais.
 - No iPhone a página não consegue forçar a rotação, o som só começa após um toque, e o link
-  de convite abre no browser e não na app instalada. O código da sala cobre esse caso.
+  de convite abre no browser e não na app instalada; copiar e colar o código cobre esse caso. No
+  Android, o manifesto pede que abra na aplicação, o que depende do navegador e das definições.
 - A app instala-se com ícone e guarda os ficheiros para abrir mais depressa. Sem internet,
   mostra uma mensagem.
 
