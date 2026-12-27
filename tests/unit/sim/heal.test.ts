@@ -75,7 +75,7 @@ describe('healing at home', () => {
     expect(u.hp).toBeCloseTo(healed(70), 5);
   });
 
-  it.each([[8.5, 1, 10], [8.5, 0.5, 10], [9.5, 1, healed(70)]])('with an enemy building %d tiles away, %d built, ends on %d health', (away, progress, hp) => {
+  it.each([[8.5, 1, 10], [8.5, 0.5, healed(70)], [9.5, 1, healed(70)]])('with an enemy building %d tiles away, %d built, ends on %d health', (away, progress, hp) => {
     const s = arena({ keepBases: true });
     const u = hurt(s, 'spearman', { x: 27 - away, y: 13 });
     addBuilding(s, 1, 'house', { x: 27, y: 12 }, progress);

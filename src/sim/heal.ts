@@ -9,7 +9,8 @@ import type { GameState } from './types';
 /** One step of healing. */
 export function stepHeal(s: GameState): void {
   const { rate, radius, calmRadius, at } = balance.heal;
-  const buildings = [...s.buildings.values()], homes = buildings.filter(b => b.progress >= 1 && at.includes(b.kind));
+  // Only what is finished counts, for the enemy too: a site costs next to nothing to mark, and the wounded cannot see it from this far.
+  const buildings = [...s.buildings.values()].filter(b => b.progress >= 1), homes = buildings.filter(b => at.includes(b.kind));
   const soldiers = [...s.units.values()].filter(u => u.kind !== 'villager');
   for (const u of s.units.values()) {
     const p = s.players[u.owner], full = maxHealth(p, u.kind);
