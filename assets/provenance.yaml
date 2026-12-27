@@ -69,9 +69,9 @@
 - path: assets/sounds/effects.m4a
   origin: cc0
   tool: "tools/asset-pipeline/build-sounds.mjs"
-  source: {vendor: "Kenney; rubberduck", product: "RPG Audio, Impact Sounds 1.0; 100 CC0 metal and wood SFX (opengameart.org/content/100-cc0-metal-and-wood-sfx), from the CC0-Public-Domain-Sounds collection at f2b6264", url: "https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds"}
+  source: {vendor: "Kenney; rubberduck; Ben Jaszczak and Brian Nelson; qubodup; artisticdude; EZduzziteh; Fantozzi; HaelDB; AntumDeluge", product: "RPG Audio, Impact Sounds 1.0 (Kenney); 100 CC0 metal and wood SFX (opengameart.org/content/100-cc0-metal-and-wood-sfx), 25 CC0 bang / firework SFX (opengameart.org/content/25-cc0-bang-firework-sfx) and 100 CC0 SFX #2 (opengameart.org/content/100-cc0-sfx-2) (rubberduck), all from the CC0-Public-Domain-Sounds collection at f2b6264; Medieval sound effects - Weapon Textures (opengameart.org/content/medieval-sound-effects-weapon-textures) (Ben Jaszczak and Brian Nelson); Wood Wobbling & Rattling (opengameart.org/content/wood-wobbling-rattling) (qubodup); Swishes Sound Pack (opengameart.org/content/swishes-sound-pack) (artisticdude); Horse Trotting (opengameart.org/content/horse-trotting) (EZduzziteh); Fantozzi's Footsteps (Grass/Sand & Stone) (opengameart.org/content/fantozzis-footsteps-grasssand-stone) (Fantozzi); Male Grunt/Yelling sounds (opengameart.org/content/male-gruntyelling-sounds), offered under OGA-BY 3.0 or CC0, taken under CC0 (HaelDB); Fire Crackling (opengameart.org/content/fire-crackling) (AntumDeluge)", url: "https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds"}
   licence: {id: CC0-1.0}
-  date: 2026-12-26
+  date: 2026-12-27
   ships: true
 - path: assets/sounds/instruments.m4a
   origin: cc0

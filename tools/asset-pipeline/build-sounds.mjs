@@ -1,6 +1,9 @@
 // Turns the downloaded recordings (assets/source/sounds/, never committed) into the two files
 // the game ships, assets/sounds/*.m4a, and data/sound_index.json, which says where in them each
-// sound begins. What goes in is data/sound_catalog.json.
+// sound begins. What goes in is data/sound_catalog.json. There, a file is its name, or
+//   { "file": name, "from"?: seconds, "mix"?: name, "mixAt"?: seconds }
+// 'from' cuts into a longer recording at exactly that point; 'mix' lays a second recording over
+// the first, 'mixAt' seconds after the start of the cut.
 //   node tools/asset-pipeline/build-sounds.mjs
 // Needs a Mac (afconvert) and Chrome. Fails when the result passes 1 MB.
 import { execFileSync } from 'node:child_process';
@@ -25,9 +28,18 @@ const decode = async file => Float32Array.from(await page.evaluate(async ({ data
 }, { data: readFileSync(join(SOURCE, file)).toString('base64'), rate: RATE }));
 
 const loudest = d => { const n = Math.round(RATE / 20); let best = 0; for (let at = 0; at < d.length; at += n >> 1) { let e = 0; for (let i = at; i < Math.min(d.length, at + n); i++) e += d[i] * d[i]; best = Math.max(best, Math.sqrt(e / n)); } return best; };
-/** Without the silence before it, no longer than asked, dying away at the end, as loud as the others. */
-function trim(d, seconds) {
-  const peak = d.reduce((a, x) => Math.max(a, Math.abs(x)), 0), first = d.findIndex(x => Math.abs(x) > peak * 0.03);
+/** One entry of the catalog, cut and mixed but not yet trimmed. */
+async function take({ file, from = 0, mix, mixAt = 0 }) {
+  const d = (await decode(file)).slice(Math.round(RATE * from));
+  if (!d.length) throw new Error(`${file} ends before ${from} s`);
+  if (!mix) return d;
+  const over = await decode(mix), at = Math.round(RATE * mixAt), out = new Float32Array(Math.max(d.length, at + over.length));
+  out.set(d); for (let i = 0; i < over.length; i++) out[at + i] += over[i];
+  return out;
+}
+/** Without the silence before it (unless it was cut by hand), no longer than asked, dying away at the end, as loud as the others. */
+function trim(d, seconds, cut) {
+  const peak = d.reduce((a, x) => Math.max(a, Math.abs(x)), 0), first = cut ? 0 : d.findIndex(x => Math.abs(x) > peak * 0.03);
   const out = d.slice(Math.max(0, first - Math.round(RATE * 0.003)), first + Math.round(RATE * seconds)), fade = Math.round(out.length * 0.3);
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= (i / fade) ** 1.5;
   for (let i = 0; i < 60; i++) out[i] *= i / 60;
@@ -55,9 +67,10 @@ for (const sheet of ['effects', 'instruments']) {
   const parts = []; let at = Math.round(RATE * MARK * 3); index[sheet] = {};
   for (const [name, { seconds, level, pitched, files }] of Object.entries(catalog[sheet])) {
     const takes = [];
-    for (const f of files) {
-      const d = trim(await decode(f), seconds), midi = pitched ? +pitch(d).toFixed(2) : undefined;
-      if (pitched) console.log(name, f, midi);
+    for (const entry of files) {
+      const f = typeof entry === 'string' ? { file: entry } : entry;
+      const d = trim(await take(f), seconds, f.from !== undefined), midi = pitched ? +pitch(d).toFixed(2) : undefined;
+      if (pitched) console.log(name, f.file, midi);
       takes.push({ at: +(at / RATE).toFixed(4), time: +(d.length / RATE).toFixed(3), ...(pitched ? { midi } : {}) });
       parts.push([at, d]); at += d.length + Math.round(RATE * GAP);
     }

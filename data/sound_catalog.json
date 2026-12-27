@@ -1,5 +1,5 @@
 {
-  "about": "Which recordings the game uses and how they are cut. After a change: node tools/asset-pipeline/build-sounds.mjs. 'seconds' is how much of each is kept, 'level' how loud it plays next to the others.",
+  "about": "Which recordings the game uses and how they are cut. After a change: node tools/asset-pipeline/build-sounds.mjs. 'seconds' is how much of each is kept, 'level' how loud it plays next to the others. A file is a name, or { file, from, mix, mixAt }: 'from' is the second where the cut starts, 'mix' a second recording laid over it 'mixAt' seconds after that start. From 'bow' on, the takes were chosen by measurement, not heard.",
   "effects": {
     "chop": { "seconds": 0.35, "level": 1, "files": ["kenney-rpg/chop.ogg", "kenney-impact/impactWood_medium_000.ogg", "kenney-impact/impactWood_medium_001.ogg", "kenney-impact/impactWood_medium_002.ogg"] },
     "pick": { "seconds": 0.45, "level": 1, "files": ["kenney-impact/impactMining_000.ogg", "kenney-impact/impactMining_001.ogg", "kenney-impact/impactMining_002.ogg", "kenney-impact/impactMining_003.ogg", "kenney-impact/impactMining_004.ogg"] },
@@ -10,7 +10,17 @@
     "planks": { "seconds": 0.6, "level": 1, "files": ["kenney-impact/impactPlank_medium_000.ogg", "kenney-impact/impactPlank_medium_001.ogg", "kenney-impact/impactWood_heavy_000.ogg", "kenney-impact/impactWood_heavy_001.ogg", "kenney-impact/impactWood_heavy_002.ogg", "kenney-rpg/doorClose_4.ogg"] },
     "creak": { "seconds": 0.8, "level": 1, "files": ["kenney-rpg/creak2.ogg"] },
     "bell": { "seconds": 1.1, "level": 1, "files": ["kenney-impact/impactBell_heavy_000.ogg", "kenney-impact/impactBell_heavy_001.ogg"] },
-    "coins": { "seconds": 0.9, "level": 1, "files": ["kenney-rpg/handleCoins.ogg", "kenney-rpg/handleCoins2.ogg"] }
+    "coins": { "seconds": 0.9, "level": 1, "files": ["kenney-rpg/handleCoins.ogg", "kenney-rpg/handleCoins2.ogg"] },
+    "bow": { "seconds": 0.35, "level": 1, "files": [{ "file": "weapon-textures/English Longbow Shoot.wav", "from": 1.262 }, { "file": "weapon-textures/Scythian Recurve Shoot.wav", "from": 0.215 }, { "file": "weapon-textures/Scythian Recurve Shoot.wav", "from": 3.405 }] },
+    "thunk": { "seconds": 0.25, "level": 1, "files": ["sfx-2/wood_hit_01.ogg", "sfx-2/wood_hit_02.ogg", "sfx-2/wood_hit_03.ogg"] },
+    "launch": { "seconds": 0.9, "level": 1, "files": [{ "file": "wobble/qubodup-wobble/qubodup-wobble2.wav", "from": 0.135, "mix": "swishes/swishes/swish-7.wav", "mixAt": 0.2 }, { "file": "wobble/qubodup-wobble/qubodup-wobble2.wav", "from": 0.135, "mix": "swishes/swishes/swish-9.wav", "mixAt": 0.2 }] },
+    "ram": { "seconds": 0.6, "level": 1, "files": [{ "file": "bang-sfx/bang_03.ogg", "mix": "sfx-2/wood_hit_01.ogg", "mixAt": 0.045 }, { "file": "bang-sfx/bang_10.ogg", "from": 0.06, "mix": "sfx-2/wood_hit_02.ogg", "mixAt": 0 }, { "file": "bang-sfx/bang_07.ogg", "mix": "sfx-2/wood_02.ogg", "mixAt": 0.01 }] },
+    "hoof": { "seconds": 0.18, "level": 1, "files": [{ "file": "horse-trotting/Trot.ogg", "from": 1.104 }, { "file": "horse-trotting/Trot.ogg", "from": 2.725 }, { "file": "horse-trotting/Trot.ogg", "from": 6.142 }, { "file": "horse-trotting/Trot.ogg", "from": 9.165 }] },
+    "step": { "seconds": 0.22, "level": 1, "files": ["fantozzi/Fantozzi-footsteps/flac/Fantozzi-SandL1.flac", "fantozzi/Fantozzi-footsteps/flac/Fantozzi-SandL2.flac", "fantozzi/Fantozzi-footsteps/flac/Fantozzi-SandL3.flac", "fantozzi/Fantozzi-footsteps/flac/Fantozzi-SandR3.flac"] },
+    "grunt": { "seconds": 0.35, "level": 1, "files": ["haeldb-yells/yelling sounds/1yell9.wav", "haeldb-yells/yelling sounds/2yell1.wav", "haeldb-yells/yelling sounds/3grunt1.wav", "haeldb-yells/yelling sounds/3grunt4.wav"] },
+    "cry": { "seconds": 0.6, "level": 1, "files": ["haeldb-yells/yelling sounds/1yell4.wav", "haeldb-yells/yelling sounds/2yell7.wav", "haeldb-yells/yelling sounds/3yell5.wav", "haeldb-yells/yelling sounds/yell7.wav"] },
+    "shout": { "seconds": 1.6, "level": 1, "files": [{ "file": "haeldb-yells/yelling sounds/3yell1.wav", "mix": "haeldb-yells/yelling sounds/yell11.wav", "mixAt": 0 }, { "file": "haeldb-yells/yelling sounds/yell10.wav", "mix": "haeldb-yells/yelling sounds/2yell5.wav", "mixAt": 0.1 }] },
+    "fire": { "seconds": 0.5, "level": 1, "files": [{ "file": "fire-crackling/fire-1.wav", "from": 0.28 }, { "file": "fire-crackling/fire-1.wav", "from": 0.785 }, { "file": "fire-crackling/fire-1.wav", "from": 1.4 }, { "file": "fire-crackling/fire-1.wav", "from": 2.11 }] }
   },
   "instruments": {
     "harp": { "seconds": 2.2, "level": 1, "pitched": true, "files": ["vcsl/EWHarp_Normal_F#1_v2_RR1.wav", "vcsl/EWHarp_Normal_C2_v2_RR1.wav", "vcsl/EWHarp_Normal_F#2_v2_RR1.wav", "vcsl/EWHarp_Normal_C3_v2_RR1.wav", "vcsl/EWHarp_Normal_F#3_v2_RR1.wav", "vcsl/EWHarp_Normal_C4_v2_RR1.wav", "vcsl/EWHarp_Normal_F#4_v2_RR1.wav"] },
