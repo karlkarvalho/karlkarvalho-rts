@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRecordings, type Recordings } from '../../../src/client/recordings';
 import { createSounds, type Sound } from '../../../src/client/sound';
-import type { GameEvent, UnitKind } from '../../../src/sim/types';
+import { balance, TICK } from '../../../src/sim/balance';
+import type { Building, BuildingKind, GameEvent, Unit, UnitKind } from '../../../src/sim/types';
+import type { PlayerView } from '../../../src/sim/vision';
 
 // The real one reads the page's address as it loads; every test hands its own context in.
 vi.mock('../../../src/hook', () => ({ audioContext: () => { throw new Error('a test hands its own context in'); } }));
@@ -146,6 +148,76 @@ describe('the sounds of a battle', () => {
     const n = log.starts.length;
     sounds.play('hammer');
     expect(log.starts.length).toBeGreaterThan(n);
+  });
+});
+
+type Army = { kind: UnitKind; walks: boolean }[];
+const unit = (id: number, kind: UnitKind, x: number): Unit => ({ id, kind, pos: { x, y: ear.y }, owner: 0, order: { t: 'idle' } }) as unknown as Unit;
+const building = (kind: BuildingKind, share: number, away = 5, more: object = {}): Building => {
+  const { size, hp } = balance.buildings[kind];
+  return { id: 100, kind, at: { x: ear.x + away - size / 2, y: ear.y - size / 2 }, hp: hp * share, progress: 1, ...more } as unknown as Building;
+};
+const view = (tick: number, units: Unit[], buildings: Building[] = [], result: object | null = null): PlayerView =>
+  ({ tick, theme: 'meadow', result, units, buildings, nodes: [] }) as unknown as PlayerView;
+
+/** Two seconds of frames with the match going on: `army` side by side by the ear, those that walk doing so. */
+function watch(army: Army, buildings: Building[] = [], result: object | null = null) {
+  const heard = listening();
+  for (let frame = 0; frame < 120; frame++) {
+    const tick = Math.floor(frame / 60 / TICK);
+    heard.ctx.currentTime = frame / 60;
+    heard.sounds.live(view(tick, army.map((a, i) => unit(i + 1, a.kind, ear.x + (a.walks ? tick * TICK : 0))), buildings, result), ear, 1 / 60);
+  }
+  const of = (name: string) => heard.asked.filter(a => a.name === name);
+  return { ...heard, of };
+}
+const walking = (kind: UnitKind, n: number): Army => Array.from({ length: n }, () => ({ kind, walks: true }));
+
+describe('an army on the move', () => {
+  it('is heard marching when three walk together, not two', () => {
+    const steps = watch(walking('spearman', 3)).of('step').length;
+    expect(steps).toBeGreaterThanOrEqual(5);
+    expect(steps).toBeLessThanOrEqual(8);
+    expect(watch(walking('spearman', 2)).of('step')).toEqual([]);
+  });
+
+  it('has hoofs under a rider and a creak under an engine, only while they move', () => {
+    expect(watch(walking('knight', 1)).of('hoof').length).toBeGreaterThan(0);
+    expect(watch(walking('ram', 1)).of('creak').length).toBeGreaterThan(0);
+    expect(watch([{ kind: 'knight', walks: false }]).of('hoof')).toEqual([]);
+  });
+
+  it('is not heard once the match is decided and everyone is frozen mid step', () => {
+    expect(watch(walking('knight', 3), [], { winners: [0] }).of('hoof')).toEqual([]);
+  });
+
+  it('comes back with no burst after the page was away', () => {
+    const heard = listening(), at = (tick: number) => view(tick, [0, 1, 2].map(i => unit(i + 1, 'spearman', ear.x + i * 0.1 + tick * TICK)));
+    const steps = () => heard.names().filter(n => n === 'step').length;
+    heard.sounds.live(at(0), ear, 1 / 60);
+    heard.sounds.live(at(1), ear, 1 / 60);
+    expect(steps()).toBe(1);
+    heard.ctx.currentTime = 600;
+    heard.sounds.live(at(30), ear, 600);
+    expect(steps()).toBe(1); // the time away counts as one long frame at most
+  });
+});
+
+describe('a burning building', () => {
+  it('crackles when it is about to fall and near, softer the farther it is', () => {
+    const close = watch([], [building('house', 0.3, 2)]).of('fire'), farther = watch([], [building('house', 0.3, 5)]).of('fire');
+    expect(farther.length).toBeGreaterThan(0);
+    expect(close[0].volume).toBeGreaterThan(farther[0].volume);
+  });
+
+  it('crackles faster with more of them', () => {
+    const one = [building('house', 0.3)], three = [...one, ...one, ...one];
+    expect(watch([], three).of('fire').length).toBeGreaterThan(watch([], one).of('fire').length);
+  });
+
+  it('is silent when barely hurt, far off, unfinished, remembered or a farm', () => {
+    for (const b of [building('house', 0.4), building('house', 0.3, 30), building('house', 0.3, 5, { progress: 0.5 }), building('house', 0.3, 5, { stale: true }), building('farm', 0.3)])
+      expect(watch([], [b]).of('fire')).toEqual([]);
   });
 });
 

@@ -5,9 +5,9 @@
 import feel from '../../data/sound_feel.json';
 import { audioContext } from '../hook';
 import { balance } from '../sim/balance';
-import type { GameEvent, UnitKind, Vec } from '../sim/types';
+import type { EntityId, GameEvent, UnitKind, Vec } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
-import { dying, gate, oneIn, strike } from './feel';
+import { by, dying, gate, oneIn, strike, tread } from './feel';
 import { createMusic, type Music } from './music';
 import { createRecordings, type Recordings } from './recordings';
 
@@ -47,6 +47,8 @@ export interface Sounds {
 export function createSounds(make: () => AudioContext = audioContext, record: typeof createRecordings = createRecordings): Sounds {
   let ctx: AudioContext | null = null, out: GainNode, hiss: AudioBuffer, on = true, musicOn = true, recent: number[] = [], music: Music | null = null, wind: GainNode, recordings: Recordings, heat = 0, beat = 0, bird = 4;
   const lastOf = new Map<Sound, number>();
+  let tick = -1, here = new Map<EntityId, Vec>(), was = here; // where each unit is in this step of the match, and was the step before
+  const due = { hoof: 0, step: 0, creak: 0, fire: 0 }; // seconds until each may be heard again
   const grunts = oneIn(feel.voices.grunt_one_in), grunting = gate(feel.voices.grunt_every), crying = gate(feel.voices.cry_every), neighing = gate(feel.voices.cry_every);
   try { on = localStorage.getItem(KEY) !== 'nao'; musicOn = localStorage.getItem(MUSIC_KEY) !== 'nao'; } catch { /* private browsing: the sound is simply on */ }
 
@@ -137,6 +139,22 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
       if (musicOn) music!.play(ctx.currentTime + AHEAD, v ? heat : 0);
       wind.gain.setTargetAtTime(AIR[v?.theme ?? 'meadow'], ctx.currentTime, 0.8);
       bird -= dt; if (bird <= 0) { bird = 2.5 + Math.random() * 7; if (v?.theme !== 'snow' && heat < 0.2) this.play('bird', 0.4 + Math.random() * 0.6); }
+      if (v) {
+        if (v.tick !== tick) { tick = v.tick; was = here; here = new Map(v.units.map(u => [u.id, { ...u.pos }])); }
+        const going = v.result ? null : tread(v.units, was, ear, heat); // a decided match stands still, often mid step
+        const burning = v.buildings.flatMap(b => {
+          const { size, hp } = balance.buildings[b.kind], d = Math.hypot(b.at.x + size / 2 - ear.x, b.at.y + size / 2 - ear.y);
+          return b.progress >= 1 && !b.stale && b.kind !== 'farm' && b.hp / hp < feel.ember && d < feel.near ? [d] : [];
+        });
+        const { every, most, volume } = feel.fire;
+        const fire = burning.length ? { every: by(every, burning.length, 1, most), volume: volume * (1 - Math.min(...burning) / feel.near) } : null;
+        // One just back from being hidden has been away for one long frame, no more.
+        for (const s of ['hoof', 'step', 'creak', 'fire'] as const) {
+          const next = s === 'fire' ? fire : going?.[s];
+          due[s] -= Math.min(dt, feel.longest_frame);
+          if (next && due[s] <= 0) { due[s] = next.every; this.play(s, next.volume); }
+        }
+      }
       beat -= dt; if (!v || beat > 0) return;
       beat = 0.24 + Math.random() * 0.2;
       // One of those at work near the middle of the screen is heard at a time.

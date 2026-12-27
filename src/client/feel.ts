@@ -44,7 +44,7 @@ export function oneIn(n: number): () => boolean {
 export interface Tread { hoof: { every: number; volume: number } | null; step: { every: number; volume: number } | null; creak: { every: number; volume: number } | null }
 
 /** From `[a, b]`: `a` with `least` of them, `b` with `most` or more. */
-const by = ([a, b]: number[], n: number, least: number, most: number): number => a + (b - a) * (Math.min(n, most) - least) / (most - least);
+export const by = ([a, b]: number[], n: number, least: number, most: number): number => a + (b - a) * (Math.min(n, most) - least) / (most - least);
 
 /** What an army on the move sounds like from `ear`. `was` is each unit's place one step before. */
 export function tread(units: readonly Pick<Unit, 'id' | 'kind' | 'pos'>[], was: ReadonlyMap<EntityId, Vec>, ear: Vec, heat: number): Tread {

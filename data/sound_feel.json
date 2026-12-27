@@ -3,6 +3,7 @@
   "near": 11,
   "hot": 0.5,
   "ember": 0.35,
+  "longest_frame": 0.1,
   "tread": { "walks": 0.3, "hoof": { "most": 6, "every": [0.26, 0.11], "volume": 0.5 }, "step": { "least": 3, "most": 12, "every": 0.3, "volume": [0.18, 0.5] }, "creak": { "every": 0.9, "volume": 0.3 } },
   "voices": { "grunt_one_in": 4, "grunt_every": 0.35, "cry_every": 0.25, "near": 0.5 },
   "encounter": { "calm": 4, "every": 12 },
