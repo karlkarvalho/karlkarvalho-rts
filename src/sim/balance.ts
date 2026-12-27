@@ -58,6 +58,23 @@ export interface Balance {
   nodes: { bush: number; tree: number; baseMine: number; centerMine: number; sideMine: number; bushesPerBase: number };
   /** `prefer`: how many tiles further a soldier looks past a nearer enemy for one it beats. */
   combat: { vsBuildings: number; chase: number; prefer: number };
+  /** How an army marches together. */
+  formation: {
+    /** The fewest soldiers that make a formation. */
+    min: number;
+    /** Tiles between soldiers in a line, tiles between lines, the most soldiers in a line, and files on each flank. */
+    spacing: number; rowGap: number; width: number; flankFiles: number;
+    /** The guide goes at this share of the slowest soldier's speed. */
+    pace: number;
+    /** The march leaves when `musterReady` of them are in place, or after `musterSeconds`. */
+    musterSeconds: number; musterReady: number;
+    /** The guide waits while fewer than `keepReady` of them are within `keepWithin` tiles of their places. */
+    keepReady: number; keepWithin: number;
+    /** A building further than this is marched on; seconds with no enemy in sight before falling in again; tiles from the Town Centre to where a retreat ends. */
+    marchFrom: number; calmSeconds: number; rally: number;
+    /** The roles from the front to the back, and those that go on the flanks. */
+    rows: UnitKind[]; flanks: UnitKind[];
+  };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   /** What happens in the middle of a match: when, and what each kind gives to whoever holds the ground round it for so many seconds. */
   /** What a warehouse gives in gold for so much food or wood: the mines run dry, and a match must not. */
