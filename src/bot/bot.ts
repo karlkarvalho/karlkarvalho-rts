@@ -43,8 +43,10 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
   const { peace, orders: haste, every, reaction, moreFirstWave, moreVillagers, cry: cries } = balance.bot.levels[level];
   /** True from a Retreat until nobody walks it any more, or something more pressing comes up. */
   let retreating = false;
-  /** True from a Retreat until the army at home is well again, or something more pressing comes up. */
+  /** True from a Retreat until the army at home is well again, or strikes all the same: late in the match, or with a full wave. */
   let mending = false;
+  /** True when a defence has broken off that rest: the army has to come home again before its health is judged. */
+  let scattered = false;
   let wave = way.firstWave + moreFirstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
 
   /** Enemies as they stood when the bot could last have noticed them. */
@@ -245,18 +247,14 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       if (threat.length && (!attacking || threat.length >= 3)) {
         if (own.some(u => u.order.t === 'attack' && threat.some(f => u.order.t === 'attack' && f.id === u.order.target)) && !again) return;
         const near = [...threat].sort((a, b) => dist(a.pos, me.base) - dist(b.pos, me.base))[0];
-        attacking = retreating = mending = false; lastArmyOrder = now;
+        attacking = retreating = false; scattered = mending; lastArmyOrder = now;
         out.push({ t: 'attack', units: ids, target: near.id });
         return;
       }
-      if (attacking && own.length < sent * 0.35) {
-        attacking = false; retreating = mending = true; lastArmyOrder = now;
-        out.push({ t: 'retreat' });
-        return;
-      }
+      if (attacking && own.length < sent * 0.35) { fallBack(); return; }
       // A retreat is over once nobody walks it: home, or given up short of it, they stand idle. Only then is the army's health judged, or the newly trained at home would speak for the wounded on the way.
       if (retreating && !own.some(u => u.order.t === 'move')) retreating = false;
-      if (mending && !retreating && healed(own, town)) mending = false;
+      if (mending && !retreating && !scattered && healed(own, town)) mending = false;
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
       const late = now > balance.bot.pressAfter;
       if (!attacking && now >= peace && ((!mending && fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= balance.bot.fullWave)) {
@@ -273,6 +271,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       }
       // Any other order would undo a retreat.
       if (retreating || !again) return;
+      if (mending && scattered) { fallBack(); return; }
       const held = v.relic.owner !== null && (v.relic.owner === me.id || v.others.some(o => o.id === v.relic.owner && o.team === me.team));
       // A prize on the way is worth a walk; one by the enemy's walls is not, nor a fight against more soldiers than one's own.
       const others = foes.filter(f => f.kind !== 'villager').length;
@@ -280,6 +279,11 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       if (lure) { lastArmyOrder = now; if (dist(centre, lure.at) > 1.5) out.push({ t: 'move', units: ids, to: { ...lure.at }, prize: lure.id }); return; }
       const goal = !mending && !held && fighters >= 5 && now >= peace ? v.relic.at : rally();
       if (dist(centre, goal) > 5) { lastArmyOrder = now; out.push({ t: 'move', units: ids, to: goal }); }
+    }
+    /** Calls the whole army home, to stay there until it is well. */
+    function fallBack(): void {
+      attacking = scattered = false; retreating = mending = true; lastArmyOrder = now;
+      out.push({ t: 'retreat' });
     }
     /** With siege, at the enemy's base. Without it a Town Centre wins, so at the villagers and buildings out of its reach. */
     function strike(own: Unit[], all: number[], engines: number): void {

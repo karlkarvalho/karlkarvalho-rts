@@ -207,13 +207,35 @@ describe('a retreat', () => {
     expect(play(3)).toEqual([]);
   });
 
-  it('does not keep the wounded from the defence of the base, and is forgotten after it', () => {
+  it('does not keep the wounded from the defence of the base, and goes on after it', () => {
     const { s, home, army, at } = wounded();
     const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
     const [first] = at(HURT, 5);
     expect(first?.t === 'attack' && foes.includes(first.target) && army.every(u => first.units.includes(u.id))).toBe(true);
     for (const id of foes) s.units.delete(id);
-    expect(at(HURT, 10)).toContainEqual(expect.objectContaining({ t: 'move', to: s.relic.at }));
+    expect(at(HURT, 30)).toEqual([]);
+    expect(at(WELL, 2)[0]).toMatchObject({ t: 'move', to: s.relic.at });
+  });
+
+  it('broken off by a defence, is walked to its end once the enemies are gone', () => {
+    const { s, home, left, play } = beaten();
+    // Trained meanwhile and well: they must not speak for the wounded still out there.
+    for (let i = 0; i < 3; i++) addUnit(s, 0, 'spearman', { x: home.x + 4 + i, y: home.y + 4 });
+    const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
+    const hurt = (n: number): Given[] => { for (const u of left) u.hp = 0.5 * maxHealth(s.players[0], u.kind); return play(n); };
+    for (let i = 0; i < 6 && left.some(u => u.order.t !== 'attack'); i++) hurt(1);
+    expect(left.map(u => u.order.t)).toEqual(left.map(() => 'attack'));
+    for (const id of foes) s.units.delete(id);
+    const given: Given[] = [];
+    for (let i = 0; i < 8; i++) given.push(...hurt(1));
+    expect([...given, ...arrive(left, hurt), ...hurt(3)]).toEqual([]);
+    expect(Math.max(...left.map(u => Math.hypot(u.pos.x - home.x, u.pos.y - home.y)))).toBeLessThan(14);
+  });
+
+  it('is not waited on for ever by an army that gave up short of where it heals', () => {
+    const { s, left, play } = beaten();
+    for (const u of left) { u.order = { t: 'idle' }; u.hp = 0.5 * maxHealth(s.players[0], u.kind); }
+    expect(play(8)[0]).toMatchObject({ t: 'move', to: s.relic.at });
   });
 
   it('does not keep the wounded from striking late in the match', () => {
