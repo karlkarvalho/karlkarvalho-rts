@@ -3,11 +3,11 @@ import { botOrders, newBot, type Plan } from '../../../src/bot/bot';
 import { balance, TICK } from '../../../src/sim/balance';
 import { checkCommand } from '../../../src/sim/commands';
 import { popUsed, villagersOf } from '../../../src/sim/construction';
-import { addBuilding, addUnit } from '../../../src/sim/map';
+import { addBuilding, addUnit, maxHealth } from '../../../src/sim/map';
 import { startGame, step } from '../../../src/sim/step';
 import type { BuildingKind, Command, GameState, Unit, UnitKind } from '../../../src/sim/types';
 import { updateVision, viewFor } from '../../../src/sim/vision';
-import { arena } from '../sim/helpers';
+import { arena, rich } from '../sim/helpers';
 
 const PLANS: Plan[] = ['rush', 'fastCastle', 'boom'];
 
@@ -159,6 +159,142 @@ describe('a retreat', () => {
     const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
     const [first] = play(5);
     expect(first?.t === 'attack' && foes.includes(first.target) && left.every(u => first.units.includes(u.id))).toBe(true);
+  });
+
+  /** The same bot with its survivors home again, wounded, and `more` soldiers trained since beside them. */
+  function wounded(more = 0, rams = 0) {
+    const b = beaten(), { s, home, left, play } = b;
+    const fresh = Array.from({ length: more + rams }, (_, i) => addUnit(s, 0, i < more ? 'spearman' : 'ram', { x: home.x + 4 + i % 5, y: home.y + 4 + Math.floor(i / 5) }));
+    const army = [...left, ...fresh];
+    /** Plays on with the whole army at this share of its health at every thought. */
+    const at = (share: number, seconds: number): Given[] => {
+      const given: Given[] = [];
+      for (let i = 0; i < seconds; i++) { for (const u of army) u.hp = share * maxHealth(s.players[0], u.kind); given.push(...play(1)); }
+      return given;
+    };
+    const walk = arrive(left, () => at(HURT, 1));
+    return { ...b, army, at, walk };
+  }
+  const HURT = balance.bot.healed - 0.01, WELL = balance.bot.healed + 0.01;
+  /** What would call a rested army out, how many soldiers it takes, and the order that answers it. */
+  const calls: [string, number, number, (s: GameState) => Partial<Given>][] = [
+    ['the relic', 0, 0, s => ({ t: 'move', to: s.relic.at })],
+    ['a prize', 0, 0, s => {
+      const { base } = s.players[0], id = s.nextId++;
+      s.fortune.prizes.push({ id, kind: 'chest', at: { x: base.x + 12, y: base.y }, claim: null, left: 10_000 });
+      return { t: 'move', prize: id };
+    }],
+    ['a new wave', 8, 1, () => ({ t: 'attackNearest' })],
+  ];
+
+  it.each(calls)('keeps a wounded army at home afterwards, whatever calls: %s', (_, more, rams, call) => {
+    const { s, at, walk } = wounded(more, rams); call(s);
+    expect([...walk, ...at(HURT, 20)]).toEqual([]);
+  });
+
+  it.each(calls)('lets the army out again once it is well again: %s', (_, more, rams, call) => {
+    const { s, at } = wounded(more, rams), answer = call(s);
+    expect(at(HURT, 10)).toEqual([]);
+    expect(at(WELL, 2)[0]).toMatchObject(answer);
+  });
+
+  it('is not over for the wounded still on the way because the newly trained at home are well', () => {
+    const { s, home, left, play } = beaten();
+    for (let i = 0; i < 3; i++) addUnit(s, 0, 'spearman', { x: home.x + 4 + i, y: home.y + 4 });
+    const hurt = (): void => { for (const u of left) u.hp = 0.5 * maxHealth(s.players[0], u.kind); };
+    expect(arrive(left, n => { hurt(); return play(n); })).toEqual([]);
+    hurt();
+    expect(play(3)).toEqual([]);
+  });
+
+  it('does not keep the wounded from the defence of the base, and is forgotten after it', () => {
+    const { s, home, army, at } = wounded();
+    const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
+    const [first] = at(HURT, 5);
+    expect(first?.t === 'attack' && foes.includes(first.target) && army.every(u => first.units.includes(u.id))).toBe(true);
+    for (const id of foes) s.units.delete(id);
+    expect(at(HURT, 10)).toContainEqual(expect.objectContaining({ t: 'move', to: s.relic.at }));
+  });
+
+  it('does not keep the wounded from striking late in the match', () => {
+    const { s, at } = wounded(2, 1); // eight soldiers: too few for the next wave
+    expect(at(HURT, 5)).toEqual([]);
+    s.tick = Math.round((balance.bot.pressAfter + 1) / TICK);
+    expect(at(HURT, 1)).toEqual([{ t: 'attackNearest' }]);
+  });
+
+  it('does not keep the wounded from striking with a full wave', () => {
+    const { s, home, at } = wounded(8, 1);
+    expect(at(HURT, 5)).toEqual([]);
+    for (let i = 14; i < balance.bot.fullWave; i++) addUnit(s, 0, 'spearman', { x: home.x + 4 + i % 5, y: home.y + 6 }).hp = 1;
+    expect(at(HURT, 1)).toEqual([{ t: 'attackNearest' }]);
+  });
+
+  it('is what keeps the wounded at home: without one they go for the relic', () => {
+    const s = arena({ keepBases: true }), home = s.players[0].base;
+    for (let i = 0; i < 6; i++) addUnit(s, 0, 'spearman', { x: home.x + 4 + i, y: home.y + 4 }).hp = 10;
+    updateVision(s); s.tick += 10;
+    expect(newBot('rush', 1).think(viewFor(s, 0))).toContainEqual(expect.objectContaining({ t: 'move', to: s.relic.at }));
+  });
+});
+
+describe('the war cry', () => {
+  /** Soldiers of both sides facing each other in the middle of nowhere, `gap` tiles apart, and more of its own at home. */
+  function fight({ level = balance.bot.usual, own = 4, foes = 3, gap = 6, waiting = 0, kind = 'spearman' as UnitKind } = {}) {
+    const s = arena({ keepBases: true }), me = s.players[0];
+    for (let i = 0; i < own; i++) addUnit(s, 0, 'spearman', { x: 40, y: 30 + i });
+    const enemy = Array.from({ length: foes }, (_, i) => addUnit(s, 1, kind, { x: 40 + gap, y: 30 + i }));
+    for (let i = 0; i < waiting; i++) addUnit(s, 0, 'spearman', { x: me.base.x + 4 + i, y: me.base.y + 4 });
+    updateVision(s);
+    const bot = newBot('rush', 1, level);
+    /** The seconds at which it cries, thinking on while nobody moves. */
+    const cries = (seconds: number): number[] => {
+      const at: number[] = [];
+      for (let i = 0; i < seconds; i++) { s.tick += 10; if (bot.think(viewFor(s, 0)).some(c => c.t === 'warCry')) at.push(s.tick * TICK); }
+      return at;
+    };
+    return { s, me, enemy, cries };
+  }
+
+  it('is given when four of its soldiers are among three enemies', () => {
+    expect(fight().cries(6)).not.toEqual([]);
+  });
+  it('is not given with two enemies near, nor with the enemies ten tiles off', () => {
+    expect(fight({ foes: 2 }).cries(10)).toEqual([]);
+    expect(fight({ gap: 10 }).cries(10)).toEqual([]);
+  });
+  it('is not given over villagers', () => {
+    expect(fight({ kind: 'villager' }).cries(10)).toEqual([]);
+  });
+  it('does not count the soldiers waiting at home', () => {
+    expect(fight({ own: 3, waiting: 5 }).cries(10)).toEqual([]);
+  });
+  it('is not held back by the soldiers waiting at home', () => {
+    expect(fight({ waiting: 12 }).cries(6)).not.toEqual([]);
+  });
+  it('is not asked for again while it recharges', () => {
+    const { me, cries } = fight(); me.cry.ready = 30;
+    expect(cries(10)).toEqual([]);
+    me.cry.ready = 0;
+    expect(cries(1)).toHaveLength(1);
+  });
+  it.each([0, 1])('is never given by the two gentlest (level %d)', level => {
+    expect(fight({ level }).cries(30)).toEqual([]);
+  });
+  it('waits for the fight to be noticed', () => {
+    // Level 2 notices after 4 seconds and thinks every other one: what it saw at 1 it knows at 5, and acts on at 6.
+    expect(fight({ level: 2 }).cries(6)).toEqual([6]);
+  });
+  it('is not given over enemies gone from sight since they were noticed', () => {
+    const { s, enemy, cries } = fight();
+    expect(cries(3)).toEqual([]);
+    for (const u of enemy) s.units.delete(u.id);
+    expect(cries(3)).toEqual([]);
+  });
+  it('comes before what the town wants, for a bot of few orders', () => {
+    const { s, cries } = fight({ level: 2 }); rich(s, 0);
+    for (let i = 0; i < 12; i++) addUnit(s, 0, 'villager', { x: s.players[0].base.x + 4, y: s.players[0].base.y + i / 4 });
+    expect(cries(6)).toEqual([6]);
   });
 });
 
