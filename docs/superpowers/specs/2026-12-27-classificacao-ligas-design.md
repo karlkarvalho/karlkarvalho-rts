@@ -1,6 +1,6 @@
 # Três Eras: classificação e ligas
 
-Estado: **por aprovar** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` (secções 3, 7 e 8),
+Estado: **aprovado** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` (secções 3, 7 e 8),
 que deixava "contas, classificações" fora da primeira versão.
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
