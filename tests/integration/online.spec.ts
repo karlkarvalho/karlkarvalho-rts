@@ -200,6 +200,20 @@ test('whoever comes back to a room with no name at all is sent home to choose on
   await expect(nameBox(a)).toBeVisible({ timeout: 15_000 }); await expect(nameBox(a)).toHaveValue(''); expect(await scene(a)).toBe('home'); await expect(a.locator('dialog[open]')).toHaveCount(1);
 });
 
+test('a name the server refuses is said to be refused, and cannot be kept again', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita');
+  // A server that has learnt a new word since this page was opened.
+  await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); ws.onMessage(m => { const said = JSON.parse(String(m)) as { t: string; name?: string }; if (said.t === 'hi' && said.name === 'Rita') ws.send(JSON.stringify({ t: 'no', why: 'name', back: false })); else far.send(m); }); });
+  await a.goto(home); const box = a.locator('dialog[open]'), bad = box.getByText('Escolhe outra alcunha');
+  for (const way of ['Jogar', 'Partida com amigos']) {
+    await button(a, way).click(); await expect(nameBox(a)).toHaveValue('Rita', { timeout: 15_000 }); expect(await scene(a)).toBe('home'); await expect(bad).toBeVisible(); await expect(bad).not.toHaveClass(/why/);
+    await button(a, 'Guardar').click(); await expect(bad).toBeVisible(); await nameBox(a).fill(' Rita '); await a.keyboard.press('Enter'); await a.waitForTimeout(300); await expect(bad).toBeVisible(); await button(a, 'Cancelar').click();
+  }
+  await button(a, /Mudar/).click(); await expect(nameBox(a)).toHaveValue('Rita'); await expect(bad).toHaveCount(0); await button(a, 'Guardar').click(); await expect(bad).toBeVisible();
+  await nameBox(a).fill('Marta'); await button(a, 'Guardar').click(); await expect(box).toHaveCount(0); await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Marta'], { timeout: 15_000 });
+});
+
 test('the link of the room is one touch away, and leads straight into it even after the room closed', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await a.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: home.slice(0, -1) }); await button(a, 'Partida com amigos').click();

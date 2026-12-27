@@ -43,8 +43,8 @@ export interface Screens {
   gaveUp(): void;
   room(r: RoomView): void;
   code(): void;
-  /** Asks for the player's name; `then` runs only once one is kept. */
-  askName(then?: () => void): void;
+  /** Asks for the player's name; `then` runs only once one is kept. `refused`: the server would not take the one they have. */
+  askName(then?: () => void, refused?: boolean): void;
   /** Bad news, with a way back. */
   sorry(text: string): void;
   /** Out of a match that goes on: stay and watch, or leave. */

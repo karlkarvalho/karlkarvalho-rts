@@ -1,6 +1,6 @@
 // The room where friends gather, and the small windows for a name, a code, or bad news.
 
-import { LONGEST_NAME } from '../net/names';
+import { cleanName, LONGEST_NAME } from '../net/names';
 import type { Mode, RoomView, Seat } from '../net/protocol';
 import { button, el, icon, say, show as showWindow } from './hud/dom';
 import { PLAYER_COLORS } from './scene/paint';
@@ -25,8 +25,8 @@ export interface RoomActions {
 export interface RoomScreen {
   readonly el: HTMLElement;
   show(r: RoomView): void;
-  /** Opens the window for the name; `then` runs only once one is kept. */
-  askName(then?: () => void): void;
+  /** Opens the window for the name; `then` runs only once one is kept. `refused`: the server would not take the one they have. */
+  askName(then?: () => void, refused?: boolean): void;
   askCode(): void;
   closeAll(): void;
 }
@@ -90,13 +90,14 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
 
   // The windows ------------------------------------------------------------------------------
   const field = (label: string, most: number): HTMLInputElement => { const i = el('input', 'field'); i.type = 'text'; i.maxLength = most; i.autocomplete = 'off'; i.spellcheck = false; i.enterKeyHint = 'done'; i.setAttribute('aria-label', label); return i; };
-  const name = field(T.nickname, LONGEST_NAME), wrong = el('p', 'wrong'); let after: (() => void) | undefined; wrong.id = 'nome-recusado'; wrong.setAttribute('role', 'alert'); name.setAttribute('autocapitalize', 'words');
+  const name = field(T.nickname, LONGEST_NAME), wrong = el('p', 'wrong'); let after: (() => void) | undefined, barred = ''; /* the name the server refused */ wrong.id = 'nome-recusado'; wrong.setAttribute('role', 'alert'); name.setAttribute('autocapitalize', 'words');
   const nameBox = ask(root, T.nickname, [name, wrong, el('div', 'ask-buttons', '', cancel(), choice('ok', T.save))], c => { if (c === 'ok') after?.(); });
   nameBox.querySelector('form')!.addEventListener('submit', e => {
-    if (((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'no' || act.rename(name.value)) return;
-    e.preventDefault(); say(wrong, T.badName); wrong.classList.remove('why'); name.setAttribute('aria-describedby', wrong.id); name.select();
+    if (((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'no' || cleanName(name.value) !== barred && act.rename(name.value)) return;
+    e.preventDefault(); isBad(); name.select();
   });
-  function askName(then?: () => void): void { after = then; name.value = act.myName(); say(wrong, name.value ? '' : T.sorry.name); wrong.classList.add('why'); name.removeAttribute('aria-describedby'); showWindow(nameBox); name.focus(); name.select(); }
+  function isBad(): void { say(wrong, T.badName); wrong.classList.remove('why'); name.setAttribute('aria-describedby', wrong.id); }
+  function askName(then?: () => void, refused = false): void { after = then; name.value = act.myName(); say(wrong, name.value ? '' : T.sorry.name); wrong.classList.add('why'); name.removeAttribute('aria-describedby'); if (refused && name.value) { barred = name.value; isBad(); } showWindow(nameBox); name.focus(); name.select(); }
   const digits = field(T.roomCode, 4); digits.classList.add('code-field'); digits.setAttribute('autocapitalize', 'characters'); digits.enterKeyHint = 'go';
   const codeBox = ask(root, T.enterCode, [digits, el('div', 'ask-buttons', '', cancel(), choice('ok', T.join))], c => { if (c === 'ok' && digits.value.trim()) act.enter(digits.value.trim().toUpperCase()); });
   // The Enter key takes the first button of a form, and that is the one that gives up.

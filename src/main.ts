@@ -138,7 +138,7 @@ function hear(m: ToPage): void {
       if (name !== 'room') toRoom(); else showRoom(room);
       break;
     case 'out': inRoom = false; break;
-    case 'no': screens.note(''); if (search && m.why !== 'version' && m.why !== 'name') { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } if (m.why === 'name') screens.askName(); else screens.sorry(T.sorry[m.why]); break;
+    case 'no': screens.note(''); if (search && m.why !== 'version' && m.why !== 'name') { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } if (m.why === 'name') screens.askName(undefined, true); else screens.sorry(T.sorry[m.why]); break;
     case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
     case 'said': if (m.by !== match?.session.me) heard(m.by, m.what, m.at); break; // one's own words were shown when said
     case 'stopped': if (search) search.asked = -1; break;
