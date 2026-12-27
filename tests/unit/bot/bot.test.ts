@@ -5,7 +5,7 @@ import { checkCommand } from '../../../src/sim/commands';
 import { popUsed, villagersOf } from '../../../src/sim/construction';
 import { addBuilding, addUnit } from '../../../src/sim/map';
 import { startGame, step } from '../../../src/sim/step';
-import type { BuildingKind, Command, GameState, UnitKind } from '../../../src/sim/types';
+import type { BuildingKind, Command, GameState, Unit, UnitKind } from '../../../src/sim/types';
 import { updateVision, viewFor } from '../../../src/sim/vision';
 import { arena } from '../sim/helpers';
 
@@ -69,6 +69,41 @@ describe('defence', () => {
     expect(back[0].at).toBeGreaterThanOrEqual(3);
     const c = back[0].c;
     expect(c.t === 'attack' && foes.includes(c.target) && army.every(id => c.units.includes(id))).toBe(true);
+  });
+});
+
+describe('an attack', () => {
+  /** A town with an army at home, ready for its first wave. */
+  function host(rams: number) {
+    const s = arena({ keepBases: true }), home = s.players[0].base;
+    const army = Array.from({ length: 10 + rams }, (_, i) => addUnit(s, 0, i < 10 ? 'spearman' : 'ram', { x: home.x + 4 + i % 4, y: home.y + 4 + Math.floor(i / 4) }));
+    updateVision(s);
+    return { s, army };
+  }
+
+  it('calls its army home with Retreat when most of an attack is lost', () => {
+    const { s, army } = host(0), bot = newBot('rush', 1), think = (): Command[] => { s.tick += 10; return bot.think(viewFor(s, 0)); };
+    expect(think().map(c => c.t)).toContain('move'); // the wave sets out: nothing to bring down, so it goes to where the enemy works
+    for (const u of army.slice(3)) s.units.delete(u.id);
+    const orders = think();
+    expect(orders).toContainEqual({ t: 'retreat' });
+    expect(orders.filter(c => c.t === 'move')).toEqual([]);
+  });
+
+  it('does not disturb a march by asking for the attack again', () => {
+    const { s, army } = host(2), bots = new Map([[0, newBot('fastCastle', 1)]]);
+    const marchOf = (u: Unit): number | null => u.order.t === 'march' ? u.order.march : null;
+    let first: (number | null)[] = [], asked = 0;
+    for (let i = 0; i < 30 / TICK; i++) {
+      // A soldier fresh from training stands idle, so the bot asks for the attack again.
+      if (i === 100) addUnit(s, 0, 'spearman', { x: s.players[0].base.x + 5, y: s.players[0].base.y + 5 });
+      const o = botOrders(s, bots); asked += o.filter(x => x.command.t === 'attackNearest').length;
+      step(s, o);
+      if (i === 0) first = army.map(marchOf);
+    }
+    expect(asked).toBeGreaterThan(1);
+    expect(first[0]).not.toBeNull();
+    expect(army.map(marchOf)).toEqual(first);
   });
 });
 

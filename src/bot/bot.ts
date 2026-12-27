@@ -230,7 +230,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       }
       if (attacking && own.length < sent * 0.35) {
         attacking = false; lastArmyOrder = now;
-        out.push({ t: 'move', units: ids, to: rally() });
+        out.push({ t: 'retreat' });
         return;
       }
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
