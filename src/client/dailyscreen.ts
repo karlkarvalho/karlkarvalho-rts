@@ -1,9 +1,8 @@
 // The way into the challenge of the day, and its window: what it asks and how the player stands.
 
 import type { DayChallenge, DayStanding } from './daily';
-import { button, el, icon, say, show } from './hud/dom';
+import { ask, button, choice, el, icon, say, show } from './hud/dom';
 import type { Pictures } from './pictures';
-import { ask, choice } from './room';
 import { ownKind } from '../sim/civs';
 import { T } from './strings';
 

@@ -161,10 +161,33 @@ test('Jogar still finds a match when nobody else is looking', async ({ browser }
   await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');
 });
 
+/** The code in the window where one is written. */
+const typed = (p: Page) => p.locator('dialog[open]').getByRole('status', { name: 'Código da sala' });
+const copy = async (p: Page, text: string): Promise<void> => { await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: home.slice(0, -1) }); await p.evaluate(t => navigator.clipboard.writeText(t), text); };
+test('a pasted invitation opens the code, even of a closed room', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita');
+  await copy(a, `Joga Três Eras comigo! Abre o link e entras logo na sala (código BCDF). ${home}?sala=BCDF`); await button(a, 'Tenho um código').click(); await button(a, 'Colar').click();
+  await expect(typed(a)).toHaveText('BCDF'); await a.waitForTimeout(300); expect(await scene(a)).toBe('home'); await button(a, 'Entrar').click();
+  await expect(a.locator('output.code')).toHaveText('BCDF', { timeout: 15_000 }); await expect(seats(a)).toHaveText(['Rita']);
+  // Written by hand, or changed after it was pasted, it has to be of a room that is open.
+  const b = await phone(browser, 'Bruno'); await button(b, 'Tenho um código').click(); await b.keyboard.type('ghjk'); await b.keyboard.press('Enter'); await expect(b.getByText(/Essa sala não existe/)).toBeVisible({ timeout: 15_000 }); await button(b, 'Está bem').click();
+  await copy(b, `${home}?sala=GHJK`); await button(b, 'Tenho um código').click(); await expect(typed(b)).toHaveText(''); await button(b, 'Colar').click(); await expect(typed(b)).toHaveText('GHJK'); await button(b, 'Apagar').click(); await button(b, 'L').click(); await expect(typed(b)).toHaveText('GHJL'); await button(b, 'Entrar').click(); await expect(b.getByText(/Essa sala não existe/)).toBeVisible({ timeout: 15_000 }); await button(b, 'Está bem').click();
+  // With the keyboard's own way to paste.
+  await copy(b, 'olá, tudo bem?'); await button(b, 'Tenho um código').click(); await b.keyboard.press('ControlOrMeta+v'); await expect(b.getByText('Não há nenhum código no que copiaste.')).toBeVisible();
+  await copy(b, 'bcdf'); await b.keyboard.press('ControlOrMeta+v'); await expect(typed(b)).toHaveText('BCDF'); await b.keyboard.press('Enter'); await expect(seats(a)).toHaveText(['Rita', 'Bruno'], { timeout: 15_000 });
+});
+test('a phone that keeps its clipboard to itself says so', async ({ browser }) => {
+  const a = await phone(browser, 'Rita'); await a.evaluate(() => { navigator.clipboard.readText = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
+  await button(a, 'Tenho um código').click(); await button(a, 'Colar').click(); await expect(a.getByText('Não deu para colar. Escreve as quatro letras.')).toBeVisible();
+  await a.keyboard.type('aBx1'); await expect(typed(a)).toHaveText('BX'); await expect(a.getByText('Não deu para colar.')).toHaveCount(0); await a.keyboard.press('Backspace'); await expect(typed(a)).toHaveText('B'); await a.keyboard.press('Enter'); await expect(typed(a)).toHaveText('B');
+  await button(a, 'Cancelar').click(); await expect(a.locator('dialog[open]')).toHaveCount(0); expect(await scene(a)).toBe('home');
+});
+
 test('a wrong code says so, a name can be changed, and an insult cannot', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await a.screenshot({ path: `${SHOTS}/22-inicio.png` });
-  await button(a, 'Tenho um código').click(); await a.getByRole('textbox', { name: 'Código da sala' }).fill('zzzz'); await a.screenshot({ path: `${SHOTS}/23-codigo.png` }); await a.keyboard.press('Enter');
+  await button(a, 'Tenho um código').click(); for (let i = 0; i < 4; i++) { await expect(button(a, 'Entrar')).toBeDisabled(); await button(a, 'Z').click(); } await expect(typed(a)).toHaveText('ZZZZ'); await a.screenshot({ path: `${SHOTS}/23-codigo.png` }); await button(a, 'Entrar').click();
   await expect(a.getByText(/Essa sala não existe/)).toBeVisible({ timeout: 15_000 }); await button(a, 'Está bem').click();
   await button(a, /Mudar/).click(); const box = a.getByRole('textbox', { name: 'A tua alcunha' }); await box.fill('merda'); await button(a, 'Guardar').click(); await expect(a.getByText('Escolhe outra alcunha')).toBeVisible(); await box.fill('Rainha Rita'); await button(a, 'Guardar').click(); await expect(a.locator('.nick b')).toHaveText('Rainha Rita');
   await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Rainha Rita'], { timeout: 15_000 }); await expect(button(a, 'Pronto')).toBeDisabled();
@@ -191,7 +214,7 @@ test('an invitation asks for a name before it leads into the room, and so does a
   test.setTimeout(60_000);
   const [a] = await party(browser, ['Rita']), code = (await a.locator('output.code').textContent())!;
   const b = await phone(browser, '', `?sala=${code}`, false); await expect(nameBox(b)).toBeVisible(); await button(b, 'Cancelar').click(); await b.waitForTimeout(500); expect(await scene(b)).toBe('home'); await expect(seats(a)).toHaveCount(1);
-  await button(b, 'Tenho um código').click(); await b.getByRole('textbox', { name: 'Código da sala' }).fill(code); await b.keyboard.press('Enter'); await expect(nameBox(b)).toBeVisible(); await nameBox(b).fill('Bruno'); await b.keyboard.press('Enter'); await expect(seats(a)).toHaveText(['Rita', 'Bruno'], { timeout: 15_000 });
+  await button(b, 'Tenho um código').click(); await b.keyboard.type(code.toLowerCase()); await b.keyboard.press('Enter'); await expect(nameBox(b)).toBeVisible(); await nameBox(b).fill('Bruno'); await b.keyboard.press('Enter'); await expect(seats(a)).toHaveText(['Rita', 'Bruno'], { timeout: 15_000 });
   const c = await phone(browser, 'Lobo_Ze', `?sala=${code}`, false); await expect(nameBox(c)).toHaveValue(''); await nameBox(c).fill('Marta'); await button(c, 'Guardar').click(); await expect(seats(a)).toHaveText(['Rita', 'Bruno', 'Marta'], { timeout: 15_000 });
 });
 test('whoever comes back to a room with no name at all is sent home to choose one', async ({ browser }) => {

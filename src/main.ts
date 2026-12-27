@@ -83,7 +83,7 @@ const screens = createScreens(ui, {
   resign() { if (match && match.session.send({ t: 'resign' }) === null) match.gaveUp = true; },
   standing() { const v = match?.session.view(); return !v ? 'two' : !v.me.alive ? 'out' : v.others.some(o => o.alive && o.team === v.me.team) ? 'partner' : v.others.filter(o => o.alive).length > 1 ? 'many' : 'two'; },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
-  friends: () => withName(() => run({ t: 'make' })), enter: code => withName(() => run({ t: 'join', code })),
+  friends: () => withName(() => run({ t: 'make' })), enter: (code, pasted) => withName(() => run({ t: 'join', code, keep: pasted })),
   leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
   swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
   myName: () => self.named ? self.name : '',

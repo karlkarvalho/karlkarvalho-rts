@@ -21,16 +21,28 @@ export function button(cls: string, label: string, act: () => void, ...kids: Nod
 export function show(d: HTMLDialogElement): void {
   if (d.open) return;
   d.tabIndex = -1; d.showModal(); d.focus({ preventScroll: true });
-  // A phone's keyboard covers half the screen: a window one writes in goes to the middle of what is left.
-  const seen = window.visualViewport; if (!seen || !d.querySelector('input')) return;
+  // A phone's keyboard covers most of the screen: a window one writes in goes to the top of what is left, and where not even its title fits, the field does.
+  const seen = window.visualViewport, field = d.querySelector('input'); if (!seen || !field) return;
   const move = (): void => {
-    d.style.translate = ''; const r = d.getBoundingClientRect(), top = Math.max(seen.offsetTop + 4, seen.offsetTop + (seen.height - r.height) / 2);
-    if (seen.height < innerHeight - 1) d.style.translate = `0 ${top - r.top}px`;
+    d.style.translate = ''; const r = d.getBoundingClientRect(), f = field.getBoundingClientRect(), up = seen.pageTop - scrollY; // offsetTop, but right in Safari too, which scrolls the page as well
+    d.style.translate = `0 ${up + 4 - (f.bottom - r.top + 4 > seen.height ? f.top : r.top)}px`;
   };
+  move();
   seen.addEventListener('resize', move); seen.addEventListener('scroll', move);
   d.addEventListener('close', () => { seen.removeEventListener('resize', move); seen.removeEventListener('scroll', move); d.style.translate = ''; }, { once: true });
 }
 
+let ids = 0;
+/** A small window with a title, which goes by itself when a choice is made. Tells which button was used, '' for none. */
+export function ask(root: HTMLElement, title: string, body: (Node | null)[], done: (choice: string) => void): HTMLDialogElement {
+  const h = el('h1', 'ask-title', title), form = el('form', 'page', '', h, ...body), d = el('dialog', 'panel ask', '', form);
+  h.id = `ask-${++ids}`; d.setAttribute('aria-labelledby', h.id); form.method = 'dialog'; form.noValidate = true;
+  d.addEventListener('close', () => { const c = d.returnValue; d.returnValue = ''; done(c); });
+  root.append(d);
+  return d;
+}
+/** A button that closes the window it is in and says which it was. */
+export function choice(value: string, text: string, cls = 'primary'): HTMLButtonElement { const b = el('button', cls, '', el('span', '', text)); b.type = 'submit'; b.value = value; return b; }
 /** Changes a text only when it differs, so the page is not laid out again for nothing. */
 export function say(e: HTMLElement, text: string): void { if (e.textContent !== text) e.textContent = text; }
 
