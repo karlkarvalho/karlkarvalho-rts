@@ -84,13 +84,15 @@ export function freeArmy(v: PlayerView): { units: Unit[]; middle: Vec } | null {
 
 /** The first blow of a rider who has just ridden `run` tiles: where it landed. Fed every step. */
 export function createCharges(): (now: number, v: PlayerView, events: readonly GameEvent[]) => Vec[] {
-  let riders = new Map<EntityId, { at: Vec; run: number }>();
+  let riders = new Map<EntityId, { at: Vec; run: number; moved: number }>();
   const due = gate(feel.charge.every);
   return (now, v, events) => {
     const seen: typeof riders = new Map(); // one gone from sight is forgotten
     for (const u of v.units) if (RIDERS.has(u.kind)) {
       const r = riders.get(u.id);
-      seen.set(u.id, { at: { ...u.pos }, run: r ? r.run + dist(r.at, u.pos) : 0 });
+      const step = r ? dist(r.at, u.pos) : 0, run = r && since(now, r.moved) <= feel.charge.still ? r.run : 0; // a ride left standing is over
+      const walked = step > feel.tread.walks * TICK;
+      seen.set(u.id, { at: { ...u.pos }, run: walked ? run + step : run, moved: walked || !r ? now : r.moved });
     }
     riders = seen;
     const landed: Vec[] = [];
@@ -122,6 +124,7 @@ export function dustLeft(alive: number): number {
 }
 
 /** Where a retreat gathers, as seen from the page: `rally` tiles from the base towards the middle of the map. */
+// Mirrors `outwards` and `rallyOf` in src/sim/commands.ts, without the step aside from blocked ground, which a view does not hold.
 export function rallySeen(v: PlayerView): Vec {
   const { base } = v.me, x = v.size / 2 - base.x, y = v.size / 2 - base.y, d = Math.hypot(x, y), far = balance.formation.rally;
   return d ? { x: base.x + x / d * far, y: base.y + y / d * far } : { x: base.x + far, y: base.y };

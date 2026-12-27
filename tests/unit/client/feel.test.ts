@@ -120,18 +120,18 @@ describe('a charge', () => {
   const ride = (tiles: number, kind: UnitKind = 'knight') => {
     const charges = createCharges(), u = unit(1, kind, { x: 10, y: 10 });
     charges(1, view([u], 1), []);
-    for (let i = 1; i <= 7; i++) charges(1, view([{ ...u, pos: { x: 10 + tiles * i / 7, y: 10 } }], 1 + i), []);
+    for (let i = 1; i <= 7; i++) charges(1 + i / 10, view([{ ...u, pos: { x: 10 + tiles * i / 7, y: 10 } }], 1 + i), []);
     const at = { ...u, pos: { x: 10 + tiles, y: 10 } };
     return { charges, at, blow: (now: number) => charges(now, view([at], 20), [hit(at, target)]) };
   };
   it('lands with the first blow after a long ride, and not with the next', () => {
     const { blow } = ride(3.5);
-    expect(blow(5)).toEqual([target]);
-    expect(blow(9)).toEqual([]);
+    expect(blow(1.8)).toEqual([target]);
+    expect(blow(5)).toEqual([]);
   });
   it('needs a ride, and a rider', () => {
-    expect(ride(1).blow(5)).toEqual([]);
-    expect(ride(3.5, 'spearman').blow(5)).toEqual([]);
+    expect(ride(1).blow(1.8)).toEqual([]);
+    expect(ride(3.5, 'spearman').blow(1.8)).toEqual([]);
   });
   it('is one only when two arrive within a second and a half', () => {
     const charges = createCharges(), a = unit(1, 'knight', { x: 10, y: 10 }), b = unit(2, 'paladin', { x: 10, y: 12 });
@@ -142,9 +142,19 @@ describe('a charge', () => {
   });
   it('forgets the ride of one who went out of sight', () => {
     const { charges, at, blow } = ride(3.5);
-    charges(2, view([], 10), []);
-    charges(3, view([at], 11), []);
-    expect(blow(5)).toEqual([]);
+    charges(1.8, view([], 10), []);
+    charges(1.9, view([at], 11), []);
+    expect(blow(2)).toEqual([]);
+  });
+  it('still counts when the rider pulls up just before striking', () => {
+    const { charges, at, blow } = ride(3.5);
+    for (let i = 1; i <= 8; i++) charges(1.7 + i / 10, view([at], 8 + i), []);
+    expect(blow(2.6)).toEqual([target]);
+  });
+  it('is lost once the rider has stood a while', () => {
+    const { charges, at, blow } = ride(3.5);
+    for (let i = 1; i <= 50; i++) charges(1.7 + i / 10, view([at], 8 + i), []);
+    expect(blow(6.8)).toEqual([]);
   });
 });
 
