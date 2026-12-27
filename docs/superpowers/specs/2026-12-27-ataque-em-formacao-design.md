@@ -3,6 +3,10 @@
 Estado: **aprovado** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` (secções 4, 5 e 6)
 e resolve o ponto "formações" que a secção 11 deixava a quem constrói.
 
+**Emendado a 2026-12-27, depois de construído:** o texto descreve o que ficou feito (secções 3 a 6) e os limites
+conhecidos (secção 8). A simulação de equilíbrio (`npm run sim`) ainda não foi corrida para estas regras
+(versão 6): está em falta antes de publicar.
+
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
 
 É o primeiro de quatro projetos saídos da análise do jogo [D, a ordem]: 1. ataque e formações (este);
@@ -69,20 +73,25 @@ L lanceiros · A arqueiros · R aríetes · K catapultas · C cavalaria
 - O botão é o mesmo. O exército forma onde está, à volta da tropa mais próxima do meio do grupo, e
   só depois marcha, ao passo do mais lento.
 - A marcha arranca quando 80% das tropas estão no lugar, ou ao fim de 8 segundos, o que vier primeiro.
+  "No lugar" quer dizer a 3 casas dele, ou menos.
 - Quem é treinado depois não entra: espera em casa pela ordem seguinte. Tocar outra vez em
   "Atacar" forma uma marcha nova só com quem não está já a atacar; quem já vai a caminho ou está a
   combater não é interrompido nem volta a esperar [P].
 - Com menos de 3 tropas não há formação: vão como hoje.
 
 ### 3.2 Ao encontrar o inimigo [D]
-- Assim que alguém da marcha vê um inimigo, o guia para e todos combatem por si, como hoje, mas
-  partindo dos seus lugares: a linha da frente trava o inimigo, os arqueiros disparam de trás, a
+- Assim que uma tropa da marcha a 10 casas do guia, ou menos, vê um inimigo, o guia para e todos combatem
+  por si, como hoje, mas partindo dos seus lugares: a linha da frente trava o inimigo, os arqueiros disparam de trás, a
   cavalaria solta-se pelos flancos, as catapultas param ao seu alcance.
-- A marcha partilha o que vê [P]: uma tropa sem inimigo à sua própria vista avança para o inimigo
-  mais próximo visto por qualquer outra da mesma marcha, com as preferências de 3.3. Assim as linhas
-  de trás não ficam paradas enquanto a frente combate, nem seguem sozinhas para o destino.
+- A marcha partilha o que vê [P], mas só entre quem está a 10 casas do guia: uma dessas tropas sem inimigo à
+  sua própria vista avança para o inimigo mais próximo visto por outra delas, com as preferências de 3.3.
+  Assim as linhas de trás não ficam paradas enquanto a frente combate, nem seguem sozinhas para o destino.
+- Uma atrasada, a mais de 10 casas do guia, combate o que ela própria vê e, sem isso, continua para o seu
+  lugar: não faz parar a marcha nem a puxa para trás.
+- O edifício para onde a marcha vai não a faz parar.
 - Sem inimigos à vista durante 2 segundos, voltam aos lugares e a marcha continua.
-- Chegada ao Centro da Vila inimigo, a marcha desfaz-se e cada tropa ataca a base, como hoje.
+- Quando o guia chega a 10 casas do meio do Centro da Vila inimigo, a marcha desfaz-se e cada tropa ataca
+  a base, como hoje.
 
 ### 3.3 Alvos [D]
 Cada tropa prefere um inimigo contra o qual tem bónus, desde que esteja até 3 casas mais longe do que
@@ -113,14 +122,16 @@ adversário do computador não mudam por isso.
   atacar a caminho (`attackMove`) ou de atacar um alvo (`attack`). Tropas paradas a defender a base
   não contam. O ataque continua a contar depois de a marcha se desfazer junto da base inimiga.
 - Recuar manda todas as tropas para a frente do Centro da Vila, do lado do meio do mapa, dentro do
-  alcance das flechas dele. Vão cada uma à sua velocidade e sem parar para lutar; lá ficam em formação.
+  alcance das flechas dele. Vão cada uma à sua velocidade e sem parar para lutar, sem marcha nem guia pelo
+  caminho; lá, cada uma fica no seu lugar da formação.
 - **Mudança face ao que foi conversado [P]:** tinha dito que "os mais lentos saem primeiro". Fica
   "saem todos ao mesmo tempo, cada um à sua velocidade": recuar ao passo da catapulta, ou esperar por
   ela, mata o exército inteiro.
 
 ### 3.7 Adversário do computador [D]
 Usa as mesmas ordens, por isso marcha em formação. Quando desiste de um ataque usa "Recuar" em vez
-de "mover".
+de "mover". Depois disso, não dá outras ordens ao exército parado enquanto houver tropas a andar; defender
+a base ou começar um ataque novo passa à frente.
 
 ## 4. Regras
 
@@ -132,14 +143,23 @@ de "mover".
   atrás, à esquerda ou à direita) e o fim da marcha. A vista do próprio jogador já mostra as ordens
   das suas tropas; é por aí que a página sabe se mostra "Recuar".
 - O guia anda pelo mesmo mapa de distâncias das tropas, a 90% da velocidade da tropa mais lenta da
-  marcha. Para enquanto menos de 60% das tropas estiverem a 3 casas do seu lugar.
-- Cada tropa anda para o seu lugar à sua própria velocidade: quem se atrasa apanha a marcha.
+  marcha. Para enquanto menos de 60% das tropas estiverem a 3 casas do seu lugar, mas nunca mais de 8
+  segundos: passados esses, segue sem os atrasados.
+- Cada tropa anda para o seu lugar à sua própria velocidade: quem se atrasa apanha a marcha. Vai mesmo até
+  ao lugar, sem folga, para não andar aos solavancos.
 - Um lugar em chão fechado, ou sem caminho direto a partir do guia, passa para o rasto do guia: nas
   passagens estreitas a formação torna-se uma fila e volta a abrir depois.
 - Uma tropa que recebe outra ordem, ou morre, sai da marcha. Uma marcha sem tropas desaparece. Uma
   marcha que fica com menos de 3 tropas continua até ao fim.
 - O destino de uma marcha contra um edifício é o sítio dele e não muda. Se o edifício cair antes de
   a marcha chegar, o fim passa a ser "atacar a caminho" até esse sítio.
+- Numa marcha para ficar parado (3.4), depois de o guia chegar espera-se pelos atrasados no máximo 8
+  segundos. A marcha acaba então: quem está perto do lugar, ou no monte à volta do guia, fica onde está; os
+  outros recebem uma ordem de andar até ao seu lugar e vão sozinhos.
+- **Quem não se aproxima, para [regra nova]:** uma tropa ou um aldeão com ordem de andar ou de atacar a
+  caminho que passe 3 segundos sem se aproximar do destino (contado pelo caminho a percorrer) desiste e fica
+  parado. Assim os montes assentam. Uma luta pelo caminho recomeça a contagem. Não vale para quem vai a um
+  acontecimento do mapa.
 - Dar uma ordem nova a tropas que estão numa marcha cria uma marcha nova só para elas.
 - Marchas e tropas são percorridas por ordem de identificador. Nada usa relógio nem acaso.
 
@@ -147,7 +167,8 @@ de "mover".
 - O papel de cada tropa é o da tropa comum que substitui (`roleOf`): o berserker é lanceiro, o
   besteiro e o arqueiro montado são arqueiros, o paladino é cavaleiro.
 - Da frente para trás: lanceiros; arqueiros; aríetes; catapultas. A cavalaria divide-se pelos dois
-  flancos, em duas filas de cada lado, a começar ao lado da primeira linha e a crescer para trás.
+  flancos, em duas filas de cada lado, a começar à altura da primeira linha, do lado de fora da linha mais larga
+  da formação (para não chocar com uma linha de trás mais comprida), e a crescer para trás.
   Sem lanceiros na marcha, a cavalaria forma ela a linha da frente, pela regra das 8 por linha.
 - Cada linha enche do meio para fora, com 0,8 casas entre tropas e 1 casa entre linhas, e no máximo
   8 tropas por linha; o resto passa para uma linha nova atrás, ainda do mesmo tipo.
@@ -167,18 +188,21 @@ de "mover".
 
 ### 4.4 Números
 Todos em `data/game_balance.json`, numa entrada nova `formation` (mínimo de tropas, espaços, largura,
-passo do guia, espera e parte que tem de estar pronta, distância para marchar até um alvo, segundos
-de calma, distância do recuo, ordem das linhas por papel) e em `combat.prefer` (as 3 casas). A
+filas dos flancos, passo e viragem do guia, espera e partes que têm de estar prontas, distância a que se
+está no lugar, distância a que se partilha o que se vê, distância para marchar até um alvo, segundos de
+calma, distância do recuo, ordem das linhas por papel), em `combat.prefer` (as 3 casas) e em
+`combat.give_up` (os 3 segundos). A
 preferência da cavalaria pelas catapultas fica na ficha do cavaleiro, como `prefers`.
 
 ### 4.5 Versões
 - `rules` passa de 5 para 6: as mesmas ordens dão outra partida.
-- `PROTOCOL` passa de 6 para 7: há uma ordem nova. `src/net/wire.ts` passa a aceitá-la.
+- `PROTOCOL` passa de 6 para 7: há uma ordem nova, `retreat`, validada em `src/net/protocol.ts`.
 
 ## 5. Ecrã
 
-- "Recuar" aparece ao lado de "Atacar", sem o deslocar nem tapar "Todos" ou "Treinar": 44 px ou
-  mais, fora das zonas seguras, com ícone próprio.
+- "Recuar" aparece por cima de "Treinar", na diagonal de "Atacar", porque "Treinar" está logo ao lado de
+  "Atacar". Só se vê enquanto há tropas nossas a atacar; "Atacar", "Todos" e "Treinar" não mudam de sítio.
+  44 px ou mais, fora das zonas seguras, com ícone próprio.
 - Textos novos em `src/client/strings.ts`: "Recuar" e o aviso "A recuar para a base".
 - Não há indicador de formação, nem dica nova na primeira partida: a dica de "Atacar" que existe basta.
 - Uma imagem de um exército misto em marcha e outra parado em formação ficam em
@@ -214,6 +238,8 @@ Testes primeiro, em `tests/unit/sim/`:
 
 Depois:
 
+(A simulação ainda não foi corrida para a versão 6 das regras. É o que falta fazer, antes de publicar.)
+
 - `npm run sim`: os critérios da secção 10 do desenho do jogo mantêm-se (duração mediana de 8 a 12
   minutos, nenhum plano acima de 60%, cada civilização entre 42% e 58%, todas as partidas acabam).
   Para lá voltar afinam-se primeiro os números de `formation` e de `bot`; mexer em tropas ou edifícios
@@ -227,3 +253,16 @@ A forma dos dados da marcha no estado; como o guia escolhe o sentido e o suaviza
 lugar passa para o rasto do guia; os valores finais dos números de 4.4; o ícone de "Recuar"; se as
 tropas paradas em formação ficam viradas para o sentido da marcha (só se a vista já levar a direção
 de cada tropa; se não, fica de fora).
+
+## 8. Limites conhecidos
+
+- Numa fila muito longa (60 tropas ou mais) por uma passagem de 1 casa, uma ou duas podem desistir antes de
+  passar, pela regra dos 3 segundos; basta mandá-las outra vez.
+- "Recuar" desaparece ao ser tocado: um segundo toque rápido no mesmo sítio chega ao mapa e, com tropas
+  escolhidas, pode mandá-las para lá.
+- Numa vila muito construída, depois de recuar o exército fica amontoado entre os edifícios, sem ar de
+  formação. Se o ponto de recuo calhar num canto fechado, as tropas param o mais perto que conseguem.
+- Uma tropa a mais de 10 casas do guia não se junta a uma luta que ela própria não vê.
+- Um único inimigo que ande a fugir à vista pode prender a marcha em combate enquanto lá andar.
+- Numa partida no servidor, se o Centro da Vila inimigo ainda não foi visto, "Recuar" só aparece quando o
+  servidor responde ao "Atacar".

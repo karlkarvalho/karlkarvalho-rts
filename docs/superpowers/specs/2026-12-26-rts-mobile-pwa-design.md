@@ -9,6 +9,10 @@ em ficheiros de dados, nunca no código.
 O início, as salas, o nome, as mensagens, as versões e os limites do servidor foram revistos a
 2026-12-27: ver o [desenho novo](2026-12-27-populacao-chat-convites-design.md) (secções 1, 3, 4.3, 5 e 6).
 
+O ataque em formação, os alvos preferidos e o botão "Recuar" (versão 6 das regras) juntaram-se depois: ver o
+[desenho do ataque em formação](2026-12-27-ataque-em-formacao-design.md). A simulação de equilíbrio (`npm run sim`) ainda não foi corrida para
+estas regras: está em falta antes de publicar.
+
 ## 1. Intenção
 
 Um jogo no browser, instalável no telemóvel, inspirado no Age of Empires: recolher
@@ -101,13 +105,20 @@ Telemóvel deitado [D], com esta disposição, aprovada em esboço:
 
                        mapa isométrico
                                                        (Todos)
-(Construir) (Aldeões)                      (Treinar) (Atacar)
+(Construir) (Aldeões)            (Recuar)
+                                           (Treinar) (Atacar)
 ```
 
 - Um dedo arrasta o mapa; dois fazem zoom.
 - Tocar numa tropa escolhe o grupo à volta dela (raio de 6 casas). Tocar no chão move;
   tocar num inimigo ataca. Tocar em "Todos" escolhe o exército inteiro.
-- "Atacar" envia o exército todo contra a base adversária mais próxima.
+- "Atacar" envia contra a base adversária mais próxima todas as tropas que ainda não estão a atacar. Com
+  3 ou mais, formam e marcham juntas, cada tipo no seu lugar. Tocar outra vez não interrompe quem já vai
+  ([desenho](2026-12-27-ataque-em-formacao-design.md), 3.1 e 3.2). Três ou mais tropas mandadas para um sítio, ou contra um edifício a mais
+  de 10 casas, também vão em formação (3.4 e 3.5).
+- "Recuar" só aparece enquanto houver tropas nossas a atacar, por cima de "Treinar", na diagonal de "Atacar".
+  Manda todas as tropas, cada uma à sua velocidade e sem parar para lutar, para a frente do Centro da Vila
+  ([desenho](2026-12-27-ataque-em-formacao-design.md), 3.6).
 - Tocar duas vezes numa tropa escolhe todas as do mesmo tipo no ecrã, para mandar os
   lanceiros contra a cavalaria ou deixar as catapultas atrás.
 - Tocar no mini-mapa salta para lá. Um ataque à base mostra um alerta que leva ao local.
@@ -196,6 +207,14 @@ Os bónus da tabela comparam grupos do mesmo custo, não um contra um. Populaç�
 jogador, dos quais no máximo 40 aldeões, para haver sempre lugar para tropas; cada unidade ocupa 1, o
 cerco 3. Tropas paradas atacam quem se
 aproxima e não perseguem mais de 8 casas. Cada edifício tem fila de 5.
+
+**Alvos preferidos:** cada tropa prefere um inimigo contra o qual tem bónus, desde que esteja até 3 casas mais
+longe do que o mais próximo; a cavalaria (cavaleiro e paladino) prefere também as catapultas. Vale em marcha ou
+parada. O cerco continua a preferir edifícios ([desenho](2026-12-27-ataque-em-formacao-design.md), 3.3).
+
+**Quem não consegue chegar, para:** uma tropa ou um aldeão mandado para um sítio, a lutar ou não pelo caminho,
+que passe 3 segundos sem se aproximar do destino para e fica por ali (não vale para quem vai a um
+acontecimento do mapa).
 
 ### Civilizações
 Escolhe-se no início ou na sala, todas abertas desde a primeira partida; fica guardada no
@@ -373,6 +392,7 @@ computador e testa-se com telemóveis na mesma rede.
 
 ## 11. Deixado a quem constrói
 
-Procura de caminhos, formações, formato das mensagens de rede, técnica de desenho de muitas
+Procura de caminhos, formato das mensagens de rede, técnica de desenho de muitas
 unidades, geração do mapa dentro das regras acima, disposição fina da interface, compressão
-dos modelos e valores finais de equilíbrio.
+dos modelos e valores finais de equilíbrio. As formações deixaram de estar por decidir: ver o
+[desenho do ataque em formação](2026-12-27-ataque-em-formacao-design.md).
