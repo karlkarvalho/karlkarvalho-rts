@@ -81,3 +81,61 @@ describe('a match on the server', () => {
     m.order(1, 1, { t: 'resign' }); m.step(); expect(see(m, 1).visible.every(x => x === 1)).toBe(true);
   });
 });
+
+describe('a match that counts', () => {
+  /** A person against the computer, both there from the start. */
+  const solo = (rated: boolean, levels: (number | undefined)[] = []): ServerMatch => {
+    const m = createMatch({ seed: 4, rated, seats: [{ team: 0, bot: false, level: levels[0] }, { team: 1, bot: true, level: levels[1] }] });
+    m.loaded(0); m.step(); return m;
+  };
+  const two = (): ServerMatch => { const m = createMatch({ seed: 4, rated: true, seats: [{ team: 0, bot: false }, { team: 1, bot: false }] }); m.loaded(0); m.loaded(1); m.step(); return m; };
+  /** What stands on the map after a while (the state also carries functions, never equal between two matches). */
+  const after = (m: ServerMatch, seconds: number) => { run(m, seconds * SECOND); const { units, buildings, players } = m.state; return { units, buildings, players }; };
+
+  it('goes on while its player is away', () => {
+    const m = solo(true), at = m.state.tick; m.away(0); run(m, 30 * SECOND);
+    expect(m.state.tick).toBe(at + 30 * SECOND); expect(m.over).toBe(false);
+  });
+  it('stands still as before when it does not count', () => {
+    const m = solo(false), at = m.state.tick; m.away(0); run(m, 30 * SECOND);
+    expect(m.state.tick).toBe(at);
+  });
+  it('gives the place to a stand-in after ten seconds, and counts the time away until the return', () => {
+    const m = solo(true); expect(m.awayFor(0)).toBe(0);
+    m.away(0); run(m, 9 * SECOND); expect(m.botPlays(0)).toBe(false); expect(m.awayFor(0)).toBe(9);
+    run(m, 2 * SECOND); expect(m.botPlays(0)).toBe(true); expect(m.awayFor(0)).toBe(11);
+    m.back(0); expect(m.botPlays(0)).toBe(false); expect(m.awayFor(0)).toBe(0); expect(m.awayFor(1)).toBe(0);
+  });
+  it('tells three minutes away as exactly that', () => {
+    const m = solo(true); m.away(0); run(m, 180 * SECOND);
+    expect(m.awayFor(0)).toBe(180);
+  });
+  it('counts the time away from before the match starts', () => {
+    const m = createMatch({ seed: 4, rated: true, seats: [{ team: 0, bot: false }, { team: 1, bot: false }] });
+    m.loaded(0); m.away(0); run(m, 20 * SECOND);
+    expect(m.state.tick).toBe(0); expect(m.awayFor(0)).toBe(20);
+  });
+  it('is still over at once when its only person leaves for good', () => {
+    const m = solo(true); m.quit(0); expect(m.awayFor(0)).toBe(0); m.step();
+    expect(m.over).toBe(true);
+  });
+  it('plays the computer at the strength of its place', () => {
+    const played = (level?: number) => after(solo(true, [undefined, level]), 60);
+    expect(played(0)).not.toEqual(played(5));
+  });
+  it('stands in at the usual strength, whatever the place says', () => {
+    const stoodIn = (level?: number) => { const m = solo(true, [level]); m.away(0); return after(m, 60); };
+    expect(stoodIn(0)).toEqual(stoodIn());
+  });
+  it('remembers who was away when the result came', () => {
+    const m = two(); m.away(0); m.step(); expect(m.awayAtEnd(0)).toBe(false);
+    m.order(1, 1, { t: 'resign' }); m.step();
+    expect(m.state.result).toBeTruthy(); expect(m.awayAtEnd(0)).toBe(true); expect(m.awayAtEnd(1)).toBe(false);
+    m.back(0); m.away(1); m.step();
+    expect(m.awayAtEnd(0)).toBe(true); expect(m.awayAtEnd(1)).toBe(false);
+  });
+  it('never calls the computer away', () => {
+    const m = solo(true); m.order(0, 1, { t: 'resign' }); m.step();
+    expect(m.state.result).toBeTruthy(); expect(m.awayAtEnd(1)).toBe(false); expect(m.awayAtEnd(0)).toBe(false);
+  });
+});

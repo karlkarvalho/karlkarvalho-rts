@@ -28,6 +28,10 @@ export interface ServerMatch {
   back(p: PlayerId): void;
   /** Leaves for good. */
   quit(p: PlayerId): void;
+  /** Seconds in a row that a person who has not quit has been away; 0 when there. */
+  awayFor(p: PlayerId): number;
+  /** The person was away when the result came. */
+  awayAtEnd(p: PlayerId): boolean;
   /** A tenth of a second of real time. */
   step(): void;
   /** What a person must be told now; null when they are not there. */
@@ -36,18 +40,24 @@ export interface ServerMatch {
 
 interface Person { ready: boolean; here: boolean; gone: boolean; away: number; seen: number; waiting: { n: number; c: Command | null }[]; refused: [number, Reason][]; packer: Packer }
 
-/** Sets a match up; it stands still until everyone has loaded it. */
-export function createMatch(o: { seed: number; seats: { team: number; bot: boolean; civ?: Civ | null }[] }): ServerMatch {
+/**
+ * Sets a match up; it stands still until everyone has loaded it. A `rated` one counts for the league, and goes on
+ * even with nobody there. A computer's place plays at its `level`; a stand-in, at the usual one.
+ */
+export function createMatch(o: { seed: number; rated?: boolean; seats: { team: number; bot: boolean; civ?: Civ | null; level?: number }[] }): ServerMatch {
   const s = startGame({ seed: o.seed, players: o.seats }), rng = makeRng(o.seed), bots = new Map<PlayerId, Bot>(), people = new Map<PlayerId, Person>();
-  const brain = (p: PlayerId): void => { if (!bots.has(p)) bots.set(p, newBot(PLANS[Math.floor(rng() * PLANS.length)], o.seed + p)); };
-  o.seats.forEach((seat, p) => { if (seat.bot) brain(p); else people.set(p, { ready: false, here: true, gone: false, away: 0, seen: 0, waiting: [], refused: [], packer: createPacker() }); });
+  const brain = (p: PlayerId, level?: number): void => { if (!bots.has(p)) bots.set(p, newBot(PLANS[Math.floor(rng() * PLANS.length)], o.seed + p, level)); };
+  o.seats.forEach((seat, p) => { if (seat.bot) brain(p, seat.level); else people.set(p, { ready: false, here: true, gone: false, away: 0, seen: 0, waiting: [], refused: [], packer: createPacker() }); });
   let started = false, waited = 0, empty = 0, over = false;
+  let absent: ReadonlySet<PlayerId> | null = null; // who was away when the result came
   const resigning: PlayerId[] = [];
 
   return {
     state: s,
     get over() { return over; },
     botPlays: p => bots.has(p),
+    awayFor(p) { const x = people.get(p); return x && !x.here && !x.gone ? Math.round(x.away / TICK) * TICK : 0; },
+    awayAtEnd: p => absent?.has(p) ?? false,
     loaded(p) { const x = people.get(p); if (!x || x.gone) return; x.ready = true; if (x.here) { x.away = 0; bots.delete(p); } },
     order(p, n, raw) {
       const x = people.get(p); if (!x || x.gone || !x.here || !Number.isSafeInteger(n)) return;
@@ -61,18 +71,20 @@ export function createMatch(o: { seed: number; seats: { team: number; bot: boole
       if (over) return;
       const all = [...people.values()], here = all.some(x => x.here);
       if (all.every(x => x.gone)) { over = true; return; }
+      // Where it counts, the seconds away run even while others are still loading.
+      if (o.rated) for (const x of all) if (!x.here && !x.gone) x.away += TICK;
       if (!started) {
         waited += TICK;
         if (!all.every(x => x.ready || !x.here) && waited < data.loading) return;
         started = true;
         for (const [p, x] of people) if (!x.ready) brain(p);
       }
-      if (!here) { empty += TICK; if (empty >= data.pauseFor) over = true; return; }
+      if (!here && !o.rated) { empty += TICK; if (empty >= data.pauseFor) over = true; return; }
       empty = 0;
       const orders = botOrders(s, bots), given: { x: Person; n: number }[] = [], first = orders.length;
       for (const p of resigning.splice(0)) { orders.push({ player: p, command: { t: 'resign' } }); given.push({ x: people.get(p)!, n: 0 }); }
       for (const [p, x] of people) {
-        if (!x.here && !x.gone) { x.away += TICK; if (x.away >= data.botAfter && s.players[p].alive) brain(p); }
+        if (!x.here && !x.gone) { if (!o.rated) x.away += TICK; if (x.away >= data.botAfter && s.players[p].alive) brain(p); }
         for (const { n, c } of x.waiting.splice(0, data.ordersPerStep)) {
           x.seen = n;
           if (!c) { x.refused.push([n, 'invalid']); continue; }
@@ -82,6 +94,7 @@ export function createMatch(o: { seed: number; seats: { team: number; bot: boole
         }
       }
       step(s, orders).slice(first).forEach((bad, i) => { if (bad) given[i].x.refused.push([given[i].n, bad]); });
+      if (s.result) absent ??= new Set([...people].filter(([, x]) => !x.here).map(([p]) => p));
       for (const p of s.players) if (p.bot && p.alive) brain(p.id); // gave up on a partner
       for (const [p, x] of people) if (s.players[p].bot && s.players[p].alive) x.gone = true;
     },
