@@ -57,15 +57,16 @@ function strike(blows: Blows, id: EntityId, amount: number, by: PlayerId): void 
   if (b) { b.amount += amount; b.by = by; } else blows.set(id, { amount, by });
 }
 
-/** The best thing in sight to attack: soldiers before villagers, people before walls; siege the other way round. */
-function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]): Target | null {
+/** The best thing in sight to attack: soldiers before villagers, people before walls, and of the soldiers those it beats; siege goes for walls first. */
+export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]): Target | null {
   const stats = balance.units[u.kind], siege = stats.vsBuildings !== undefined;
   let best: Target | null = null, near = Infinity;
   for (const e of units) {
     if (e.hp <= 0 || !hostile(s, u.owner, e.owner)) continue;
     const d = dist(u.pos, e.pos);
     if (d > stats.vision) continue;
-    const cost = d + (e.kind === 'villager' ? 2 : 0) + (siege ? 40 : 0);
+    const role = roleOf(e.kind), beats = !siege && ((stats.bonus?.[role] ?? 1) > 1 || !!stats.prefers?.includes(role));
+    const cost = d + (e.kind === 'villager' ? 2 : 0) + (siege ? 40 : 0) - (beats ? balance.combat.prefer : 0);
     if (cost < near) { near = cost; best = { unit: e }; }
   }
   for (const b of buildings) {

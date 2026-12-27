@@ -1,5 +1,5 @@
 {
-  "rules": 5,
+  "rules": 6,
   "tick_seconds": 0.1,
   "pop_max": 80,
   "villagers_max": 40,
@@ -9,12 +9,12 @@
     "villager": { "cost": { "food": 50 }, "time": 10, "hp": 40, "damage": 3, "interval": 1, "range": 1, "speed": 2.0, "pop": 1, "vision": 5, "age": 0, "trained_at": "town_center" },
     "spearman": { "cost": { "food": 50, "wood": 20 }, "time": 10, "hp": 70, "damage": 8, "interval": 1, "range": 1, "speed": 2.0, "pop": 1, "vision": 7, "age": 0, "trained_at": "barracks", "bonus": { "knight": 2 } },
     "archer": { "cost": { "wood": 40, "gold": 25 }, "time": 12, "hp": 45, "damage": 8, "interval": 1, "range": 5, "speed": 2.1, "pop": 1, "vision": 7, "age": 1, "trained_at": "range", "arrow": true, "bonus": { "spearman": 1.75 } },
-    "knight": { "cost": { "food": 80, "gold": 40 }, "time": 16, "hp": 130, "damage": 12, "interval": 1, "range": 1, "speed": 3.4, "pop": 1, "vision": 8, "age": 1, "trained_at": "stable", "bonus": { "archer": 1.75 } },
+    "knight": { "cost": { "food": 80, "gold": 40 }, "time": 16, "hp": 130, "damage": 12, "interval": 1, "range": 1, "speed": 3.4, "pop": 1, "vision": 8, "age": 1, "trained_at": "stable", "bonus": { "archer": 1.75 }, "prefers": ["catapult"] },
     "ram": { "cost": { "wood": 150, "gold": 50 }, "time": 20, "hp": 250, "damage": 5, "interval": 1, "range": 1, "speed": 1.3, "pop": 3, "vision": 7, "age": 2, "trained_at": "workshop", "vs_buildings": 10, "arrow_taken": 0.3 },
     "catapult": { "cost": { "wood": 150, "gold": 120 }, "time": 25, "hp": 90, "damage": 36, "interval": 3, "range": 8, "speed": 1.2, "pop": 3, "vision": 7, "age": 2, "trained_at": "workshop", "vs_buildings": 3, "splash": 1.5 },
     "crossbow": { "civ": "lusos", "stands_for": "archer", "cost": { "wood": 45, "gold": 26 }, "time": 12, "hp": 50, "damage": 12.8, "interval": 1.5, "range": 5.5, "speed": 1.9, "pop": 1, "vision": 7, "age": 1, "trained_at": "range", "arrow": true, "bonus": { "spearman": 1.75 } },
     "berserker": { "civ": "norse", "stands_for": "spearman", "cost": { "food": 55, "wood": 20 }, "time": 10, "hp": 72, "damage": 9, "interval": 1, "range": 1, "speed": 2.2, "pop": 1, "vision": 7, "age": 0, "trained_at": "barracks", "bonus": { "knight": 1.8 } },
-    "paladin": { "civ": "franks", "stands_for": "knight", "cost": { "food": 90, "gold": 45 }, "time": 16, "hp": 145, "damage": 12, "interval": 1, "range": 1, "speed": 3.2, "pop": 1, "vision": 8, "age": 1, "trained_at": "stable", "bonus": { "archer": 1.75 } },
+    "paladin": { "civ": "franks", "stands_for": "knight", "cost": { "food": 90, "gold": 45 }, "time": 16, "hp": 145, "damage": 12, "interval": 1, "range": 1, "speed": 3.2, "pop": 1, "vision": 8, "age": 1, "trained_at": "stable", "bonus": { "archer": 1.75 }, "prefers": ["catapult"] },
     "horse_archer": { "civ": "moors", "stands_for": "archer", "cost": { "wood": 45, "gold": 29 }, "time": 12, "hp": 62, "damage": 8, "interval": 1, "range": 5, "speed": 3.0, "pop": 1, "vision": 8, "age": 1, "trained_at": "range", "arrow": true, "bonus": { "spearman": 1.75 } }
   },
   "buildings": {
@@ -57,7 +57,7 @@
   },
   "build": { "helper_bonus": 0.5, "max_builders": 4, "cancel_refund": 0.75, "repair_cost": 0.5, "farm_radius": 8, "auto_builders": 2 },
   "nodes": { "bush": 150, "tree": 100, "base_mine": 600, "center_mine": 1500, "side_mine": 900, "bushes_per_base": 6 },
-  "combat": { "vs_buildings": 0.25, "chase": 8 },
+  "combat": { "vs_buildings": 0.25, "chase": 8, "prefer": 3 },
   "trade": { "give": 100, "gold": 40, "at": "warehouse", "age": 1 },
   "relic": { "radius": 4, "seconds": 8, "gold_per_second": 1, "points_per_second": 0.5 },
   "fortune": {

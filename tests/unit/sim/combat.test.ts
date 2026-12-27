@@ -151,3 +151,40 @@ describe('kills', () => {
     expect(s.units.size).toBe(0);
   });
 });
+
+describe('preferred targets', () => {
+  // Friends are at (30, 30); the enemy a soldier would take without a preference is always added first.
+  const at = (s: GameState, p: number, kind: UnitKind, x: number): Unit => addUnit(s, p, kind, { x, y: 30 });
+  const struck = (s: GameState, u: Unit) => s.events.flatMap(e => (e.t === 'hit' || e.t === 'shot') && e.entity === u.id ? [e.to] : []);
+
+  it('a spearman picks the knight over an archer just as near', () => {
+    const s = arena(), u = at(s, 0, 'spearman', 30);
+    at(s, 1, 'archer', 29); const knight = at(s, 1, 'knight', 31);
+    stepCombat(s);
+    expect(struck(s, u)).toEqual([knight.pos]);
+  });
+  it('but not one 4 tiles further', () => {
+    const s = arena(), u = at(s, 0, 'spearman', 30);
+    at(s, 1, 'archer', 28); at(s, 1, 'knight', 36);
+    stepCombat(s);
+    expect(u.pos.x).toBeLessThan(30); // walks to the archer, away from the knight
+  });
+  it('a knight picks a catapult over a spearman just as near', () => {
+    const s = arena(), u = at(s, 0, 'knight', 30);
+    at(s, 1, 'spearman', 31); const catapult = at(s, 1, 'catapult', 29);
+    stepCombat(s);
+    expect(struck(s, u)).toEqual([catapult.pos]);
+  });
+  it('a ram still goes for the building', () => {
+    const s = arena(), u = at(s, 0, 'ram', 30);
+    at(s, 1, 'spearman', 28); addBuilding(s, 1, 'house', { x: 34, y: 29 });
+    stepCombat(s);
+    expect(u.pos.x).toBeGreaterThan(30);
+  });
+  it('a paladin is preferred by a berserker as a knight is', () => {
+    const s = arena(), u = at(s, 0, 'berserker', 30);
+    at(s, 1, 'archer', 29); const paladin = at(s, 1, 'paladin', 31);
+    stepCombat(s);
+    expect(struck(s, u)).toEqual([paladin.pos]);
+  });
+});

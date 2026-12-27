@@ -10,6 +10,8 @@ export interface UnitStats {
   cost: Cost; time: number; hp: number; damage: number; interval: number; range: number; speed: number;
   pop: number; vision: number; age: Age; trainedAt: BuildingKind;
   bonus?: Partial<Record<UnitKind, number>>; arrow?: boolean; vsBuildings?: number; arrowTaken?: number; splash?: number;
+  /** Kinds it goes for first, besides those it hits harder. */
+  prefers?: UnitKind[];
   /** Only this civilization trains it, in place of the common kind it stands for. */
   civ?: Civ; standsFor?: UnitKind;
 }
@@ -54,7 +56,8 @@ export interface Balance {
   gather: { rate: number; carry: number; balanced: Record<Resource, number>; focus: number; other: number; dangerRadius: number; calmSeconds: number; reach: Record<NodeKind, number> };
   build: { helperBonus: number; maxBuilders: number; cancelRefund: number; repairCost: number; farmRadius: number; autoBuilders: number };
   nodes: { bush: number; tree: number; baseMine: number; centerMine: number; sideMine: number; bushesPerBase: number };
-  combat: { vsBuildings: number; chase: number };
+  /** `prefer`: how many tiles further a soldier looks past a nearer enemy for one it beats. */
+  combat: { vsBuildings: number; chase: number; prefer: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   /** What happens in the middle of a match: when, and what each kind gives to whoever holds the ground round it for so many seconds. */
   /** What a warehouse gives in gold for so much food or wood: the mines run dry, and a match must not. */
