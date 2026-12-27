@@ -76,10 +76,10 @@
       { "reaction": 1, "orders": 5, "every": 1, "peace": 0, "more_first_wave": 4, "more_villagers": 0 },
       { "reaction": 0, "orders": 8, "every": 1, "peace": 0, "more_first_wave": 6, "more_villagers": 2 }
     ],
-    "usual": 3, "press_after": 570, "grow_after": 900, "full_wave": 24, "trade": { "gold_under": 150, "keep": 500 },
+    "usual": 3, "press_after": 570, "grow_after": 900, "full_wave": 32, "trade": { "gold_under": 150, "keep": 500 },
     "plans": {
-      "rush": { "villagers": [20, 24, 30], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 20, "first_wave": 8, "wave_step": 6, "siege": 0 },
-      "fast_castle": { "villagers": [20, 22, 28], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 0, "first_wave": 10, "wave_step": 6, "siege": 2 },
+      "rush": { "villagers": [20, 24, 34], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 20, "first_wave": 8, "wave_step": 6, "siege": 0 },
+      "fast_castle": { "villagers": [20, 24, 32], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 0, "first_wave": 10, "wave_step": 6, "siege": 2 },
       "boom": { "villagers": [26, 28, 30], "soldiers_before_feudal": 0, "feudal_at": 18, "castle_at": 24, "first_wave": 20, "wave_step": 4, "siege": 0 }
     }
   }

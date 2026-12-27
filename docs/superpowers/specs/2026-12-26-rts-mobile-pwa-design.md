@@ -192,8 +192,9 @@ Vida em pontos; alcance em casas; velocidade em casas por segundo. Só o cerco �
 eficaz contra edifícios: todas as outras tropas, aldeões e flechas causam-lhes 25% do dano.
 Assim, um ataque cedo serve para matar aldeões e atrasar o adversário. Sozinhos, são precisos
 cerca de 30 lanceiros para derrubar um Centro da Vila, mas bastam 3 aríetes com escolta.
-Os bónus da tabela comparam grupos do mesmo custo, não um contra um. População máxima: 50 por
-jogador, contando aldeões; cada unidade ocupa 1, o cerco 3. Tropas paradas atacam quem se
+Os bónus da tabela comparam grupos do mesmo custo, não um contra um. População máxima: 80 por
+jogador, dos quais no máximo 40 aldeões, para haver sempre lugar para tropas; cada unidade ocupa 1, o
+cerco 3. Tropas paradas atacam quem se
 aproxima e não perseguem mais de 8 casas. Cada edifício tem fila de 5.
 
 ### Civilizações
