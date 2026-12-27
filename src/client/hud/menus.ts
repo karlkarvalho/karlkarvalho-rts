@@ -8,7 +8,7 @@ import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Re
 import type { Session } from '../../session/session';
 import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
-import { refusal } from '../refusal';
+import { buildRefusal, refusal } from '../refusal';
 import { shiftOne } from '../sharing';
 import { T, why } from '../strings';
 import { card, type Card } from './card';
@@ -40,11 +40,8 @@ export function buildMenu(h: MenuHost): Menu {
     update() {
       const v = h.s.view(), mine = v.buildings.filter(b => b.owner === v.me.id);
       for (const [kind, c] of cards) {
-        const b = balance.buildings[kind], n = mine.filter(x => x.kind === kind).length;
-        // Away from the map, only age, number and price can stand in the way.
-        const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : null;
-        const full = !bad && !!b.pop && v.popCap >= balance.popMax; // one more would house nobody
-        c.set({ off: full ? T.popMax : bad && why(bad, { cost: b.cost, have: v.me.res, age: b.age }), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
+        const n = mine.filter(x => x.kind === kind).length;
+        c.set({ off: buildRefusal(kind, v), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
       }
     },
   };

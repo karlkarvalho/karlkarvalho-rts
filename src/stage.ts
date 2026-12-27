@@ -3,6 +3,7 @@
 
 import { balance } from './sim/balance';
 import { kindFor } from './sim/civs';
+import { popCap } from './sim/construction';
 import { addBuilding, addUnit, footprint, isBlocked } from './sim/map';
 import type { Age, BuildingKind, GameState, UnitKind } from './sim/types';
 
@@ -42,13 +43,18 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     const tc = [...s.buildings.values()].find(b => b.owner === 1 && b.kind === 'townCenter')!; tc.hp = 30;
     for (let i = 0; i < 3; i++) { const u = addUnit(s, 0, 'ram', { x: tc.at.x - 0.7, y: tc.at.y + 0.6 + i }); u.order = { t: 'attack', target: tc.id }; }
   },
+  /** Every place taken: room for as many as there can ever be, and still no Castle. */
+  full(s) {
+    town(s, 0, 2, 'castle');
+    for (let i = 0; i < balance.popMax && popCap(s, 0) < balance.popMax; i++) place(s, 0, 'house');
+  },
   village(s) { town(s, 0, 0); }, feudal(s) { town(s, 0, 1); }, castles(s) { town(s, 0, 2); },
 };
 
-/** Builds a player's town up to an age, on the free ground round the Town Centre. */
-function town(s: GameState, p: number, age: Age): void {
+/** Builds a player's town up to an age, on the free ground round the Town Centre, leaving out one kind if asked. */
+function town(s: GameState, p: number, age: Age, without?: BuildingKind): void {
   const me = s.players[p]; me.age = age; me.res = { food: 640, wood: 480, gold: 350 }; me.explored.fill(1);
-  for (const kind of TOWNS.slice(0, age + 1).flat()) place(s, p, kind);
+  for (const kind of TOWNS.slice(0, age + 1).flat()) if (kind !== without) place(s, p, kind);
   for (let i = 0; i < 6 + age * 4; i++) addUnit(s, p, kindFor(me.civ, (['villager', 'villager', 'spearman', 'archer', 'knight'] as const)[i % (age ? 5 : 3)]), { x: me.base.x + 3 + (i % 5) * 0.8, y: me.base.y + 3 + Math.floor(i / 5) * 0.8 });
 }
 function place(s: GameState, p: number, kind: BuildingKind): void {

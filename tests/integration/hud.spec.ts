@@ -95,6 +95,21 @@ test('what cannot be had is dimmed and says what is missing', async ({ page }) =
   await expect(button(page, /^Castelo/)).toContainText('Era dos Castelos');
 });
 
+test('a Castle can be built with every place taken', async ({ page }) => {
+  const errors = await open(page, 'full');
+  const max = await page.evaluate(() => (window.game!.state as PlayerView).popCap);
+  await expect(page.locator('.pop')).toHaveText(new RegExp(`/${max}$`));
+  await button(page, 'Construir').click(); await step(page, 1);
+  await expect(page.locator('.card[data-kind=house]')).toContainText('Já tens lugar para toda a gente'); // its count comes first in its name
+  const castle = page.locator('.card[data-kind=castle]');
+  await expect(castle).not.toHaveAttribute('aria-disabled', 'true');
+  await castle.click(); await step(page, 1);
+  await expect(page.locator('.placing')).toContainText('Castelo');
+  if (process.env.EVIDENCE) { await page.waitForTimeout(300); await step(page, 2); await page.screenshot({ path: 'production/qa/evidence/58-castelo-maximo.png' }); }
+  expect(await count(page, 'castle')).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`villagers are shared out one by one between food, wood and gold at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { refusal } from '../../../src/client/refusal';
+import { buildRefusal, refusal } from '../../../src/client/refusal';
+import { T } from '../../../src/client/strings';
+import { balance } from '../../../src/sim/balance';
 import { addBuilding } from '../../../src/sim/map';
 import { viewFor } from '../../../src/sim/vision';
 import { arena } from '../sim/helpers';
@@ -18,5 +20,17 @@ describe('why an order was not taken', () => {
     const s = arena(); expect(refusal({ t: 'train', kind: 'villager' }, 'population', viewFor(s, 0))).toBe('Faltam casas');
     for (let i = 0; i < 10; i++) addBuilding(s, 0, 'house', { x: 10 + i * 3, y: 10 });
     expect(refusal({ t: 'train', kind: 'villager' }, 'population', viewFor(s, 0))).toBe('Chegaste ao máximo de população');
+  });
+  it('lets a Castle be built with room for everybody, and no more houses', () => {
+    const s = arena(); s.players[0].age = 2; s.players[0].res = { food: 900, wood: 900, gold: 900 };
+    for (let i = 0; i < balance.popMax / balance.buildings.house.pop!; i++) addBuilding(s, 0, 'house', { x: 4 + (i % 12) * 3, y: 4 + Math.floor(i / 12) * 3 });
+    const v = viewFor(s, 0); expect(v.popCap).toBe(balance.popMax);
+    expect(buildRefusal('castle', v)).toBeNull();
+    expect(buildRefusal('house', v)).toBe('Já tens lugar para toda a gente');
+  });
+  it('still says what a building lacks', () => {
+    const s = arena(); s.players[0].res = { food: 0, wood: 10, gold: 0 };
+    expect(buildRefusal('house', viewFor(s, 0))).toBe('Faltam 40 de madeira');
+    expect(buildRefusal('castle', viewFor(s, 0))).toBe(T.ageOf[2]);
   });
 });

@@ -41,7 +41,7 @@ export const T = {
   civUnit: { lusos: 'Dispara mais longe e com mais força', norse: 'Mais rápido e forte do que o lanceiro', franks: 'Aguenta mais do que o cavaleiro', moors: 'Dispara a cavalo e foge depressa' } satisfies Record<Civ, string>,
   upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
-  popMax: 'Chegaste ao máximo de população', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
+  popMax: 'Chegaste ao máximo de população', housed: 'Já tens lugar para toda a gente', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
   trade: { food: 'Trocar comida', wood: 'Trocar madeira', gives: (gold: number): string => `Recebes ${gold} de ouro`, hint: 'O ouro acabou. Troca comida ou madeira por ouro no Armazém.' },
   done: 'Feito', underway: 'Em curso',
   priority: { title: 'Quantos aldeões apanham cada coisa', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro', more: (what: string): string => `Mais um aldeão: ${what}`, less: (what: string): string => `Menos um aldeão: ${what}`, now: (n: number): string => `agora ${n}` },
