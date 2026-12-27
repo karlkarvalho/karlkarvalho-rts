@@ -3,9 +3,9 @@
 import type { PlayerView } from '../sim/vision';
 import { T } from './strings';
 import { summary } from './summary';
-import { ask, button, choice, el, icon, say, show } from './hud/dom';
+import { button, el, icon, say, show } from './hud/dom';
 import type { RoomView } from '../net/protocol';
-import { createRoom, type RoomActions } from './room';
+import { ask, choice, createRoom, type RoomActions } from './room';
 import { PLAYER_COLORS } from './scene/paint';
 import type { Standing } from './challenges';
 import { type Lesson, LESSONS } from './guide';

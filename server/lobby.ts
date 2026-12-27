@@ -2,7 +2,6 @@
 // the clock: lines are handed to it, and it is told ten times a second that time has passed.
 
 import data from '../data/online.json' with { type: 'json' };
-import { isCode, LETTERS } from '../src/net/code';
 import { cleanName } from '../src/net/names';
 import { cleanLook, type Look, PLAIN } from '../src/net/look';
 import { type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type ToPage } from '../src/net/protocol';
@@ -32,6 +31,7 @@ interface Member { who: Person; ready: boolean; team: number }
 /** The host is the first member who is here, so that a room never waits for one who is not. */
 interface Room { code: string; mode: Mode; members: Member[]; bots: number; count: number | null; told: number | null; playing: Playing | null }
 
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no code ever spells a word
 const TEAM = data.seats / 2;
 
 /** Makes an empty server; `rng` gives numbers from 0 to 1. */
@@ -79,7 +79,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
   }
   function join(p: Person, raw: unknown, keep: boolean): void {
     const code = typeof raw === 'string' ? raw.trim().toUpperCase().slice(0, 8) : '', r = rooms.get(code);
-    if (!r && keep && isCode(code)) { part(p); open(p, code); return; }
+    if (!r && keep && code.length === 4 && [...code].every(x => LETTERS.includes(x))) { part(p); open(p, code); return; }
     if (r && r === p.room) { show(r); return; }
     const why: Refusal | null = !r ? 'unknown' : r.playing ? 'playing' : r.members.length >= data.seats ? 'full' : null;
     if (why) refuse(p, why); else enter(p, r!);

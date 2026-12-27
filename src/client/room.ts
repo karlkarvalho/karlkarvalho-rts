@@ -2,8 +2,7 @@
 
 import { cleanName, LONGEST_NAME } from '../net/names';
 import type { Mode, RoomView, Seat } from '../net/protocol';
-import { createCodePad } from './codepad';
-import { ask, button, choice, el, icon, say, show as showWindow } from './hud/dom';
+import { button, el, icon, say, show as showWindow } from './hud/dom';
 import { PLAYER_COLORS } from './scene/paint';
 import { T } from './strings';
 
@@ -18,8 +17,7 @@ export interface RoomActions {
   readonly sheet: boolean;
   /** Hands the link of the room over. */
   invite(code: string): Promise<'shared' | 'copied' | 'failed'>;
-  /** Goes into a room by its code. `pasted`: it came whole from a friend, so a room that has closed opens again. */
-  enter(code: string, pasted: boolean): void;
+  enter(code: string): void;
   /** Opens the choice of civilization. */
   pickCiv(): void;
 }
@@ -32,6 +30,18 @@ export interface RoomScreen {
   askCode(): void;
   closeAll(): void;
 }
+
+let ids = 0;
+/** A small window with a title, which goes by itself when a choice is made. Tells which button was used, '' for none. */
+export function ask(root: HTMLElement, title: string, body: (Node | null)[], done: (choice: string) => void): HTMLDialogElement {
+  const h = el('h1', 'ask-title', title), form = el('form', 'page', '', h, ...body), d = el('dialog', 'panel ask', '', form);
+  h.id = `ask-${++ids}`; d.setAttribute('aria-labelledby', h.id); form.method = 'dialog'; form.noValidate = true;
+  d.addEventListener('close', () => { const c = d.returnValue; d.returnValue = ''; done(c); });
+  root.append(d);
+  return d;
+}
+/** A button that closes the window it is in and says which it was. */
+export function choice(value: string, text: string, cls = 'primary'): HTMLButtonElement { const b = el('button', cls, '', el('span', '', text)); b.type = 'submit'; b.value = value; return b; }
 
 /** Builds the room. */
 export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
@@ -88,15 +98,16 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
   });
   function isBad(): void { say(wrong, T.badName); wrong.classList.remove('why'); name.setAttribute('aria-describedby', wrong.id); }
   function askName(then?: () => void, refused = false): void { after = then; name.value = act.myName(); say(wrong, name.value ? '' : T.sorry.name); wrong.classList.add('why'); name.removeAttribute('aria-describedby'); if (refused && name.value) { barred = name.value; isBad(); } showWindow(nameBox); name.focus(); name.select(); }
+  const digits = field(T.roomCode, 4); digits.classList.add('code-field'); digits.setAttribute('autocapitalize', 'characters'); digits.enterKeyHint = 'go';
+  const codeBox = ask(root, T.enterCode, [digits, el('div', 'ask-buttons', '', cancel(), choice('ok', T.join))], c => { if (c === 'ok' && digits.value.trim()) act.enter(digits.value.trim().toUpperCase()); });
   // The Enter key takes the first button of a form, and that is the one that gives up.
-  name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nameBox.querySelector<HTMLButtonElement>('button[value=ok]')!.click(); } });
-  const pad = createCodePad(root, act.enter);
+  for (const [i, box] of [[name, nameBox], [digits, codeBox]] as const) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); box.querySelector<HTMLButtonElement>('button[value=ok]')!.click(); } });
   root.append(main);
 
   return {
     el: main, show, askName,
-    askCode: pad.open,
-    closeAll() { if (nameBox.open) nameBox.close(); pad.close(); },
+    askCode() { digits.value = ''; showWindow(codeBox); digits.focus(); },
+    closeAll() { for (const d of [nameBox, codeBox]) if (d.open) d.close(); },
   };
 }
 const cancel = (): HTMLButtonElement => choice('no', T.cancel, 'secondary');

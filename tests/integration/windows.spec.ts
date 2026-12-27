@@ -31,9 +31,7 @@ for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) test(`every window op
   const close = () => page.keyboard.press('Escape');
   await button(page, /^Civilização/).click(); await middle(page, 'civilizations'); await shoot(page, `52-civilizacoes-${w}`); await close();
   await button(page, /Desafio do dia/).click(); await middle(page, 'challenge of the day'); await shoot(page, `53-comandante-${w}`); await close();
-  await button(page, 'Tenho um código').click(); await middle(page, 'code'); await page.keyboard.type('bcd'); await shoot(page, `62-codigo-${w}`);
-  const pad = page.locator('dialog[open]'), small = await pad.getByRole('button').evaluateAll((all, [w, h]) => all.map(b => ({ b: b.textContent, r: b.getBoundingClientRect() })).filter(({ r }) => r.width < 44 || r.height < 44 || r.left < 0 || r.top < 0 || r.right > w || r.bottom > h).map(x => x.b), [w, h]);
-  await expect(pad.getByRole('button')).toHaveCount(24); expect(small).toEqual([]); expect(await pad.evaluate(d => d.scrollHeight > d.clientHeight + 1 || d.scrollWidth > d.clientWidth + 1 || [...d.querySelectorAll('button')].some(b => b.scrollWidth > b.clientWidth + 1))).toBe(false); await expect(pad.locator('input')).toHaveCount(0); await close();
+  await button(page, 'Tenho um código').click(); await atTop(page); await shoot(page, `62-codigo-${w}`); await close();
   await button(page, /^Perfil|^O teu perfil/).click(); await middle(page, 'profile'); expect(await page.locator('dialog.profile').evaluate(d => [...d.querySelectorAll('.profile-side, .profile-side *, .look-choice')].filter(e => !e.matches('.who-name') /* a long name ends in dots */ && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className || e.tagName))).toEqual([]); await shoot(page, `54-perfil-${w}`); await page.locator('dialog.profile').getByRole('button', { name: 'Mudar: A tua alcunha' }).click(); await atTop(page); await close(); await close();
   await button(page, 'Partida com amigos').click(); await middle(page, 'news');
 });
@@ -52,8 +50,8 @@ test('the windows of a match open in the middle', async ({ page }) => {
   await button(page, 'Desistir').last().click(); await step(page, 80);
   await button(page, 'Cartão para partilhar').click(); await expect(page.locator('.shot')).toBeVisible(); await middle(page, 'card');
 });
-test('a window one writes in stays in sight above the keyboard', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 }); await open(page, 'manual=1&seed=1'); await button(page, /^Mudar/).click(); await atTop(page);
+for (const [what, name] of [['code', 'Tenho um código'], ['name', /^Mudar/]] as const) test(`the window for a ${what} stays in sight above the keyboard`, async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); await open(page, 'manual=1&seed=1'); await button(page, name).click(); await atTop(page);
   // What Safari tells: the keyboard leaves this much, and the page may have been scrolled under it.
   const leaves = (height: number, offset = 0) => page.evaluate(([height, offset]) => { const v = window.visualViewport!; for (const [k, value] of Object.entries({ height, offsetTop: offset, pageTop: offset })) Object.defineProperty(v, k, { configurable: true, value }); v.dispatchEvent(new Event('resize')); }, [height, offset]);
   const top = async (what: string) => (await page.locator(`dialog[open]${what}`).boundingBox())!;
