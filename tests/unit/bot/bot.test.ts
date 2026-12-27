@@ -107,6 +107,61 @@ describe('an attack', () => {
   });
 });
 
+describe('a retreat', () => {
+  type Given = Extract<Command, { t: 'move' | 'attack' | 'attackNearest' }>;
+  /** A bot whose attack is all but lost, out past the middle of the map, one second after it has called the survivors home. */
+  function beaten() {
+    const s = arena({ keepBases: true }), home = s.players[0].base;
+    const army = Array.from({ length: 20 }, (_, i) => addUnit(s, 0, 'spearman', { x: home.x + 4 + i % 5, y: home.y + 4 + Math.floor(i / 5) }));
+    updateVision(s);
+    const bots = new Map([[0, newBot('rush', 1)]]);
+    /** Plays on, and gives back every order to the army. */
+    const play = (seconds: number): Given[] => {
+      const given: Given[] = [];
+      for (let i = 0; i < Math.round(seconds / TICK); i++) {
+        const o = botOrders(s, bots);
+        for (const { command: c } of o) if (c.t === 'move' || c.t === 'attack' || c.t === 'attackNearest') given.push(c);
+        step(s, o);
+      }
+      return given;
+    };
+    play(1); // the wave sets out
+    // Far off to one side: more than twenty seconds from home, and out of reach of the enemy's arrows.
+    const left = army.slice(0, 6), far = { x: s.size - 6, y: s.relic.at.y };
+    for (const u of army.slice(6)) s.units.delete(u.id);
+    left.forEach((u, i) => { u.pos = { x: far.x + i % 3, y: far.y + Math.floor(i / 3) }; });
+    play(1);
+    expect(left.map(u => u.order.t)).toEqual(left.map(() => 'move'));
+    return { s, home, left, play };
+  }
+  /** Plays until nobody is walking any more. */
+  const arrive = (left: Unit[], play: (seconds: number) => Given[]): Given[] => {
+    const given: Given[] = [];
+    for (let i = 0; i < 120 && left.some(u => u.order.t === 'move'); i++) given.push(...play(1));
+    return given;
+  };
+
+  it('is not undone while the army is still walking home', () => {
+    const { s, left, play } = beaten();
+    expect(play(20)).toEqual([]);
+    expect(left.some(u => u.order.t === 'move')).toBe(true);
+    expect(s.relic.owner).toBeNull();
+  });
+
+  it('once over, leaves the army to its usual orders: for the relic again', () => {
+    const { s, left, play } = beaten();
+    const given = [...arrive(left, play), ...play(2)];
+    expect(given[0]).toMatchObject({ t: 'move', to: s.relic.at });
+  });
+
+  it('gives way to the defence of the base', () => {
+    const { s, home, left, play } = beaten();
+    const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
+    const [first] = play(5);
+    expect(first?.t === 'attack' && foes.includes(first.target) && left.every(u => first.units.includes(u.id))).toBe(true);
+  });
+});
+
 describe('orders', () => {
   it.each([1, 2, 3, 4, 5])('are never impossible or somebody else\'s, and never more than two a second (match %d)', seed => {
     let refused = 0, given = 0;

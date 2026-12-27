@@ -39,6 +39,8 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
   let asked: Vec[] = []; const refused = new Set<string>(), named = (p: Vec): string => `${p.x},${p.y}`;
   let enemyArmy: Partial<Record<UnitKind, number>> = {};
   const { peace, orders: haste, every, reaction, moreFirstWave, moreVillagers } = balance.bot.levels[level];
+  /** True from a Retreat until nobody walks it any more, or something more pressing comes up. */
+  let retreating = false;
   let wave = way.firstWave + moreFirstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
 
   /** Enemies as they stood when the bot could last have noticed them. */
@@ -216,7 +218,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
 
     /** Where the army goes: home when home is in danger, else the relic, else the enemy. */
     function command(own: Unit[], town: Building[]): void {
-      if (!own.length) { attacking = false; return; }
+      if (!own.length) { attacking = retreating = false; return; }
       const alive = new Set(v.units.map(u => u.id)), ids = own.map(u => u.id);
       const threat = foes.filter(f => f.kind !== 'villager' && alive.has(f.id) && town.some(b => dist(mid(b), f.pos) < HOME_RADIUS));
       const again = now - lastArmyOrder >= REFRESH;
@@ -224,19 +226,19 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       if (threat.length && (!attacking || threat.length >= 3)) {
         if (own.some(u => u.order.t === 'attack' && threat.some(f => u.order.t === 'attack' && f.id === u.order.target)) && !again) return;
         const near = [...threat].sort((a, b) => dist(a.pos, me.base) - dist(b.pos, me.base))[0];
-        attacking = false; lastArmyOrder = now;
+        attacking = retreating = false; lastArmyOrder = now;
         out.push({ t: 'attack', units: ids, target: near.id });
         return;
       }
       if (attacking && own.length < sent * 0.35) {
-        attacking = false; lastArmyOrder = now;
+        attacking = false; retreating = true; lastArmyOrder = now;
         out.push({ t: 'retreat' });
         return;
       }
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
       const late = now > balance.bot.pressAfter;
       if (!attacking && now >= peace && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= balance.bot.fullWave)) {
-        attacking = true; sent = own.length; wave = Math.min(wave + way.waveStep, balance.bot.fullWave); lastArmyOrder = now;
+        attacking = true; retreating = false; sent = own.length; wave = Math.min(wave + way.waveStep, balance.bot.fullWave); lastArmyOrder = now;
         strike(own, ids, engines);
         return;
       }
@@ -247,6 +249,9 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
         }
         return;
       }
+      // Any other order would undo a retreat. It is over once nobody walks it: home, or given up short of it, they stand idle.
+      if (retreating && own.some(u => u.order.t === 'move')) return;
+      retreating = false;
       if (!again) return;
       const held = v.relic.owner !== null && (v.relic.owner === me.id || v.others.some(o => o.id === v.relic.owner && o.team === me.team));
       // A prize on the way is worth a walk; one by the enemy's walls is not, nor a fight against more soldiers than one's own.
