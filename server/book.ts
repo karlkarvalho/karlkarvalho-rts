@@ -18,6 +18,8 @@ export interface Book {
   drop(key: string): void;
   /** Its `day` is today. */
   readonly cast: CastDoc;
+  /** Puts the cast that was kept in place of this one, moved on to today; false, and nothing done, once a match has moved this one. */
+  swap(kept: CastDoc): boolean;
   /** Writes down a finished match; each side is a person's key or the id of one of the cast. `off` is only for whoever could not be read, and for the cast against them. */
   end(a: string, b: string, e: Ended): [Moved, Moved];
   /** What has changed since last asked, to be kept: copies. */
@@ -30,8 +32,8 @@ export interface Book {
 
 export function createBook(cast: CastDoc, day: number): Book {
   const recs = new Map<string, Rec | null>(), unkept = new Map<string, Rec>(), forgotten: string[] = [];
-  const members = new Map(cast.members.map(m => [m.id, m]));
-  let castMoved = false;
+  let members = new Map(cast.members.map(m => [m.id, m]));
+  let castMoved = false, castPlayed = false;
   const fresh = (): Rec => ({ name: '', look: PLAIN, points: data.start, counted: 0, won: 0, day: cast.day, met: [] });
   const today = (d: number): void => { if (drift(cast, d)) castMoved = true; };
   const sideOf = (id: string): Side | null => {
@@ -42,7 +44,7 @@ export function createBook(cast: CastDoc, day: number): Book {
   const unread = (id: string): Side => ({ id, points: data.start, counted: data.placement, met: [] });
   const unforget = (key: string): void => { const i = forgotten.indexOf(key); if (i >= 0) forgotten.splice(i, 1); };
   function write(id: string, other: string, x: Moved, on: number): void {
-    const m = members.get(id); if (m) { if (x.counts) { m.points = x.points; castMoved = true; } return; }
+    const m = members.get(id); if (m) { if (x.counts) { m.points = x.points; castMoved = castPlayed = true; } return; }
     const r = recs.get(id)!;
     r.points = x.points; r.day = on; r.met = [...r.met, { id: other, day: on }].slice(-data.remember);
     if (x.counts) r.counted++;
@@ -54,6 +56,15 @@ export function createBook(cast: CastDoc, day: number): Book {
 
   return {
     today, cast, forgotten,
+    swap(kept) {
+      if (castPlayed) return false;
+      const now = cast.day;
+      // Those already in a match stay the same objects: the lobby holds on to them.
+      cast.members = kept.members.map(m => Object.assign(members.get(m.id) ?? {}, m));
+      members = new Map(cast.members.map(m => [m.id, m]));
+      cast.day = kept.day; today(now);
+      return true;
+    },
     learn(key, rec) {
       const known = recs.get(key) ?? unkept.get(key);
       if (known) recs.set(key, known);

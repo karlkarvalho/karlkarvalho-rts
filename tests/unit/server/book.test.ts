@@ -81,4 +81,9 @@ describe('the book', () => {
   it('no longer asks for the removal of whoever plays again after being forgotten', () => {
     const b = book({ a: rec(), b: rec() }); b.forget('a'); b.end('a', 'b', ended()); expect(b.forgotten).toEqual([]); expect(b.changed().recs.map(r => r.key)).toEqual(['a', 'b']);
   });
+  it('takes the cast that was kept in place of its own, up to today, until a match has moved its own', () => {
+    const stored = newCast(DAY - 1), b = book({ a: rec() }), held = b.cast.members[12]; stored.members[12].points = 1111; const same = createBook(structuredClone(stored), DAY).cast;
+    b.today(DAY); expect(b.swap(stored)).toBe(true); expect(b.cast).toEqual(same); expect(b.cast.members[12]).toBe(held); expect(b.changed().cast).toBe(true);
+    b.end('a', 'c12', ended()); expect(b.cast.members[12].points).not.toBe(same.members[12].points); const now = pointsOf(b); expect(b.swap(newCast(DAY))).toBe(false); expect(pointsOf(b)).toEqual(now);
+  });
 });
