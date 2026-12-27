@@ -38,11 +38,16 @@ const http = createServer((q, a) => {
 
 // Only Cloud Run sets K_SERVICE; anywhere else nobody stands in front, and anyone could write the header.
 const behindProxy = !!process.env.K_SERVICE, gate = createGate(data.perAddress);
-let told = -Infinity;
-/** Says in the log why someone was refused, never who; once a minute at most, so that nobody can fill it. */
-function refused(why: 'origin' | 'address', forwarded: string | undefined): void {
+const turned = { origin: 0, address: 0 };
+let told = -Infinity, entries: number | null = null;
+/** Says in the log how many were refused and why, never who; once a minute at most, so that nobody can fill it. */
+function refused(why: keyof typeof turned, forwarded: string | undefined): void {
+  turned[why]++;
+  if (why === 'address') entries = forwarded ? forwarded.split(',').length : 0;
   if (performance.now() - told < 60_000) return;
-  told = performance.now(); console.warn(`refused: ${why} (${forwarded ? forwarded.split(',').length : 0} in X-Forwarded-For)`);
+  told = performance.now();
+  console.warn(`refused: ${turned.origin} by origin, ${turned.address} by address${entries === null ? '' : ` (${entries} in X-Forwarded-For at the last)`}`);
+  turned.origin = turned.address = 0;
 }
 const forwardedOf = (q: IncomingMessage): string | undefined => q.headers['x-forwarded-for']?.toString();
 

@@ -5,6 +5,7 @@ import { addressOf, createGate, sameSite } from '../../../server/gate';
 describe('the door of the server', () => {
   it('lets in only the pages of the game itself', () => {
     expect(sameSite('https://jogo.pt', 'jogo.pt')).toBe(true); expect(sameSite('http://localhost:8080', 'localhost:8080')).toBe(true);
+    expect(sameSite('https://jogo.pt', 'Jogo.PT')).toBe(true); expect(sameSite('https://jogo.pt:443', 'jogo.pt')).toBe(true);
     for (const o of ['https://outro.pt', 'https://jogo.pt.outro.pt', 'null', 'lixo', undefined]) expect(sameSite(o, 'jogo.pt')).toBe(false);
     expect(sameSite('https://jogo.pt', undefined)).toBe(false); expect(sameSite('http://localhost:5173', 'localhost:8080')).toBe(false);
   });
