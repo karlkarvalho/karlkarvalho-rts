@@ -189,7 +189,7 @@ const crammed = (page: Page): Promise<string[]> => page.evaluate(() => {
     if (e.matches('.age, .stock') && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight || r.height > 46)) bad.push(`${n} is cut or too tall: ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${r.height}`);
     for (const o of parts) if (o.e !== e && Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 0 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 0) bad.push(`${n} over ${o.n}`);
   }
-  for (const e of document.querySelectorAll<HTMLElement>('.age-name, .age small')) { const s = parseFloat(getComputedStyle(e).fontSize); if (e.offsetHeight >= 1.6 * s) bad.push(`"${e.textContent}" takes more than one line`); if (e.className && s < 13) bad.push(`the name is ${s}px`); }
+  for (const e of document.querySelectorAll<HTMLElement>('.age-name, .age small')) { const s = parseFloat(getComputedStyle(e).fontSize); if (e.offsetHeight >= 1.6 * s) bad.push(`"${e.textContent}" takes more than one line`); if (s < 13) bad.push(`"${e.textContent}" is ${s}px`); }
   return bad;
 });
 const filled = (page: Page): Promise<number> => page.locator('.age > i').evaluate(e => e.getBoundingClientRect().width);
@@ -222,7 +222,7 @@ for (const scene of ['match', 'village', 'feudal', 'castles']) test(`the top bar
 
 test('the top bar holds the longest it ever has to say', async ({ page }) => {
   await open(page);
-  for (const p of PHONES) for (const words of ['Falta um Quartel', '2 edifícios feudais', 'Faltam 30 s', 'price']) {
+  for (const p of PHONES) for (const words of ['Falta um Quartel', 'Requer 2 feudais', 'Faltam 30 s', 'price']) {
     await phone(page, p);
     await page.evaluate(n => {
       for (const b of document.querySelectorAll('.stock b')) b.textContent = b.className === 'pop' ? '80/80' : '8888';
