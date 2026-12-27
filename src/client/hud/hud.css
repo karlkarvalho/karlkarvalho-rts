@@ -65,6 +65,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .yes, .no { width: 56px; height: 56px; font-size: 18px; } .yes { background: radial-gradient(circle at 50% 25%, #6fdd83, var(--go) 65%); border-color: #d2ffd9; } .yes:disabled { background: #3d3a34; border-color: #6a6357; color: #8d8474; }
 .middle { position: absolute; left: 0; right: 0; top: calc(var(--t) + 52px); display: grid; justify-items: center; gap: 6px; pointer-events: none; padding: 0 150px; }
 .toast { padding: 7px 15px; border-radius: 18px; text-align: center; text-wrap: balance; font-size: 14px; }
+.fortune { justify-self: end; /* clear of the guide, on the left */ display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px 0 10px; border-radius: 22px; font-size: 14px; font-weight: 800; color: #ffe08a; border-color: #ffcf3d; } .fortune[hidden] { display: none; }
 .alarm { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 11px; border-radius: 22px; background: var(--war); border: 2px solid #ffd2c6; animation: beat .8s ease-in-out infinite alternate; }
 @keyframes beat { to { background: #ea5a46; } }
 @media (max-width: 720px) { .stock { gap: 8px; padding: 0 9px 0 7px; font-size: 14px; } .age { padding-right: 9px; } .age-name { font-size: 13px; } .middle { padding: 0 124px; } }

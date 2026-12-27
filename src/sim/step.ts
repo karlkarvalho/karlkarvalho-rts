@@ -7,6 +7,7 @@ import { stepEconomy } from './economy';
 import { newGame } from './map';
 import { separate } from './movement';
 import { stepProduction } from './production';
+import { stepFortune } from './fortune';
 import { stepRelic } from './relic';
 import { checkEnd } from './scoring';
 import type { Command, GameState, PlayerId, Reason } from './types';
@@ -32,6 +33,7 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   stepEconomy(s);
   stepCombat(s);
   separate(s);
+  stepFortune(s);
   stepRelic(s);
   s.tick++;
   checkEnd(s);

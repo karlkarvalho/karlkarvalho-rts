@@ -76,7 +76,7 @@ describe('orders', () => {
     let refused = 0, given = 0;
     const wrong: unknown[] = [];
     play([PLANS[seed % 3], PLANS[(seed + 1) % 3]], seed, balance.matchSeconds, (s, orders) => {
-      for (const p of [0, 1]) if (orders.filter(o => o.player === p).length > balance.bot.ordersPerSecond) wrong.push(orders);
+      for (const p of [0, 1]) if (orders.filter(o => o.player === p).length > balance.bot.levels[balance.bot.usual].orders) wrong.push(orders);
       for (const o of orders) {
         const why = checkCommand(s, o.player, o.command);
         if (why === 'notYours' || why === 'invalid') wrong.push([why, o]);

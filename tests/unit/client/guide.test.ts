@@ -21,19 +21,19 @@ describe('the guided first match', () => {
     for (const b of [...s.buildings.values()]) if (b.kind === 'house') s.buildings.delete(b.id); expect(g.look(viewFor(s, 0))).toBe(false); expect(g.now).toBe('barracks');
   });
   /** When the other side's first soldier comes near, in seconds; the length of the look when none does. */
-  const near = (gentle: boolean, plan: number, until = 3600): number => {
-    const s = start(), bot = newBot(PLANS[plan], 5, gentle), home = s.players[0].base;
+  const near = (level: number, plan: number, until = 3600): number => {
+    const s = start(), bot = newBot(PLANS[plan], 5, level), home = s.players[0].base;
     while (!s.result && s.tick < until) {
       step(s, s.tick % 10 ? [] : bot.think(viewFor(s, 1)).map(command => ({ player: 1, command })));
       if (s.tick % 10 === 0) for (const u of s.units.values()) if (u.owner === 1 && u.kind !== 'villager' && Math.hypot(u.pos.x - home.x, u.pos.y - home.y) < 14) return s.tick / 10;
     }
     return Infinity;
   };
-  it.each([0, 1, 2])('is played against somebody who leaves the player in peace for six minutes, plan %i', plan => expect(near(true, plan)).toBe(Infinity));
-  it('is still a match: that somebody comes in the end', () => expect(near(true, 0, 7000)).toBeLessThan(700));
+  it.each([0, 1, 2])('is played against somebody who leaves the player in peace for six minutes, plan %i', plan => expect(near(0, plan)).toBe(Infinity));
+  it('is still a match: that somebody comes in the end', () => expect(near(0, 0, 7000)).toBeLessThan(700));
   it.each(CIVS)('speaks of the soldiers of %s', civ => {
     expect(T.lessons.spearmen(civ)).toContain(T.troops[kindFor(civ, 'spearman')]);
     for (const [b, k] of [['barracks', 'spearman'], ['range', 'archer'], ['stable', 'knight']] as const) expect(T.buildingUse(b, civ)).toBe(T.troops[kindFor(civ, k)]);
   });
-  it('is gentler than a match after it, where an early strike comes sooner', () => expect(near(false, 0)).toBeLessThan(360));
+  it('is gentler than a match after it, where an early strike comes sooner', () => expect(near(3, 0)).toBeLessThan(360));
 });

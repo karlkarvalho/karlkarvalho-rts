@@ -43,8 +43,8 @@ Contas, classificações, loja, conversa livre, barcos, muralhas, monges, Maravi
 ## 3. Fluxo dos ecrãs
 
 ### Início
-Nome do jogo, alcunha (gerada automaticamente, editável, guardada no telemóvel) e dois
-botões: **Jogar** e **Partida com amigos**. Nos cantos, sem ser preciso tocar-lhes para jogar:
+Nome do jogo, alcunha (gerada automaticamente, editável, guardada no telemóvel) e três
+botões: **Jogar**, em destaque, **Desafio do dia** e **Partida com amigos**. Nos cantos, sem ser preciso tocar-lhes para jogar:
 som, perfil e civilização.
 
 ### Jogar [D]
@@ -54,6 +54,13 @@ som, perfil e civilização.
    em cada partida, e nada no ecrã diz que é um bot [D, 2026-12-26].
 4. Os modelos 3D descarregam durante a espera. O relógio só arranca quando ambos
    carregaram, com limite de 30 segundos; quem falhar é substituído por um bot.
+
+### Desafio do dia
+Um mapa, um rival, duas civilizações e um objetivo por dia, calculados só a partir da data do
+telemóvel: iguais para toda a gente, sem servidor. O rival joga sempre com a mesma força. Pode
+repetir-se à vontade; conta-se um dia por data, seguidos, e guarda-se a melhor pontuação do dia
+no telemóvel. No fim, o cartão para partilhar leva a data, o objetivo e os dias seguidos. Os
+objetivos estão em `data/progress.json` (`daily`).
 
 ### Partida com amigos [D]
 1. Tocar cria logo a sala, com código de 4 letras e botão **Partilhar link**, que abre a
@@ -195,6 +202,17 @@ durante 8 segundos fica a controlá-la, e mantém o controlo até outro a tomar.
 por segundo. Em equipa, cada membro recebe 0,5. É a versão simples das relíquias do Age of
 Empires.
 
+### Acontecimentos
+Em cada partida há dois, diferentes, perto dos 6 e dos 9 minutos. O mapa decide quais; todos
+são avisados ao mesmo tempo e nenhum fica mais perto de uma base do que de outra.
+- **Caravana de ouro:** atravessa o mapa e para quando há tropas ao pé. Quem ficar 4 segundos
+  sozinho ao lado dela ganha 100 de ouro e 100 pontos.
+- **Arcas de ouro:** uma por jogador, entre as bases. 5 segundos, 50 de ouro e 50 pontos cada.
+- **Relíquia abençoada:** durante 1 minuto rende o dobro.
+
+O ouro divide-se pela equipa. Mais ouro, ou mais cedo, faz o ataque rápido ganhar quase sempre
+(medido: 75% com 200 de ouro aos 4 minutos). Os números estão em `data/game_balance.json` (`fortune`).
+
 ### Mapa
 Quadrado, simétrico, gerado a partir de uma semente: 64×64 casas para 2 jogadores e 104×104
 para 3 ou 4. Três cenários de cor: prado, outono e neve. O terreno vê-se todo desde o
@@ -225,8 +243,10 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 - Jogam pelas mesmas regras e ordens dos jogadores, sem recursos extra nem visão especial.
 - Três planos, escolhidos ao acaso: atacar cedo, avançar depressa de era e investir na
   economia. São as estratégias clássicas do Age of Empires.
-- Uma dificuldade nesta versão, pensada para um principiante ganhar cerca de metade das
-  vezes. Reagem às tropas que viram do adversário e defendem a base.
+- Seis níveis de força, da rapidez a reagir e a dar ordens ao tamanho do primeiro ataque;
+  nunca recursos extra. Em Jogar, o nível acompanha os resultados do jogador, para que ganhe
+  cerca de metade das vezes, e nada no ecrã o mostra. A primeira partida é sempre a mais mansa.
+  Com amigos usa-se sempre o nível do meio (`bot.usual`). Reagem às tropas que viram do adversário e defendem a base.
 - Havendo mais pessoas ligadas, quem perde a ligação é substituído por um bot ao fim de 10 segundos. Pode voltar até ao
   fim da partida, no mesmo telemóvel, e retoma o controlo de imediato.
 - Se nenhuma pessoa estiver ligada, a partida fica em pausa até 3 minutos, em vez de passar para

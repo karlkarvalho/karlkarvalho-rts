@@ -8,6 +8,7 @@ import type { Assets } from '../assets';
 import { type Buildings, createBuildings } from './buildings';
 import { type CameraRig, createCamera } from './camera';
 import { createEffects } from './effects';
+import { createFortune } from './fortune';
 import { createLiving } from './living';
 import { createMarks } from './marks';
 import { shared } from './paint';
@@ -52,7 +53,7 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW, SHADOW); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
   root.add(sun, sun.target);
   const camera = createCamera({ size: v.size, base: v.me.base, width: innerWidth, height: innerHeight });
-  const terrain = createTerrain(root, v, a, still), buildings = createBuildings(root, a, v.theme, camera.yaw, still, session.me), units = createUnits(root, a), marks = createMarks(root), effects = createEffects(root, a, still, camera, tiles => { if (!calm.matches) camera.shake(tiles); }), living = createLiving(root, v, still);
+  const terrain = createTerrain(root, v, a, still), buildings = createBuildings(root, a, v.theme, camera.yaw, still, session.me), units = createUnits(root, a), marks = createMarks(root), effects = createEffects(root, a, still, camera, tiles => { if (!calm.matches) camera.shake(tiles); }), living = createLiving(root, v, still), fortune = createFortune(root, a, still);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let seconds = 0, extra = 0, sharp = SHARPEST;
 
@@ -91,6 +92,7 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
       const drawn = units.draw(prev, now, alpha, seconds, onScreen);
       marks.draw(now, drawn, sel, camera.camera, seconds, onScreen);
       effects.draw(now, drawn, seconds, onScreen);
+      fortune.draw(prev, now, alpha, seconds, onScreen);
       living.draw(now, drawn, seconds, camera, onScreen);
       camera.tremble(seconds);
       renderer.render(root, camera.camera);
@@ -100,6 +102,6 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
     linger(dt) { extra += dt; },
     sharpness(n) { sharp = n; resize(); },
     resize,
-    dispose() { terrain.dispose(); buildings.dispose(); units.dispose(); marks.dispose(); effects.dispose(); living.dispose(); still.dispose(); sun.shadow.map?.dispose(); },
+    dispose() { terrain.dispose(); buildings.dispose(); units.dispose(); marks.dispose(); effects.dispose(); living.dispose(); fortune.dispose(); still.dispose(); sun.shadow.map?.dispose(); },
   };
 }

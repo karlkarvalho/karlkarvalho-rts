@@ -16,6 +16,8 @@ const APART = 0.55;
 const ROUNDS = 3; // how often a step eases the crowd apart
 const KEEP = 96; // fields remembered at once
 
+/** Whatever walks: a unit, at its kind's speed, or something with a speed of its own. */
+type Walker = { pos: Vec; kind?: Unit['kind']; speed?: number };
 interface Field { cost: Int32Array; rect: { x0: number; y0: number; x1: number; y1: number } | null }
 interface Paths { fields: Map<number, Field> }
 // Kept outside the state: it is worked out from it, and never saved or sent.
@@ -101,7 +103,7 @@ function clear(s: GameState, a: Vec, b: Vec): boolean {
  * Takes one step towards a goal. True once within `reach` of it (of its walls, for a
  * building), or when there is no getting any nearer.
  */
-export function moveToward(s: GameState, u: Unit, goal: Vec, reach: number): boolean {
+export function moveToward(s: GameState, u: Walker, goal: Vec, reach: number): boolean {
   const n = s.size, away = Math.hypot(goal.x - u.pos.x, goal.y - u.pos.y);
   // In plain sight there is no way to work out: most of a chase costs nothing.
   if (away < 12 && !isBlocked(s, Math.floor(goal.x), Math.floor(goal.y)) && clear(s, u.pos, goal)) return away <= reach || walk(s, u, goal);
@@ -123,15 +125,15 @@ export function moveToward(s: GameState, u: Unit, goal: Vec, reach: number): boo
 }
 
 /** One step straight at a point; true when something keeps the unit where it is. */
-function walk(s: GameState, u: Unit, aim: Vec): boolean {
+function walk(s: GameState, u: Walker, aim: Vec): boolean {
   const x0 = u.pos.x, y0 = u.pos.y;
-  const dx = aim.x - u.pos.x, dy = aim.y - u.pos.y, d = Math.hypot(dx, dy), step = Math.min(balance.units[u.kind].speed * TICK, d);
+  const dx = aim.x - u.pos.x, dy = aim.y - u.pos.y, d = Math.hypot(dx, dy), step = Math.min((u.speed ?? balance.units[u.kind!].speed) * TICK, d);
   if (d > 0) slide(s, u, dx / d * step, dy / d * step);
   return u.pos.x === x0 && u.pos.y === y0;
 }
 
 /** Moves a unit, sliding along what is in the way. */
-function slide(s: GameState, u: Unit, dx: number, dy: number): void {
+function slide(s: GameState, u: Pick<Unit, 'pos'>, dx: number, dy: number): void {
   const free = (x: number, y: number): boolean => !isBlocked(s, Math.floor(x), Math.floor(y));
   const stuck = !free(u.pos.x, u.pos.y); // never trap a unit that is already inside something
   if (stuck || free(u.pos.x + dx, u.pos.y + dy)) { u.pos.x = inside(u.pos.x + dx, s.size); u.pos.y = inside(u.pos.y + dy, s.size); }

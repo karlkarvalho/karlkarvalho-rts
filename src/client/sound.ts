@@ -128,7 +128,7 @@ export function createSounds(): Sounds {
         const near = Math.max(0, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR);
         if (e.t === 'shot') this.play(e.kind === 'catapult' ? 'stone' : 'arrow', near); else if (e.t === 'hit') this.play('hit', near); else if (e.t === 'death') this.play('death', near);
         else if (e.t === 'collapse') this.play('collapse', Math.max(near, e.player === me ? 0.5 : 0)); else if (e.t === 'built') { if (e.player === me) this.play('built', Math.max(0.35, near)); }
-        else if (e.t === 'age') this.play('age', e.player === me ? 1 : 0.4); else if (e.t === 'relic') this.play('relic', 1);
+        else if (e.t === 'age') this.play('age', e.player === me ? 1 : 0.4); else if (e.t === 'relic' || e.t === 'fortune' || e.t === 'prize') this.play('relic', e.t === 'prize' && e.player !== me ? 0.5 : 1);
       }
     },
   };

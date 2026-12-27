@@ -28,7 +28,8 @@ export interface Vec { x: number; y: number }
 /** What a unit is doing. */
 export type Order =
   | { t: 'idle' }
-  | { t: 'move'; to: Vec }
+  /** With a `prize`, wherever it has got to. */
+  | { t: 'move'; to: Vec; prize?: EntityId }
   | { t: 'attack'; target: EntityId; last?: Vec }
   | { t: 'attackMove'; to: Vec }
   | { t: 'gather'; node: EntityId; manual?: boolean }
@@ -85,10 +86,16 @@ export interface Player {
   explored: Uint8Array; visible: Uint8Array; seenBuildings: Map<EntityId, Building>;
 }
 
+/** What can happen in the middle of a match: a cart of gold crosses the map, chests appear, or the relic pays more for a while. */
+export type FortuneKind = 'cart' | 'chest' | 'blessing';
+/** Something on the map for whoever holds the ground round it; `left` is how long it stays. */
+export interface Prize { id: EntityId; kind: 'cart' | 'chest'; at: Vec; claim: { by: PlayerId; left: number } | null; left: number }
 /** What happened in a step, for sounds and effects. */
 export interface GameEvent {
-  t: 'hit' | 'shot' | 'death' | 'built' | 'collapse' | 'age' | 'relic' | 'underAttack';
+  t: 'hit' | 'shot' | 'death' | 'built' | 'collapse' | 'age' | 'relic' | 'underAttack' | 'fortune' | 'prize';
   at: Vec; to?: Vec; player?: PlayerId; entity?: EntityId; kind?: UnitKind | BuildingKind;
+  /** What began, or what somebody took. */
+  what?: FortuneKind;
 }
 
 /** How a match ended; no winners is a draw. */
@@ -101,6 +108,8 @@ export interface GameState {
   blocked: Uint8Array;
   players: Player[]; units: Map<EntityId, Unit>; buildings: Map<EntityId, Building>; nodes: Map<EntityId, ResourceNode>;
   relic: { at: Vec; owner: PlayerId | null; claim: { by: PlayerId; left: number } | null };
+  /** `blessed` is how much longer the relic pays more; a cart goes along its `way`. */
+  fortune: { prizes: (Prize & { way?: Vec[] })[]; blessed: number };
   nextId: number; rng: () => number; events: GameEvent[]; result: Result | null;
 }
 
@@ -110,7 +119,7 @@ export type Reason = 'resources' | 'age' | 'requirement' | 'population' | 'queue
 
 /** Everything a player can ask for. */
 export type Command =
-  | { t: 'move'; units: EntityId[]; to: Vec }
+  | { t: 'move'; units: EntityId[]; to: Vec; prize?: EntityId }
   | { t: 'attack'; units: EntityId[]; target: EntityId }
   | { t: 'attackNearest' }
   | { t: 'gather'; units: EntityId[]; node: EntityId }

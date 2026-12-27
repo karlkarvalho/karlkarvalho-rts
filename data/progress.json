@@ -1,5 +1,13 @@
 {
   "xp": { "play": 50, "win": 100, "challenge": 30, "points_per_xp": 50, "shortest": 120 },
+  "skill": { "win": 0.5, "easyWin": 0.8, "easyBefore": 480, "loss": 0.5 },
+  "daily": {
+    "level": 2,
+    "goals": [
+      { "id": "winBy", "goal": 1, "by": 660 }, { "id": "hold", "goal": 180 }, { "id": "defeated", "goal": 35 }, { "id": "castleBy", "goal": 1, "by": 420 },
+      { "id": "razed", "goal": 7 }, { "id": "winBy", "goal": 1, "by": 600 }, { "id": "soldiers", "goal": 45 }, { "id": "gathered", "goal": 11000 }
+    ]
+  },
   "level": { "first": 100, "more": 60 },
   "challenges": [
     { "id": "villagers", "group": "town", "goal": 22 },

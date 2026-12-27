@@ -39,7 +39,7 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
   const flat = (inner: number, sides: number): THREE.BufferGeometry => new THREE.RingGeometry(inner, 1, sides).rotateX(-Math.PI / 2);
   const rings = SIDES.map(s => new Marks(group, flat(0.72, s), 1, 0.85, false));
   const chosen = SIDES.map(s => new Marks(group, flat(0.8, s), 2, 1, false));
-  const zone = new Marks(group, flat(0.965, 64), 1, 0.7, false, 2), claim = new Marks(group, new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), 1, 0.25, false, 1);
+  const zone = new Marks(group, flat(0.965, 64), 1, 0.7, false, 8), claim = new Marks(group, new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), 1, 0.25, false, 8);
   const back = new Marks(group, new THREE.PlaneGeometry(1, 1), 10, 0.65, true), fill = new Marks(group, new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), 11, 1, true);
   const blob = new Marks(group, new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), 0, 0.28, false);
   const layers = [blob, ...rings, ...chosen, zone, claim, back, fill];
@@ -79,6 +79,11 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
       cup.position.set(r.at.x, 0, r.at.y); chalice.position.y = 0.85 + Math.sin(seconds * 2) * 0.07; chalice.rotation.y = seconds * 0.9;
       zone.add(pos.set(r.at.x, 0.03, r.at.y), none, scale.setScalar(balance.relic.radius), owner);
       if (r.claim) claim.add(pos.set(r.at.x, 0.025, r.at.y), none, scale.setScalar(balance.relic.radius * (1 - r.claim.left / balance.relic.seconds)), PLAYER_COLORS[r.claim.by]);
+      for (const x of v.fortune.prizes) {
+        const { radius, seconds: need } = balance.fortune[x.kind]; if (!onScreen(x.at)) continue;
+        zone.add(pos.set(x.at.x, 0.03, x.at.y), none, scale.setScalar(radius), '#ffcf3d');
+        if (x.claim) claim.add(pos.set(x.at.x, 0.025, x.at.y), none, scale.setScalar(radius * (1 - x.claim.left / need)), PLAYER_COLORS[x.claim.by]);
+      }
       for (const l of layers) l.end();
     },
     dispose() { parent.remove(group); for (const l of layers) { l.mesh.geometry.dispose(); (l.mesh.material as THREE.Material).dispose(); l.mesh.dispose(); } for (const o of [chalice, plinth, step]) o.geometry.dispose(); gold.dispose(); marble.dispose(); },

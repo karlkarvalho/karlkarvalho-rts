@@ -12,7 +12,7 @@ export interface Delta {
   k: number; l: number;
   /** Only in the first one, or after a return. */
   size?: number; theme?: PlayerView['theme']; seen?: string;
-  me?: Bag; pc?: number; pp?: number; o?: PlayerView['others']; u?: Change; b?: Change; n?: Change; r?: PlayerView['relic'];
+  me?: Bag; pc?: number; pp?: number; o?: PlayerView['others']; u?: Change; b?: Change; n?: Change; r?: PlayerView['relic']; f?: PlayerView['fortune'];
   v?: string; e?: GameEvent[]; end?: Result; st?: Stats[];
 }
 
@@ -24,7 +24,7 @@ export interface Packer { pack(v: PlayerView): Delta; /** Forgets it all: the ne
 
 /** Makes the packer of one player. */
 export function createPacker(): Packer {
-  let first = true, me: Bag = {}, others = '', relic = '', visible = '', cap = -1, pop = -1;
+  let first = true, me: Bag = {}, others = '', relic = '', fortune = '', visible = '', cap = -1, pop = -1;
   const units = new Map<number, Bag>(), buildings = new Map<number, Bag>(), nodes = new Map<number, Bag>(), blows = new Map<number, { left: number; count: number }>();
 
   function pack(v: PlayerView): Delta {
@@ -41,6 +41,7 @@ export function createPacker(): Packer {
     if (v.pop !== pop) d.pp = pop = v.pop;
     const o = JSON.stringify(v.others); if (o !== others) { others = o; d.o = v.others; }
     const r = JSON.stringify({ ...v.relic, claim: v.relic.claim && { by: v.relic.claim.by, left: round(v.relic.claim.left, 10) } }); if (r !== relic) { relic = r; d.r = JSON.parse(r) as PlayerView['relic']; }
+    const f = JSON.stringify({ prizes: v.fortune.prizes.map(p => ({ ...p, at: at(p.at), left: Math.ceil(p.left / 10) * 10, claim: p.claim && { by: p.claim.by, left: round(p.claim.left, 10) } })), blessed: Math.ceil(v.fortune.blessed) }); if (f !== fortune) { fortune = f; d.f = JSON.parse(f) as PlayerView['fortune']; }
     const g = bits(v.visible); if (g !== visible) d.v = visible = g;
 
     d.u = change(units, v.units.map(u => {
@@ -63,7 +64,7 @@ export function createPacker(): Packer {
     for (const k of ['me', 'u', 'b', 'n'] as const) if (!d[k] || !Object.keys(d[k]).length) delete d[k];
     return d;
   }
-  return { pack, reset() { first = true; me = {}; others = relic = visible = ''; cap = pop = -1; units.clear(); buildings.clear(); } };
+  return { pack, reset() { first = true; me = {}; others = relic = fortune = visible = ''; cap = pop = -1; units.clear(); buildings.clear(); } };
 }
 
 /** What has been gathered, told ten at a time: it changes at every step, and nobody reads it so closely. */
@@ -111,7 +112,7 @@ export function unpack(prev: PlayerView | null, d: Delta): PlayerView {
   const me = { ...prev?.me, ...d.me, explored, visible, seenBuildings: new Map(buildings.filter(b => foe.has(b.owner)).map(b => [b.id, b])) } as PlayerView['me'];
   return {
     tick: d.k, timeLeft: d.l, size, theme: d.theme ?? prev!.theme, me, popCap: d.pc ?? prev!.popCap, pop: d.pp ?? prev!.pop, others,
-    units, buildings, nodes: apply<ResourceNode>(prev?.nodes ?? [], d.n, !!d.size, n => n), relic: d.r ?? prev!.relic, visible, events: d.e ?? [], result: d.end ?? null, stats: d.st ?? null,
+    units, buildings, nodes: apply<ResourceNode>(prev?.nodes ?? [], d.n, !!d.size, n => n), relic: d.r ?? prev!.relic, fortune: d.f ?? prev!.fortune, visible, events: d.e ?? [], result: d.end ?? null, stats: d.st ?? null,
   };
 }
 function apply<T extends { id: number }>(old: T[], c: Change | undefined, whole: boolean, done: (x: T) => T): T[] {

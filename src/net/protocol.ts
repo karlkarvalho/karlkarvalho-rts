@@ -6,7 +6,7 @@ import type { Look } from './look';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
@@ -79,7 +79,7 @@ export function cleanCommand(raw: unknown): Command | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   switch (r.t) {
-    case 'move': { const units = ids(r.units), to = point(r.to); return units && to && { t: 'move', units, to }; }
+    case 'move': { const units = ids(r.units), to = point(r.to); return units && to && { t: 'move', units, to, ...(Number.isSafeInteger(r.prize) ? { prize: r.prize as number } : {}) }; }
     case 'attack': { const units = ids(r.units); return units && isId(r.target) ? { t: 'attack', units, target: r.target } : null; }
     case 'gather': { const units = ids(r.units); return units && isId(r.node) ? { t: 'gather', units, node: r.node } : null; }
     case 'build': { const kind = one(BUILDING_KINDS, r.kind), at = point(r.at); return kind && at && Number.isInteger(at.x) && Number.isInteger(at.y) ? { t: 'build', kind, at } : null; }

@@ -99,6 +99,11 @@ function rest(u: Unit): void { u.order = { t: 'idle' }; u.guard = { ...u.pos }; 
 
 function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows: Blows): void {
   const o = u.order, p = s.players[u.owner];
+  if (o.t === 'move' && o.prize !== undefined) { // it may be on its way somewhere
+    const p = s.fortune.prizes.find(x => x.id === o.prize);
+    if (!p || moveToward(s, u, p.at, balance.fortune[p.kind].radius * 0.6)) rest(u);
+    return;
+  }
   if (o.t === 'move') { if (moveToward(s, u, o.to, ARRIVE)) rest(u); return; }
   if (o.t === 'attack') {
     const unit = s.units.get(o.target), building = s.buildings.get(o.target);

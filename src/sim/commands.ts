@@ -35,7 +35,7 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
   if (s.result || !me.alive) return 'gameOver';
   const price = (cost: Parameters<typeof canAfford>[1]): Reason | null => canAfford(me, cost) ? null : 'resources';
   switch (c.t) {
-    case 'move': return ours(s, p, c.units) ?? (inMap(s, c.to) ? null : 'invalid');
+    case 'move': return ours(s, p, c.units) ?? (!inMap(s, c.to) ? 'invalid' : c.prize !== undefined && !s.fortune.prizes.some(x => x.id === c.prize) ? 'notVisible' : null);
     case 'attack': {
       const bad = ours(s, p, c.units);
       if (bad) return bad;
@@ -106,7 +106,9 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
   if (bad) return bad;
   const me = s.players[p];
   switch (c.t) {
-    case 'move': march(s, c.units.map(id => s.units.get(id)!), c.to, 'move'); break;
+    case 'move':
+      if (c.prize !== undefined) { for (const id of c.units) s.units.get(id)!.order = { t: 'move', to: { ...c.to }, prize: c.prize }; break; }
+      march(s, c.units.map(id => s.units.get(id)!), c.to, 'move'); break;
     case 'attack': {
       // Only remembered, and gone since: they go and see.
       const ghost = s.units.has(c.target) || s.buildings.has(c.target) ? undefined : me.seenBuildings.get(c.target), to = ghost && middle(ghost);

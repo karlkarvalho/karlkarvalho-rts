@@ -31,20 +31,22 @@ export function botOrders(s: GameState, bots: ReadonlyMap<PlayerId, Bot>): { pla
   return out;
 }
 
-/** Makes a bot; the same seed always plays the same way. A `gentle` one, for a first match, is slower and stays at home for a good while. */
-export function newBot(plan: Plan, seed: number, gentle = false): Bot {
+/** Makes a bot; the same seed always plays the same way. `level` is how well: the lowest, for a first match, is slow and stays at home for a good while. */
+export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot {
   const rng = makeRng(seed), way = balance.bot.plans[plan], taste = makeRng(seed + 7919)() * 97;
   const memory: { t: number; foes: Unit[] }[] = [];
+  /** Where it has just asked to build, and the places that were refused: it does not ask for those again. */
+  let asked: Vec[] = []; const refused = new Set<string>(), named = (p: Vec): string => `${p.x},${p.y}`;
   let enemyArmy: Partial<Record<UnitKind, number>> = {};
-  const peace = gentle ? balance.bot.gentle.peaceSeconds : 0, haste = gentle ? balance.bot.gentle.ordersPerSecond : balance.bot.ordersPerSecond;
-  let wave = way.firstWave + (gentle ? balance.bot.gentle.moreFirstWave : 0), attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
+  const { peace, orders: haste, every, reaction, moreFirstWave, moreVillagers } = balance.bot.levels[level];
+  let wave = way.firstWave + moreFirstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
 
   /** Enemies as they stood when the bot could last have noticed them. */
   function notice(v: PlayerView, now: number): Unit[] {
     const foe = new Set(v.others.filter(o => o.team !== v.me.team).map(o => o.id));
     memory.push({ t: now, foes: v.units.filter(u => foe.has(u.owner)) });
-    while (memory.length > 1 && memory[1].t <= now - balance.bot.reactionSeconds) memory.shift();
-    if (memory[0].t > now - balance.bot.reactionSeconds) return [];
+    while (memory.length > 1 && memory[1].t <= now - reaction) memory.shift();
+    if (memory[0].t > now - reaction) return [];
     const seen: Partial<Record<UnitKind, number>> = {};
     for (const u of memory[0].foes) { const k = roleOf(u.kind); if (BEATS[k]) seen[k] = (seen[k] ?? 0) + 1; }
     if (Object.keys(seen).length) enemyArmy = seen;
@@ -53,8 +55,9 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
 
   function think(v: PlayerView): Command[] {
     const me = v.me, home = me.base, now = v.tick * TICK, out: Command[] = [];
+    for (const p of asked.splice(0)) if (!v.buildings.some(b => b.at.x === p.x && b.at.y === p.y)) refused.add(named(p));
     const foes = notice(v, now);
-    if (v.result || !me.alive) return out;
+    if (v.result || !me.alive || Math.round(now) % every) return out;
     const purse = { ...me.res };
     /** Orders something, or keeps its price aside until it can be paid. */
     const want = (cost: Cost, c: Command | null): boolean => {
@@ -83,7 +86,7 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
     if (me.age >= 1 && !all('range') && !all('stable')) build(choice() === 'knight' ? 'stable' : 'range');
     // Striking early means soldiers first, once there are hands enough to pay for them.
     if (plan === 'rush' && villagers >= 11 && (me.age === 0 ? most < way.soldiersBeforeFeudal : soldiers < way.firstWave)) recruit();
-    if (villagers < way.villagers[me.age] && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
+    if (villagers < way.villagers[me.age] + moreVillagers && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
 
     if (!all('barracks')) { if (villagers >= 7) build('barracks'); }
 
@@ -140,7 +143,9 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
       const p = priority();
       if (p !== me.priority) { lastPriority = now; out.push({ t: 'priority', value: p }); }
     }
-    return out.slice(0, haste);
+    const said = out.slice(0, haste);
+    asked = said.flatMap(c => c.t === 'build' ? [c.at] : []);
+    return said;
 
     function train(kind: UnitKind): void {
       const u = balance.units[kindFor(me.civ, kind)];
@@ -183,7 +188,7 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
       let best: Vec | null = null, low = Infinity;
       for (let y = Math.floor(near.y) - 16; y <= near.y + 16; y++) for (let x = Math.floor(near.x) - 16; x <= near.x + 16; x++) {
         const d = dist({ x: x + n / 2, y: y + n / 2 }, near);
-        if (d < least || d >= low || !free(x, y)) continue;
+        if (d < least || d >= low || refused.has(named({ x, y })) || !free(x, y)) continue;
         const cost = d + rng() * 1.5;
         if (cost < low) { low = cost; best = { x, y }; }
       }
@@ -235,6 +240,10 @@ export function newBot(plan: Plan, seed: number, gentle = false): Bot {
       }
       if (!again) return;
       const held = v.relic.owner !== null && (v.relic.owner === me.id || v.others.some(o => o.id === v.relic.owner && o.team === me.team));
+      // A prize on the way is worth a walk; one by the enemy's walls is not, nor a fight against more soldiers than one's own.
+      const others = foes.filter(f => f.kind !== 'villager').length;
+      const lure = fighters >= 5 && fighters >= others && now >= peace ? v.fortune.prizes.filter(p => dist(p.at, me.base) < v.size * 0.62 && outside(p.at)).sort((a, b) => dist(a.at, centre) - dist(b.at, centre))[0] : undefined;
+      if (lure) { lastArmyOrder = now; if (dist(centre, lure.at) > 1.5) out.push({ t: 'move', units: ids, to: { ...lure.at }, prize: lure.id }); return; }
       const goal = !held && fighters >= 5 && now >= peace ? v.relic.at : rally();
       if (dist(centre, goal) > 5) { lastArmyOrder = now; out.push({ t: 'move', units: ids, to: goal }); }
     }

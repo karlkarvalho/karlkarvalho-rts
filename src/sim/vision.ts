@@ -4,7 +4,7 @@ import { balance, TICK } from './balance';
 import { popCap, popUsed } from './construction';
 import { footprint, middle } from './map';
 import { total } from './scoring';
-import type { Age, Building, Civ, GameEvent, GameState, Player, PlayerId, ResourceNode, Result, Stats, Unit, Vec } from './types';
+import type { Age, Building, Civ, GameEvent, GameState, Player, PlayerId, Prize, ResourceNode, Result, Stats, Unit, Vec } from './types';
 
 const SITE = 1; // tiles seen round a building under way: marking one out is no way to spy
 
@@ -14,7 +14,7 @@ export interface PlayerView {
   me: Omit<Player, 'bot'>; popCap: number; pop: number;
   others: { id: PlayerId; team: number; civ: Civ | null; age: Age; alive: boolean; score: number; base: Vec }[];
   units: Unit[]; buildings: (Building & { stale: boolean })[]; nodes: ResourceNode[];
-  relic: GameState['relic']; visible: Uint8Array; events: GameEvent[]; result: Result | null;
+  relic: GameState['relic']; fortune: { prizes: Prize[]; blessed: number }; visible: Uint8Array; events: GameEvent[]; result: Result | null;
   /** Everyone's figures by player number, once it is over. */
   stats: Stats[] | null;
 }
@@ -44,7 +44,7 @@ export function updateVision(s: GameState): void {
 }
 
 const sees = (p: Player, b: Building, n: number): boolean => footprint(b).some(c => p.visible[c.y * n + c.x] === 1);
-const PUBLIC = new Set<GameEvent['t']>(['age', 'relic']);
+const PUBLIC = new Set<GameEvent['t']>(['age', 'relic', 'fortune', 'prize']);
 
 /** A copy of everything a player may know right now. */
 export function viewFor(s: GameState, id: PlayerId): PlayerView {
@@ -65,7 +65,8 @@ export function viewFor(s: GameState, id: PlayerId): PlayerView {
     others: s.players.filter(o => o.id !== id).map(o => ({ id: o.id, team: o.team, civ: o.civ, age: o.age, alive: o.alive, score: Math.round(total(o)), base: o.base })),
     units: [...s.units.values()].filter(u => friend(u.owner) || lit(u.pos)).map(u => ({ ...u, pos: { ...u.pos }, carry: u.carry && { ...u.carry } })),
     buildings, nodes: [...s.nodes.values()].map(x => ({ ...x })),
-    relic: { ...s.relic, claim: s.relic.claim && { ...s.relic.claim } }, visible: p.visible.slice(),
+    relic: { ...s.relic, claim: s.relic.claim && { ...s.relic.claim } },
+    fortune: { prizes: s.fortune.prizes.map(({ way: _, ...x }) => ({ ...x, at: { ...x.at }, claim: x.claim && { ...x.claim } })), blessed: s.fortune.blessed }, visible: p.visible.slice(),
     events: s.events.filter(e => PUBLIC.has(e.t) || (e.player !== undefined && friend(e.player)) || lit(e.at)),
     result: s.result, stats: s.result && s.players.map(o => ({ ...o.stats, gathered: { ...o.stats.gathered } })),
   };

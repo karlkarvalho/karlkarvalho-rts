@@ -6,7 +6,9 @@ import type { Stats } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
 /** A challenge's id, as in data/progress.json. */
-export type ChallengeId = 'villagers' | 'gathered' | 'built' | 'castle' | 'soldiers' | 'defeated' | 'razed' | 'hold' | 'relicBy' | 'feudalBy' | 'castleBy';
+export type ChallengeId = 'villagers' | 'gathered' | 'built' | 'castle' | 'soldiers' | 'defeated' | 'razed' | 'hold' | 'relicBy' | 'feudalBy' | 'castleBy' | 'winBy';
+/** An aim, as in data/progress.json: how much of it, and by what second. */
+export interface Goal { id: ChallengeId; goal: number; by?: number }
 /** How one stands. `gone` when its time has passed. */
 export interface Standing { id: ChallengeId; goal: number; by: number | null; value: number; done: boolean; gone: boolean }
 /** Follows the three of a match. */
@@ -20,10 +22,15 @@ const GROUPS = ['town', 'war', 'pace'] as const;
 
 /** Picks three with `rng`, none of those in `last`, and follows them; `only` names the three instead. */
 export function createChallenges(rng: () => number, last: readonly ChallengeId[] = [], only: readonly ChallengeId[] = []): Challenges {
-  const list: Standing[] = GROUPS.map((g, i) => {
-    const all = data.challenges.filter(c => c.group === g && !last.includes(c.id as ChallengeId)), c = (data.challenges.find(x => x.id === only[i]) ?? all[Math.floor(rng() * all.length)]) as { id: string; goal: number; by?: number };
-    return { id: c.id as ChallengeId, goal: c.goal, by: c.by ?? null, value: 0, done: false, gone: false };
-  });
+  return follow(GROUPS.map((g, i) => {
+    const all = data.challenges.filter(c => c.group === g && !last.includes(c.id as ChallengeId));
+    return (data.challenges.find(x => x.id === only[i]) ?? all[Math.floor(rng() * all.length)]) as Goal;
+  }));
+}
+
+/** Follows the aims given. */
+export function follow(goals: readonly Goal[]): Challenges {
+  const list: Standing[] = goals.map(c => ({ id: c.id, goal: c.goal, by: c.by ?? null, value: 0, done: false, gone: false }));
   let held = 0, before = 0;
   const value = (id: ChallengeId, v: PlayerView): number => {
     const s: Stats = v.me.stats;
@@ -33,6 +40,7 @@ export function createChallenges(rng: () => number, last: readonly ChallengeId[]
       case 'hold': return held;
       case 'relicBy': return v.relic.owner === v.me.id ? 1 : 0;
       case 'feudalBy': return v.me.age >= 1 ? 1 : 0;
+      case 'winBy': return v.result?.winners.includes(v.me.id) ? 1 : 0;
       case 'castleBy': return v.me.age >= 2 ? 1 : 0;
       default: return s[id];
     }

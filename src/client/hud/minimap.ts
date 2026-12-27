@@ -46,6 +46,8 @@ export function createMinimap(cam: CameraRig, size: number): Minimap {
       for (const u of v.units) dot(u.pos, 1, PLAYER_COLORS[u.owner]);
       for (const p of [{ id: v.me.id, base: v.me.base, alive: v.me.alive }, ...v.others]) if (p.alive) dot(p.base, 3.6, PLAYER_COLORS[p.id], '#fff');
       const r = turn(v.relic.at); g.fillStyle = v.relic.owner === null ? '#ffe98a' : PLAYER_COLORS[v.relic.owner]; g.strokeStyle = '#3a2a08'; g.lineWidth = 1; g.beginPath(); g.moveTo(r.x, r.y - 5); g.lineTo(r.x + 4, r.y); g.lineTo(r.x, r.y + 5); g.lineTo(r.x - 4, r.y); g.closePath(); g.fill(); g.stroke();
+      for (const x of [...v.fortune.prizes.map(o => o.at), ...(v.fortune.blessed > 0 ? [v.relic.at] : [])]) { const p = turn(x), beat = v.tick % 16 / 16; g.strokeStyle = `rgba(255,226,122,${1 - beat})`; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 3 + beat * 7, 0, 7); g.stroke(); }
+      for (const x of v.fortune.prizes) { const p = turn(x.at); g.fillStyle = '#ffcf3d'; g.strokeStyle = '#3a2a08'; g.lineWidth = 1.2; g.beginPath(); g.arc(p.x, p.y, 3.4, 0, 7); g.fill(); g.stroke(); }
       if (blink) { const p = turn(blink); g.strokeStyle = '#ff4a3a'; g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, 5 + (v.tick % 8), 0, 7); g.stroke(); }
       if (pin) { const p = turn(pin); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 4 + (v.tick % 10), 0, 7); g.stroke(); g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(p.x, p.y, 3, 0, 7); g.fill(); }
       const a = turn(cam.toGround(0, 0)), z = turn(cam.toGround(innerWidth, innerHeight));

@@ -11,6 +11,8 @@ import type { Standing } from './challenges';
 import { type Lesson, LESSONS } from './guide';
 import { endedBy } from './profile';
 import type { Gain, Profile } from './profile';
+import type { DayChallenge, DayStanding } from './daily';
+import { createDailyScreen } from './dailyscreen';
 import { createCivScreen } from './civscreen';
 import type { Pictures } from './pictures';
 import type { Civ } from '../sim/types';
@@ -22,7 +24,7 @@ const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -33,7 +35,7 @@ export interface Screens {
   /** The menus' pictures are ready. */
   pictures(p: Pictures): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
-  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean): void;
+  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean, /** After a challenge of the day: days in a row. */ run?: number): void;
   /** How asking `rival` for a rematch stands. */
   rematch(state: RematchState, rival: string): void;
   /** The end for whoever gave up while the others go on. */
@@ -75,8 +77,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   paintMusic();
 
   const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
-  const friends = plainButton(T.friends, act.friends), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
-  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), friends), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')), civs.button);
+  const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
+  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), el('div', 'home-row', '', daily.button, friends)), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')), civs.button);
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
   const wait = el('div', 'wait', '', el('div', 'panel wait-box', '', waitText, el('div', 'wait-bar', '', fill), again));
   const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), foeCiv = el('p', 'foe-civ'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
@@ -86,7 +88,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   // The card is drawn when its window opens, so that sharing it is a single touch, as phones ask.
   const cardButton = button('secondary', T.makeCard, () => void openCard(), el('span', '', T.makeCardShort)), shot = el('img', 'shot'), cardSays = el('p'); shot.alt = T.cardAlt; cardSays.setAttribute('role', 'status');
   let file: File | null = null, address = '';
-  const send = button('primary', T.share, () => { if (file) navigator.share({ files: [file], title: T.title }).catch(() => { /* they changed their mind */ }); }, el('span', '', T.share)), keep = el('a', 'primary', T.download);
+  const send = button('primary', T.share, () => { if (file) navigator.share({ files: [file], title: T.title, text: act.cardText() }).catch(() => { /* they changed their mind */ }); }, el('span', '', T.share)), keep = el('a', 'primary', T.download);
   keep.download = 'tres-eras.png';
   const cardBox = ask(root, T.makeCard, [el('div', 'card-row', '', shot, el('div', 'card-side', '', cardSays, send, keep, choice('ok', T.close, 'secondary')))], () => { shot.removeAttribute('src'); if (address) URL.revokeObjectURL(address); address = ''; file = null; });
   cardBox.classList.add('card-box');
@@ -123,7 +125,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   let guided = false, aimsLeft = 0, aims: readonly Standing[] = [];
   try { guided = localStorage.getItem(GUIDE_KEY) === 'vistas'; } catch { /* then it is shown */ }
   function endGuide(): void { guided = true; tip.hidden = true; try { localStorage.setItem(GUIDE_KEY, 'vistas'); } catch { /* shown again next time */ } }
-  const aimList = el('ul', 'aim-list'), aimBox = el('div', 'aims panel', '', el('b', '', T.challengesTitle), aimList); aimBox.hidden = true;
+  const aimList = el('ul', 'aim-list'), aimTitle = el('b'), aimBox = el('div', 'aims panel', '', aimTitle, aimList); aimBox.hidden = true;
   const aimText = (a: Standing): string => T.challenge[a.id](a.goal, a.by ?? 0);
   function listAims(into: HTMLElement): void {
     into.replaceChildren(...aims.map(a => el('li', a.done ? 'done' : a.gone ? 'gone' : '', '', a.done ? icon('check') : icon('star'), el('span', '', aimText(a)), a.goal > 1 && !a.done ? el('small', '', `${a.value.toLocaleString('pt-PT')}/${a.goal.toLocaleString('pt-PT')}`) : null)));
@@ -143,19 +145,20 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     fallen() { if (!out.open) out.showModal(); },
     note(text) { say(line, text); line.hidden = !text; },
     gaveUp() { words('lost', T.defeat, T.ending.resign.lost); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
-    showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') profile.refresh(); },
+    showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') { profile.refresh(); daily.refresh(); } },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
     pictures: p => civs.pictures(p),
-    end(v, names, friends, gain, list, gaveUp) {
+    end(v, names, friends, gain, list, gaveUp, run) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[endedBy(r.reason, won, gaveUp)][won ? 'won' : 'lost']);
-      say(againText, T.rematch.open); again2.setAttribute('aria-label', T.rematch.open); other.hidden = friends; side.hidden = gainBox.hidden = false;
+      const retry = run === undefined ? T.rematch.open : T.dailyAgain; say(againText, retry); again2.setAttribute('aria-label', retry); other.hidden = friends || run !== undefined;
+      if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false;
       say(gainLevel, T.level(gain.to.level)); say(gainWords, T.xp(gain.xp)); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
-      aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
+      aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met, aims.length); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
       feats.replaceChildren(aimRows, ...gain.records.map(r => el('p', 'record', '', icon('crown'), el('span', '', T.newRecord[r]))), ...(gain.opened.length ? [el('p', 'record', T.opened), el('div', 'look-row', '', ...gain.opened.map(o => el('div', 'look-choice', '', swatch(o.part, o.id, act.profile.now.look), el('small', '', T.looks[o.part][o.id]))))] : []));
-      tab('sum');
+      tab(run === undefined ? 'sum' : 'feats');
       const r2 = summary(v, names), cell = (tag: 'th' | 'td', cls: string, text: string, scope = ''): HTMLElement => { const h = el(tag, cls, text); if (scope) h.setAttribute('scope', scope); return h; };
       table.replaceChildren(el('caption', '', T.lasted(r2.length)),
         el('thead', '', '', el('tr', '', '', el('td'), ...r2.players.map(p => { const h = cell('th', `${p.won ? 'winner' : ''}${p.me ? ' me' : ''}`, p.name, 'col'); h.style.color = PLAYER_COLORS[p.id]; return h; }))),
@@ -174,8 +177,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     },
     get newcomer() { return !guided; },
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
-    aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; if (show) listAims(aimList); },
+    aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; say(aimTitle, list.length > 1 ? T.challengesTitle : T.daily); if (show) listAims(aimList); },
     update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
-    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); civs.close(); tip.hidden = aimBox.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); civs.close(); daily.close(); tip.hidden = aimBox.hidden = true; },
   };
 }

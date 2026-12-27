@@ -5,7 +5,7 @@ import type { Command, GameState, ResourceNode } from '../../../src/sim/types';
 
 describe('localSession', () => {
   it('can seat the player second, as the server does', () => {
-    const s = localSession(1, undefined, false, ['norse', 'moors'], 1), v = s.view(); expect(s.me).toBe(1); expect(v.me).toMatchObject({ id: 1, civ: 'moors' }); expect(s.send({ t: 'train', kind: 'villager' })).toBeNull();
+    const s = localSession(1, undefined, undefined, ['norse', 'moors'], 1), v = s.view(); expect(s.me).toBe(1); expect(v.me).toMatchObject({ id: 1, civ: 'moors' }); expect(s.send({ t: 'train', kind: 'villager' })).toBeNull();
     for (let i = 0; i < 300; i++) s.update(0.1); expect(s.view().units.filter(u => u.owner === 1).length).toBe(6);
   });
   it('moves at 10 steps a second, never more than a quarter second at a time', () => {
@@ -60,10 +60,10 @@ describe('localSession', () => {
     expect(changed.view().nodes.some(n => n.id === darkest.id)).toBe(true);
   });
   it('goes on exactly where it was, from the orders given so far', () => {
-    const told: [number, Command][] = [], a = localSession(5, undefined, false, ['lusos', 'norse'], 1, { told: (t, c) => told.push([t, c]) });
+    const told: [number, Command][] = [], a = localSession(5, undefined, undefined, ['lusos', 'norse'], 1, { told: (t, c) => told.push([t, c]) });
     const run = (s: Session, n: number): void => { for (let i = 0; i < n; i++) s.update(0.1); };
     a.send({ t: 'train', kind: 'villager' }); run(a, 400); a.send({ t: 'buildFarm' }); a.send({ t: 'priority', value: 'wood' }); run(a, 700);
-    const b = localSession(5, undefined, false, ['lusos', 'norse'], 1, { past: { orders: told, until: a.view().tick } });
+    const b = localSession(5, undefined, undefined, ['lusos', 'norse'], 1, { past: { orders: told, until: a.view().tick } });
     expect(b.view()).toEqual(a.view());
     expect(b.takeEvents()).toEqual([]);
     run(a, 50); run(b, 50);

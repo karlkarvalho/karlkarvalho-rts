@@ -39,7 +39,7 @@ export function remoteSession(me: PlayerId, tell: (m: ToServer) => void, first: 
     if (trial) return trial;
     const v = now.view, blank = new Uint8Array(0);
     const s: GameState = {
-      tick: v.tick, size: v.size, seed: 0, theme: v.theme, blocked: new Uint8Array(v.size * v.size), players: [], nextId: NOT_YET, rng: () => 0.5, events: [], result: v.result, relic: v.relic,
+      tick: v.tick, size: v.size, seed: 0, theme: v.theme, blocked: new Uint8Array(v.size * v.size), players: [], nextId: NOT_YET, rng: () => 0.5, events: [], result: v.result, relic: v.relic, fortune: v.fortune,
       units: new Map(v.units.map(u => [u.id, { ...u, pos: { ...u.pos }, order: { ...u.order }, carry: u.carry && { ...u.carry } }])),
       buildings: new Map(v.buildings.map(b => [b.id, { ...b, queue: b.queue.map(q => ({ ...q })) }])), nodes: new Map(v.nodes.map(n => [n.id, n])),
     };

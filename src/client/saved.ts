@@ -4,11 +4,12 @@
 
 import type { Look } from '../net/look';
 import type { Civ, Command } from '../sim/types';
+import { balance } from '../sim/balance';
 import type { ChallengeId } from './challenges';
 
 const KEY = 'tres-eras.partida', BEAT = 'tres-eras.partida-passo', LATE = 20 * 60_000;
 /** Everything a match began with. */
-export interface Setup { seed: number; gentle: boolean; aims: ChallengeId[]; foe: { name: string; look: Look; civ: Civ | null; seat: 0 | 1 }; civ: Civ }
+export interface Setup { seed: number; /** How well the other plays. */ level: number; /** The day, when it is the challenge of the day. */ day?: number; aims: ChallengeId[]; foe: { name: string; look: Look; civ: Civ | null; seat: 0 | 1 }; civ: Civ }
 /** A match left in the middle; `late` when too long ago to go back to. */
 export interface Unfinished { setup: Setup; orders: [number, Command][]; until: number; late: boolean }
 /** The match kept on this phone. */
@@ -39,7 +40,7 @@ export function createSaved(store: Pick<Storage, 'getItem' | 'setItem'>, now: ()
     find() {
       try {
         const raw = JSON.parse(store.getItem(KEY) || 'null') as typeof kept, [at, tick] = (store.getItem(BEAT) ?? '').split(' ').map(Number);
-        if (!raw || !Number.isFinite(raw.setup.seed) || !raw.setup.foe.name || !Array.isArray(raw.setup.aims) || !Array.isArray(raw.orders)) return null;
+        if (!raw || !Number.isFinite(raw.setup.seed) || !balance.bot.levels[raw.setup.level] || !raw.setup.foe.name || !Array.isArray(raw.setup.aims) || !Array.isArray(raw.orders)) return null;
         return { ...raw, orders: [...raw.orders], until: Math.max(tick || 0, raw.orders.at(-1)?.[0] ?? 0), late: !(now() - at < LATE) };
       } catch { return null; }
     },

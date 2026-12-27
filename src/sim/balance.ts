@@ -25,6 +25,9 @@ export interface BuildingStats {
 /** What a civilization does a little better: a share more gathered, or a share of the time to train soldiers. */
 export interface CivStats { gather?: Partial<Record<Resource, number>>; training?: number }
 
+/** How well a bot plays: seconds to notice something, orders at a time, seconds between two thoughts, and how long it leaves the others in peace. Never anything others do not have. */
+export interface BotLevel { reaction: number; orders: number; every: number; peace: number; moreFirstWave: number; moreVillagers: number }
+
 /** One way for the bot to play. Counts of villagers or soldiers. */
 export interface BotPlan {
   /** Villagers wanted in each age. */
@@ -34,6 +37,9 @@ export interface BotPlan {
   /** Soldiers for the first attack, how many more each next one waits for, and the siege engines it needs. */
   firstWave: number; waveStep: number; siege: number;
 }
+
+/** A prize on the map; `lasts` is how long it stays. */
+export interface PrizeStats { radius: number; seconds: number; gold: number; points: number; speed: number; lasts: number }
 
 /** Every tuning value of the game. */
 export interface Balance {
@@ -48,8 +54,11 @@ export interface Balance {
   nodes: { bush: number; tree: number; baseMine: number; centerMine: number; sideMine: number; bushesPerBase: number };
   combat: { vsBuildings: number; chase: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
+  /** What happens in the middle of a match: when, and what each kind gives to whoever holds the ground round it for so many seconds. */
+  fortune: { times: [number, number]; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
-  bot: { reactionSeconds: number; ordersPerSecond: number; gentle: { peaceSeconds: number; moreFirstWave: number; ordersPerSecond: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. */
+  bot: { levels: BotLevel[]; usual: number; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

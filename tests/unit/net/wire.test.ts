@@ -26,6 +26,7 @@ describe('what a player is sent', () => {
       const mine = new Map(got.units.map(u => [u.id, u]));
       for (const u of v.units) { const g = mine.get(u.id)!; expect(Math.hypot(g.pos.x - u.pos.x, g.pos.y - u.pos.y)).toBeLessThan(0.02); expect(g.kind).toBe(u.kind); expect(Math.abs(g.hp - u.hp)).toBeLessThanOrEqual(1); }
       expect([...got.buildings].sort(byId).map(b => [b.id, b.kind, b.owner, b.stale, b.queue.length])).toEqual([...v.buildings].sort(byId).map(b => [b.id, b.kind, b.owner, b.stale, b.queue.length]));
+      expect(got.fortune.prizes.map(p => [p.id, p.kind, +p.at.x.toFixed(1)])).toEqual(v.fortune.prizes.map(p => [p.id, p.kind, +p.at.x.toFixed(1)])); expect(got.fortune.blessed).toBe(Math.ceil(v.fortune.blessed));
       expect(Array.from(got.visible)).toEqual(Array.from(v.visible));
       expect(Array.from(got.me.explored)).toEqual(Array.from(v.me.explored));
       for (const r of ['food', 'wood', 'gold'] as const) expect(Math.abs(got.me.res[r] - v.me.res[r])).toBeLessThan(0.11);

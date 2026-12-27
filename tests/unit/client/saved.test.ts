@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSaved, type Setup } from '../../../src/client/saved';
 import { PLAIN } from '../../../src/net/look';
 
-const setup: Setup = { seed: 7, gentle: false, aims: ['villagers', 'razed', 'hold'], foe: { name: 'Rui', look: PLAIN, civ: 'norse', seat: 1 }, civ: 'lusos' };
+const setup: Setup = { seed: 7, level: 3, aims: ['villagers', 'razed', 'hold'], foe: { name: 'Rui', look: PLAIN, civ: 'norse', seat: 1 }, civ: 'lusos' };
 function phone() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; }
 
 describe('a match to go back to', () => {
@@ -27,6 +27,7 @@ describe('a match to go back to', () => {
   });
   it('survives a phone that keeps nothing, or keeps nonsense', () => {
     expect(createSaved({ getItem: () => '{"setup":3', setItem() {} }).find()).toBeNull();
+    expect(createSaved({ getItem: () => JSON.stringify({ setup: { ...setup, level: undefined, gentle: false }, orders: [] }), setItem() {} }).find()).toBeNull(); // from before the rules changed
     expect(createSaved({ getItem: () => '{"setup":{}}', setItem() {} }).find()).toBeNull();
     const a = createSaved({ getItem() { throw new Error(); }, setItem() { throw new Error(); } }); a.start(setup); a.order(1, { t: 'buildFarm' }); a.beat(2); a.clear();
     expect(a.find()).toBeNull();

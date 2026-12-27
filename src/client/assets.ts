@@ -23,7 +23,7 @@ export interface Assets {
   heights: Record<UnitKind, number>;
   buildings: Record<BuildingKind, THREE.BufferGeometry>;
   prop(name: string): THREE.BufferGeometry;
-  bush: THREE.BufferGeometry; mine: THREE.BufferGeometry;
+  cart: THREE.BufferGeometry; chest: THREE.BufferGeometry; bush: THREE.BufferGeometry; mine: THREE.BufferGeometry;
   tree(theme: GameState['theme'], which: 0 | 1): THREE.BufferGeometry;
 }
 
@@ -70,6 +70,22 @@ export function fuse(root: THREE.Object3D): THREE.BufferGeometry {
   for (const [k, size] of [['position', 3], ['normal', 3], ['color', 4], ['_team', 1]] as const) out.setAttribute(k, new THREE.Float32BufferAttribute(data[k], size));
   out.setIndex(index);
   return out;
+}
+
+/** A heap of coins, so wide. */
+function coins(r: number, y: number, z: number): THREE.Mesh[] {
+  return [[0, 0, 1], [0.45, 0.3, 0.6], [-0.5, 0.15, 0.62], [0.1, -0.5, 0.55], [-0.1, 0.55, 0.5]].map(([x, d, k]) => shape(new THREE.IcosahedronGeometry(r * k, 0), GOLD, x * r, y, z + d * r));
+}
+/** A cart full of gold behind its horse, going towards +z. */
+function cart(): THREE.BufferGeometry {
+  const horse = [shape(box(0.3, 0.34, 0.72), HIDE, 0, 0.62, 0.85), shape(box(0.17, 0.42, 0.2), HIDE, 0, 0.9, 1.18, 0.45), shape(box(0.17, 0.18, 0.36), HIDE, 0, 1.09, 1.36, 0.25), shape(box(0.06, 0.4, 0.12), MANE, 0, 0.98, 1.05, 0.45), shape(box(0.07, 0.36, 0.08), MANE, 0, 0.52, 0.46, 0.2), ...[[-0.1, 0.6], [0.1, 0.6], [-0.1, 1.1], [0.1, 1.1]].map(([x, z]) => shape(box(0.09, 0.48, 0.1), HIDE, x, 0.24, z))];
+  const wheels = [-0.42, 0.42].flatMap(x => [shape(rod(0.3, 0.08, 12), DARK, x, 0.3, -0.35, 0, 0, Math.PI / 2), shape(rod(0.08, 0.1, 8), IRON, x, 0.3, -0.35, 0, 0, Math.PI / 2)]);
+  return fuse(group('cart', ...horse, ...wheels, shape(box(0.72, 0.08, 1), WOOD, 0, 0.42, -0.35), shape(box(0.06, 0.28, 1), WOOD, 0.35, 0.58, -0.35), shape(box(0.06, 0.28, 1), WOOD, -0.35, 0.58, -0.35), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, -0.84), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, 0.14),
+    shape(box(0.05, 0.05, 1.1), DARK, 0.2, 0.52, 0.6), shape(box(0.05, 0.05, 1.1), DARK, -0.2, 0.52, 0.6), ...coins(0.32, 0.72, -0.35)));
+}
+/** An open chest of gold. */
+function chest(): THREE.BufferGeometry {
+  return fuse(group('chest', shape(box(0.95, 0.42, 0.6), WOOD, 0, 0.21), ...[-0.34, 0.34].flatMap(x => [shape(box(0.09, 0.45, 0.64), IRON, x, 0.22), shape(box(0.09, 0.66, 0.1), IRON, x, 0.68, -0.4, -0.35)]), shape(box(0.95, 0.62, 0.09), DARK, 0, 0.68, -0.38, -0.35), shape(box(0.16, 0.18, 0.05), GOLD, 0, 0.32, 0.32), ...coins(0.24, 0.44, 0)));
 }
 
 /** Scales a shape to so many tiles across and stands it on the ground, centred. */
@@ -138,7 +154,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   onProgress(1);
   return {
     units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2, crossbow: 1.2, berserker: 1.35, paladin: 1.8, horseArcher: 1.75 },
-    buildings, prop, bush: bush(), mine: mine(prop),
+    buildings, prop, cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
       let g = seasons.get(k);

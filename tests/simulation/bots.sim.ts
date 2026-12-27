@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Plan, PLANS } from '../../src/bot/bot';
+import { balance } from '../../src/sim/balance';
 import { CIVS } from '../../src/sim/civs';
 import { at as share, playAll } from './play';
 
@@ -35,6 +36,18 @@ describe('bots against bots', () => {
     const rates = Object.fromEntries(CIVS.map(c => [c, +((won[c] ?? 0) / played[c]).toFixed(2)]));
     console.log(JSON.stringify({ civs: rates, versus, median: share(games.map(g => g.minutes), 0.5) }));
     for (const c of CIVS) { expect(rates[c]).toBeGreaterThanOrEqual(0.42); expect(rates[c]).toBeLessThanOrEqual(0.58); }
+  });
+
+  it('play better the higher their level, so that a player always has somebody near their own', async () => {
+    const { levels, usual } = balance.bot, rates: number[] = [];
+    for (let k = 0; k < levels.length; k++) {
+      if (k === usual) { rates.push(0.5); continue; }
+      const games = await playAll({ matches: Number(process.env.LEVEL_MATCHES ?? 180), players: 2, levels: [k, usual] });
+      rates.push(+(games.filter(g => g.result.winners.some(w => g.levels![w] === k)).length / games.length).toFixed(2));
+    }
+    console.log(JSON.stringify({ againstTheUsual: rates }));
+    for (let k = 1; k < rates.length; k++) expect(rates[k]).toBeGreaterThan(rates[k - 1]);
+    expect(rates[0]).toBeLessThan(0.35); expect(rates.at(-1)!).toBeGreaterThan(0.6);
   });
 
   it('give each of three and of four places a fair share of the wins', async () => {

@@ -15,7 +15,9 @@ import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
 import { createSounds } from './client/sound';
 import { createLink } from './client/link';
-import { type ChallengeId, type Challenges, createChallenges } from './client/challenges';
+import { createDaily, type DayChallenge, dailyOf, dayOf } from './client/daily';
+import { createSkill } from './client/skill';
+import { type ChallengeId, type Challenges, createChallenges, follow } from './client/challenges';
 import { createGuide, type Guide } from './client/guide';
 import { createProfile, type Gain } from './client/profile';
 import { createRematch, type Rematch } from './client/rematch';
@@ -40,21 +42,22 @@ const AFTERMATH = 2.6; // seconds between a match's end and the last screen
 const PATIENCE = 120_000; // milliseconds the last screen waits for a rematch
 const AGAIN = 0.15; // seconds a rematch takes to load, as one from the server does
 const SLOW = 1 / 30, SAMPLE = 60, LOWEST = 1, STEP = 0.25; // when the picture gets less sharp, judged over how many frames
+const SHORT = 120; // seconds before a match counts for how good the next opponent is
 const BEAT = 10; // steps between two notes of how far a match has gone
 const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
-const self = createSelf(localStorage), profile = createProfile(localStorage), saved = createSaved(localStorage);
+const self = createSelf(localStorage), profile = createProfile(localStorage), saved = createSaved(localStorage), skill = createSkill(localStorage, profile.now.played), daily = createDaily(localStorage);
 /** Who the match from Jogar is against; `here` when the computer plays them. */
 type Foe = { name: string; look: Look; civ: Civ | null; here: boolean; /** The player's own place against them. */ seat: 0 | 1 };
 /** A match on the server: its first news waits here until the models are loaded. */
 type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteSession | null; done: boolean };
-let again: { who: Foe; left: number } | null = null; // a rematch about to begin
+let again: { go(): void; left: number } | null = null; // a match about to begin, behind the loading screen
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** The challenge of the day being played. */ day: DayChallenge | null };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -65,13 +68,16 @@ const screens = createScreens(ui, {
   // Among friends a rematch goes by the room, where everyone says they are ready.
   again() {
     if (match?.friends || name === 'end' && inRoom) { const over = !!match?.session.view().result; toRoom(); if (over) link?.send({ t: 'ready', on: true }); return; }
+    if (match?.day) { today(match.day.day); return; } // the same one once more
     if (!rematch || rematch.state === 'alone') { play(); return; }
     rematch.ask(); if (foe && !foe.here) link?.send({ t: 'again' });
     screens.rematch(rematch.state, foe?.name ?? '');
   },
-  another: play, profile, sided() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); },
+  another: play, profile, daily: () => today(),
+  today() { const day = dayOf(new Date()); return { c: dailyOf(day), s: daily.of(day) }; },
+  cardText() { const m = match, d = m?.day; return !m || !d ? '' : `${T.dailyShare(T.dailyDate(d.date), m.aims.list[0].done, goalOf(d), daily.of(d.day).run, pointsOf(m))} ${location.origin}`; }, sided() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); },
   dressed() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); if (backdrop) dressPlayers([profile.now.look]); },
-  card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host),
+  card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host, match!.day ? { date: T.dailyDate(match!.day.date), goal: goalOf(match!.day), says: match!.aims.list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(daily.of(match!.day.day).run)}` : T.dailyMissed } : undefined),
   resign() { if (match && match.session.send({ t: 'resign' }) === null) match.gaveUp = true; },
   standing() { const v = match?.session.view(); return !v ? 'two' : !v.me.alive ? 'out' : v.others.some(o => o.alive && o.team === v.me.team) ? 'partner' : v.others.filter(o => o.alive).length > 1 ? 'many' : 'two'; },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
@@ -188,27 +194,38 @@ function look(dt: number): void {
 /** A match against somebody played here. */
 function against(who: Foe): void {
   const mine = { name: self.name, look: profile.now.look, civ: profile.now.civ }, two = who.seat ? [who, mine] : [mine, who];
-  const seed = nextSeed, gentle = screens.newcomer; foe = who;
-  begin(localSession(seed, undefined, gentle, two.map(x => x.civ), who.seat, { told: saved.order }), two.map(x => x.name), false, two.map(x => x.look));
-  saved.start({ seed, gentle, aims: lastAims, foe: { name: who.name, look: who.look, civ: who.civ, seat: who.seat }, civ: mine.civ });
+  const seed = nextSeed, level = screens.newcomer ? 0 : skill.level; foe = who;
+  begin(localSession(seed, undefined, level, two.map(x => x.civ), who.seat, { told: saved.order }), two.map(x => x.name), false, two.map(x => x.look));
+  saved.start({ seed, level, aims: lastAims, foe: { name: who.name, look: who.look, civ: who.civ, seat: who.seat }, civ: mine.civ });
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
+/** The challenge of a day, today's unless told: its map, its rival, its civilizations, whoever plays it. */
+function today(day = dayOf(new Date())): void {
+  const c = dailyOf(day); hangUp(); leave(); screens.loading(assets ? 1 : 0); go('loading');
+  again = { left: AGAIN, go() {
+    const two = [{ name: self.name, look: profile.now.look }, c.foe]; foe = null;
+    begin(localSession(c.seed, undefined, c.level, [c.civ, c.foe.civ], 0, { told: saved.order }), two.map(x => x.name), false, two.map(x => x.look), follow([c.goal]), c);
+    saved.start({ seed: c.seed, level: c.level, day, aims: [], foe: { ...c.foe, seat: 0 }, civ: c.civ });
+  } };
+}
+const goalOf = (c: DayChallenge): string => T.challenge[c.goal.id](c.goal.goal, c.goal.by ?? 0);
+const pointsOf = (m: Match): number => Math.round(Object.values(m.session.view().me.score).reduce((a, b) => a + b, 0));
 /** Goes on with a match left in the middle, by going through its orders again. */
 function goBack(u: Unfinished): void {
-  const { setup: { seed, gentle, aims: ids, foe: them, civ }, orders, until } = u; saved.clear();
-  const mine = { name: self.name, look: profile.now.look, civ }, two = them.seat ? [them, mine] : [mine, them], aims = createChallenges(Math.random, [], ids);
-  const session = localSession(seed, undefined, gentle, two.map(x => x.civ), them.seat, { told: saved.order, past: { orders, until, watch: v => { aims.look(v); } } });
-  begin(session, two.map(x => x.name), false, two.map(x => x.look), aims);
-  foe = { ...them, here: true }; saved.resume(u);
+  const { setup: { seed, level, day, aims: ids, foe: them, civ }, orders, until } = u; saved.clear();
+  const mine = { name: self.name, look: profile.now.look, civ }, two = them.seat ? [them, mine] : [mine, them], c = day === undefined ? null : dailyOf(day), aims = c ? follow([c.goal]) : createChallenges(Math.random, [], ids);
+  const session = localSession(seed, undefined, level, two.map(x => x.civ), them.seat, { told: saved.order, past: { orders, until, watch: v => { aims.look(v); } } });
+  begin(session, two.map(x => x.name), false, two.map(x => x.look), aims, c);
+  foe = c ? null : { ...them, here: true }; saved.resume(u);
 }
-/** The rematch, once its loading screen has been seen. */
-function resume(dt: number): void { if (again && (again.left -= dt) <= 0) { const { who } = again; again = null; against(who); } }
-function begin(session: Session, names: string[], friends: boolean, looks: Look[], kept?: Challenges): void {
+/** A match about to begin, once its loading screen has been seen. */
+function resume(dt: number): void { if (again && (again.left -= dt) <= 0 && assets && pictures) { const { go: start } = again; again = null; start(); } }
+function begin(session: Session, names: string[], friends: boolean, looks: Look[], kept?: Challenges, day: DayChallenge | null = null): void {
   leave(); dressPlayers(looks); photograph(session.me);
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
-  const guide = screens.newcomer ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); lastAims = aims.list.map(a => a.id);
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
+  const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -222,8 +239,13 @@ function note(): void { if (match && !online) saved.beat(noted = match.session.v
 function count(resigned: boolean): Gain | null {
   if (!match || match.counted) return null;
   match.counted = true; saved.clear();
-  const v = match.session.view(), won = !!v.result?.winners.includes(match.session.me);
-  return profile.add({ won, resigned: resigned || match.gaveUp, points: Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0)), seconds: v.tick * TICK, challenges: match.aims.list.filter(a => a.done).length });
+  const v = match.session.view(); match.aims.look(v); // the last moment counts too
+  const won = !!v.result?.winners.includes(match.session.me);
+  const points = pointsOf(match), seconds = v.tick * TICK;
+  if (match.day) daily.add(match.day.day, { met: match.aims.list[0].done, points });
+  // Too short a match says nothing of how well anybody plays.
+  else if (foe?.here && !match.friends && seconds >= SHORT) skill.add({ won, seconds });
+  return profile.add({ won, resigned: resigned || match.gaveUp, points, seconds, challenges: match.aims.list.filter(a => a.done).length });
 }
 /** A last screen left open does not keep the other, or the server, waiting for ever. */
 function part(m: Match): void { setTimeout(() => { if (match === m && name === 'end' && rematch && rematch.state !== 'on') { rematch.hear('alone'); if (!foe?.here) hangUp(); } }, PATIENCE); }
@@ -247,8 +269,8 @@ function draw(dt: number): void {
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
     match.over += dt; if (match.over >= AFTERMATH) {
-      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
-      if (!match.friends) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); part(match); }
+      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
+      if (!match.friends && !match.day) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); part(match); }
       if (online) { online = null; screens.note(''); if (!match.friends) self.busy(false); }
     }
   }
@@ -265,7 +287,7 @@ function draw(dt: number): void {
   screens.update(dt);
   if (name === 'end' && rematch) {
     rematch.update(dt); screens.rematch(rematch.state, foe?.name ?? '');
-    if (rematch.state === 'on' && foe?.here) { const who = foe; leave(); screens.loading(1); go('loading'); again = { who, left: AGAIN }; return; }
+    if (rematch.state === 'on' && foe?.here) { const who = foe; leave(); screens.loading(1); go('loading'); again = { go: () => against(who), left: AGAIN }; return; }
     if (rematch.state === 'alone' && foe && !foe.here && !match.friends && link?.state !== 'off') hangUp();
   }
   if (v.result) scene.linger(dt);
@@ -317,6 +339,6 @@ try {
   assets = await loadAssets(share => screens.loading(share));
   pictures = takePictures(renderer, assets); screens.pictures(pictures);
   const asked = params.get('scene');
-  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked], false, (params.get('civs') ?? '').split(',').map(cleanCiv)), [self.name, opponents.name()], false, [profile.now.look, PLAIN]);
-  else if (left) try { goBack(left); } catch (e) { console.warn(e); goHome(); } else if (!search) backdropUp();
+  if (asked === 'match' || (asked && STAGES[asked])) begin(localSession(nextSeed, STAGES[asked], undefined, (params.get('civs') ?? '').split(',').map(cleanCiv)), [self.name, opponents.name()], false, [profile.now.look, PLAIN]);
+  else if (left) try { goBack(left); } catch (e) { console.warn(e); goHome(); } else if (!search && !again) backdropUp();
 } catch (e) { console.error(e); go('loading'); screens.failed(); }

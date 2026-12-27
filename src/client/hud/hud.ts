@@ -2,7 +2,7 @@
 // it holds nothing of the match itself.
 
 import { balance, TICK } from '../../sim/balance';
-import { type Age, type BuildingKind, type GameEvent, RESOURCES, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
+import { type Age, type BuildingKind, type FortuneKind, type GameEvent, RESOURCES, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
 import type { Session } from '../../session/session';
 import type { Controls } from '../controls';
 import type { Pictures } from '../pictures';
@@ -96,10 +96,17 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   let pin: Vec | null = null, pinLeft = 0; const words: { row: HTMLElement; left: number }[] = [];
   let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
   const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
+  // What is going on on the map stays named, with the seconds it has left, and a touch goes there.
+  const fortuneText = el('span'), fortune = button('fortune panel', '', () => { const v = s.view(), c = cam.center, all = v.fortune.prizes.map(p => p.at); const to = all.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0] ?? v.relic.at; cam.centerOn(to); }, icon('gold'), fortuneText); fortune.hidden = true;
+  const going = (): void => {
+    const f = s.view().fortune, kind: FortuneKind | null = f.prizes.length ? f.prizes[0].kind : f.blessed > 0 ? 'blessing' : null; fortune.hidden = !kind || !!placingNow(); if (!kind) return;
+    const t = T.fortune[kind].name + (kind === 'blessing' ? `: ${Math.ceil(f.blessed)} s` : ''); say(fortuneText, t); if (fortune.getAttribute('aria-label') !== t) fortune.setAttribute('aria-label', t);
+  };
+  const placingNow = (): unknown => ui.placing;
   // Who is who, when there are more than two.
   const who = el('div', 'who'), rows = names.length > 2 ? names.map((name, id) => { const n = el('b'), row = el('span', id === s.me ? 'me' : '', '', el('i'), el('span', '', name), n); row.style.setProperty('--c', PLAYER_COLORS[id]); who.append(row); return { id, row, n }; }) : [];
   corner.append(who);
-  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, line, heard));
+  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, fortune, line, heard));
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
   const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
@@ -137,7 +144,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     if (v.me.age >= 2) { say(ageName, T.lastAge); say(ageNote, ''); age.className = 'age last'; age.setAttribute('aria-label', T.lastAge); }
     else if (v.me.ageLeft !== null) { say(ageName, `${T.ageOf[next]}: ${Math.ceil(v.me.ageLeft)} s`); say(ageNote, ''); ageFill.style.width = `${100 - v.me.ageLeft / balance.ages[next].time * 100}%`; age.className = 'age going'; age.setAttribute('aria-label', T.advancing[next]); }
     else { const bad = s.check({ t: 'advanceAge' }); ageFill.style.width = '0'; say(ageName, T.ageOf[next]); say(ageNote, bad ? ageWhy(bad) : 'Avançar'); age.className = bad ? 'age' : 'age ready'; age.setAttribute('aria-label', T.advanceTo[next]); }
-    needs();
+    needs(); going();
   }
   /** Marks Build when food or gold has run out near every drop-off. */
   let need = '';
@@ -183,6 +190,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
         const mine = e.player === v.me.id;
         if (e.t === 'underAttack' && mine) { trouble = e.at; if (quiet <= 0) { quiet = QUIET; troubleLeft = ALERT; rang = true; } }
         else if (e.t === 'age') toast(T.newAge(mine, T.ageOf[mine ? v.me.age : v.others.find(o => o.id === e.player)?.age ?? 1], names[e.player!] ?? ''));
+        else if (e.t === 'fortune') toast(T.fortune[e.what!].begins);
+        else if (e.t === 'prize' && e.what && e.what !== 'blessing') toast(T.fortune.taken(mine, names[e.player!] ?? '', e.what, balance.fortune[e.what].gold, balance.fortune[e.what].points));
         else if (e.t === 'relic') toast(T.relic(mine, names[e.player!] ?? ''));
         else if (e.t === 'built' && mine) toast(T.built(T.buildings[e.kind as BuildingKind]));
       }

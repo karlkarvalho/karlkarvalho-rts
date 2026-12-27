@@ -53,6 +53,8 @@ export function orderFor(v: PlayerView, sel: ReadonlySet<EntityId>, at: Vec, rea
     if (b.progress < 1 || b.hp < balance.buildings[b.kind].hp) return { t: 'repair', building: b.id, units: workers };
     return b.kind === 'farm' ? { t: 'gather', units: workers, node: b.id } : null;
   }
+  const prize = workers.length < units.length ? near(v.fortune.prizes, x => x.at, at, Math.max(reach, 1.3)) : null;
+  if (prize) return { t: 'move', units, to: { ...prize.at }, prize: prize.id };
   const n = workers.length ? near(v.nodes, x => ({ x: x.at.x + 0.5, y: x.at.y + 0.5 }), at, Math.max(reach, 0.75)) : null;
   return n ? { t: 'gather', units: workers, node: n.id } : { t: 'move', units, to: { x: inside(at.x, v.size), y: inside(at.y, v.size) } };
 }

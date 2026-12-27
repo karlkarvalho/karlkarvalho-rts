@@ -8,7 +8,7 @@ import type { Summary } from './summary';
 const W = 1080, H = 1350, FONT = "'Avenir Next', 'Segoe UI', Roboto, system-ui, sans-serif";
 
 /** Draws the card, as a PNG file ready to share. `portrait` gives a unit or building in a player's colour. */
-export async function drawCard(r: Summary, portrait: Portraits, where: string): Promise<File> {
+export async function drawCard(r: Summary, portrait: Portraits, where: string, /** The challenge of the day it was, and how it went. */ day?: { date: string; goal: string; says: string }): Promise<File> {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!, winners = r.players.filter(p => p.won), others = r.players.filter(p => !p.won);
   const write = (text: string, x: number, y: number, size: number, color: string, o: { align?: CanvasTextAlign; weight?: number; most?: number } = {}): number => {
@@ -28,6 +28,7 @@ export async function drawCard(r: Summary, portrait: Portraits, where: string): 
   g.fillStyle = '#5f9e35'; g.beginPath(); g.ellipse(W / 2, 830, 900, 230, 0, 0, 7); g.fill();
 
   write(T.title, W / 2, 112, 84, '#4a260a', { weight: 900 });
+  if (day) write(`${T.daily}, ${day.date}`, W / 2, 166, 38, '#4a260a', { weight: 800 });
   const stars = r.draw ? r.players : winners, first = stars[0];
   if (stars.length === 1) {
     await picture('castle', first.id, W / 2, 395, 540); await picture('knight', first.id, W / 2 - 330, 520, 330); await picture('archer', first.id, W / 2 + 320, 555, 270);
@@ -37,7 +38,8 @@ export async function drawCard(r: Summary, portrait: Portraits, where: string): 
   const wide = Math.min(960, W / stars.length * 0.94), y = 690;
   for (const [i, p] of stars.entries()) { const x = W * (i + 0.5) / stars.length; box(x - wide / 2, y, wide, 124, 26, PLAYER_COLORS[p.id], '#fff3da'); g.save(); g.shadowColor = '#0009'; g.shadowBlur = 10; g.shadowOffsetY = 3; write(p.name, x, y + 85, stars.length > 2 ? 46 : 74, '#ffffff', { weight: 900, most: wide - 50 }); g.restore(); }
   box(40, 842, W - 80, 468, 34, '#2b1d13f2', '#8a6236');
-  write(r.draw ? T.draw : stars.length > 1 ? T.card.wonMany : T.card.won, W / 2, 912, 50, '#ffd36a', { weight: 900 });
+  if (day) { write(day.goal, W / 2, 890, 34, '#fff3da', { most: W - 160 }); write(day.says, W / 2, 929, 32, '#ffd36a', { weight: 900, most: W - 160 }); }
+  else write(r.draw ? T.draw : stars.length > 1 ? T.card.wonMany : T.card.won, W / 2, 912, 50, '#ffd36a', { weight: 900 });
 
   if (others.length) {
     const step = Math.min(330, (W - 140) / others.length);

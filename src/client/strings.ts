@@ -12,6 +12,7 @@ const USE = {
     stable: '', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
   } satisfies Record<BuildingKind, string>;
 const TRAINS: Partial<Record<BuildingKind, UnitKind>> = { barracks: 'spearman', range: 'archer', stable: 'knight' };
+const days = (n: number): string => n === 1 ? '1 dia' : `${n} dias seguidos`;
 /** The names and lines of the game. */
 export const T = {
   title: 'Três Eras',
@@ -47,6 +48,13 @@ export const T = {
   toBattle: 'Ao ataque!', built: (b: string): string => `${b}: pronto`,
   newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
   relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
+  fortune: {
+    cart: { name: 'Caravana de ouro', begins: 'Uma caravana de ouro atravessa o mapa. Leva lá tropas.' }, chest: { name: 'Arcas de ouro', begins: 'Apareceram arcas de ouro no mapa. Leva lá tropas.' }, blessing: { name: 'Relíquia abençoada', begins: 'Durante 1 minuto, a relíquia vale o dobro.' },
+    taken: (mine: boolean, foe: string, what: 'cart' | 'chest', gold: number, points: number): string => mine ? `${what === 'cart' ? 'A caravana é tua' : 'A arca é tua'}: +${gold} de ouro, +${points} pontos` : `${foe} ficou com uma ${what === 'cart' ? 'caravana' : 'arca'} de ouro`,
+  },
+  daily: 'Desafio do dia', dailyState: (met: boolean, run: number): string => met ? `Cumprido, ${run} ${run === 1 ? 'dia' : 'dias'}` : run ? days(run) : 'Novo todos os dias', dailyDate: (d: Date): string => d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
+  dailyRules: 'O mapa, o rival e o objetivo de hoje são iguais para toda a gente.', dailyRival: 'Rival', dailyCiv: 'Jogas com', dailyRun: 'Dias seguidos', dailyBest: 'O teu melhor hoje', dailyGo: 'Começar', dailyAgain: 'Tentar outra vez', dailyMet: 'Desafio cumprido', dailyMissed: 'Desafio por cumprir', dailyRunNow: (n: number): string => `${days(n)} a cumprir o desafio`,
+  dailyShare: (date: string, met: boolean, goal: string, run: number, points: number): string => `Três Eras, desafio de ${date}: ${goal}. ${met ? `Cumpri! ${run > 1 ? `Vou em ${days(run)}. ` : ''}` : 'Ainda não consegui. '}Fiz ${points.toLocaleString('pt-PT')} pontos. E tu?`,
   play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
   tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
@@ -78,10 +86,10 @@ export const T = {
     color: { seat: 'Cor do lugar', purple: 'Roxo', teal: 'Turquesa', pink: 'Rosa', orange: 'Laranja' }, flag: { plain: 'Lisa', cross: 'Cruz', stripes: 'Riscas', checks: 'Xadrez', sun: 'Sol' },
     town: { timber: 'Madeira', limestone: 'Calcário', clay: 'Barro', north: 'Ardósia', gilded: 'Dourada' },
   } as Record<'color' | 'flag' | 'town', Record<string, string>>, lookNote: 'Só muda o aspeto. Ninguém joga com vantagem.',
-  challengesTitle: 'Desafios desta partida', challengesTab: (n: number): string => `Desafios ${n}/3`, met: (t: string): string => `Desafio cumprido: ${t}`,
+  challengesTitle: 'Desafios desta partida', challengesTab: (n: number, of: number): string => `${of > 1 ? 'Desafios' : 'Desafio'} ${n}/${of}`, met: (t: string): string => `Desafio cumprido: ${t}`,
   challenge: {
     villagers: n => `Treina ${n} aldeões`, gathered: n => `Recolhe ${n.toLocaleString('pt-PT')} recursos`, built: n => `Constrói ${n} edifícios`, castle: () => 'Constrói um Castelo', soldiers: n => `Treina ${n} tropas`, defeated: n => `Derrota ${n} inimigos`, razed: n => `Destrói ${n} edifícios inimigos`,
-    hold: n => `Segura a relíquia ${n / 60} minutos`, relicBy: (_, by) => `Toma a relíquia nos primeiros ${by / 60} minutos`, feudalBy: (_, by) => `Chega à era Feudal nos primeiros ${by / 60} minutos`, castleBy: (_, by) => `Chega à era dos Castelos nos primeiros ${by / 60} minutos`,
+    hold: n => `Segura a relíquia ${n / 60} minutos`, relicBy: (_, by) => `Toma a relíquia nos primeiros ${by / 60} minutos`, feudalBy: (_, by) => `Chega à era Feudal nos primeiros ${by / 60} minutos`, castleBy: (_, by) => `Chega à era dos Castelos nos primeiros ${by / 60} minutos`, winBy: (_, by) => `Ganha em menos de ${by / 60} minutos`,
   } satisfies Record<ChallengeId, (n: number, by: number) => string>,
   messages: 'Mensagens', say: { help: 'Ajuda!', attack: 'Ataca aqui!', coming: 'Vou a caminho', luck: 'Boa sorte!', nice: 'Boa jogada!', warn: 'Vou atacar‑te!', truce: 'Trégua?', game: 'Bom jogo!' } satisfies Record<Saying, string>,
   room: 'Sala', roomCode: 'Código da sala', shareLink: 'Partilhar link', copyLink: 'Copiar link', inviteText: (code: string): string => `Joga Três Eras comigo! Abre o link e entras logo na sala (código ${code}).`, copied: 'Link copiado, já o podes colar', notCopied: (code: string): string => `Não deu para copiar. Diz-lhes o código: ${code}`,

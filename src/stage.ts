@@ -1,6 +1,7 @@
 // Ready-made moments of a match, for the checks that need one: a big battle, a town of
 // each age. Reached only through ?scene= in the address.
 
+import { balance } from './sim/balance';
 import { kindFor } from './sim/civs';
 import { addBuilding, addUnit, footprint, isBlocked } from './sim/map';
 import type { Age, BuildingKind, GameState, UnitKind } from './sim/types';
@@ -28,6 +29,12 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     of('house')[0].hp = 1;
     for (const [i, b] of mine.filter(x => x.kind !== 'farm').entries()) if (i < 7) { const u = addUnit(s, 1, i % 2 ? 'ram' : 'knight', { x: b.at.x - 0.8, y: b.at.y + 1 }); u.order = { t: 'attack', target: b.id }; }
     const h = of('house')[0], ram = addUnit(s, 1, 'ram', { x: h.at.x - 0.6, y: h.at.y + 1 }); ram.order = { t: 'attack', target: h.id };
+  },
+  /** A cart of gold and a chest within reach of some soldiers, and the relic paying more. */
+  fortune(s) {
+    town(s, 0, 1); const b = s.players[0].base, { cart, chest, blessing } = balance.fortune;
+    s.fortune.blessed = blessing.seconds;
+    s.fortune.prizes.push({ id: s.nextId++, kind: 'cart', at: { x: b.x + 9, y: b.y + 6 }, claim: null, left: cart.lasts, way: [{ x: b.x + 9, y: b.y + 30 }] }, { id: s.nextId++, kind: 'chest', at: { x: b.x + 6, y: b.y + 9.5 }, claim: null, left: chest.lasts });
   },
   village(s) { town(s, 0, 0); }, feudal(s) { town(s, 0, 1); }, castles(s) { town(s, 0, 2); },
 };

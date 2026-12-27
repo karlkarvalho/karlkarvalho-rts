@@ -12,6 +12,7 @@ describe('what comes from outside', () => {
       { t: 'build', kind: '__proto__', at: { x: 1, y: 1 } }, { t: 'build', kind: 'house', at: { x: 1.5, y: 1 } }, { t: 'train', kind: 'constructor' }, { t: 'research', up: 'toString' }, { t: 'priority', value: 'all' }, { t: 'attack', units: [1], target: -1 }]) expect(cleanCommand(c)).toBeNull();
   });
   it('drops what an order does not have, and units named twice', () => {
+    expect(cleanCommand({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 9 })).toEqual({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 9 }); expect(cleanCommand({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 'x' })).not.toHaveProperty('prize');
     expect(cleanCommand({ t: 'move', units: [1, 1], to: { x: 1, y: 2, z: 3 }, extra: 1 })).toEqual({ t: 'move', units: [1], to: { x: 1, y: 2 } });
   });
   it('shows a name of at most sixteen letters, without what cannot be seen', () => {
