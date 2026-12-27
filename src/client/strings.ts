@@ -24,7 +24,7 @@ export const T = {
   ageOf: ['Era da Aldeia', 'Era Feudal', 'Era dos Castelos'],
   advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
   advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
-  lastAge: 'Era dos Castelos',
+  lastAge: 'Era dos Castelos', ageNeeds: (next: number, n: number): string => next === 1 ? 'Falta um Quartel' : `${n} edifícios feudais`, ageIn: (s: number): string => `${T.lack(s)} ${s} s`, lack: (n: number): string => n === 1 ? 'Falta' : 'Faltam',
   build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos',
   close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
   deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',

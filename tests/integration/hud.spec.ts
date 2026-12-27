@@ -16,6 +16,8 @@ async function open(page: Page, scene = 'match'): Promise<string[]> {
   return errors;
 }
 const step = (page: Page, n: number): Promise<void> => page.evaluate(k => window.game!.step(k), n);
+/** Steps on until the figures, brought up to date every other tick, are those of now. */
+const settle = async (page: Page, n = 1): Promise<void> => { await step(page, n); await step(page, 1); };
 const wood = (page: Page): Promise<number> => page.evaluate(() => Math.round((window.game!.state as PlayerView).me.res.wood));
 const count = (page: Page, kind: string): Promise<number> => page.evaluate(k => { const v = window.game!.state as PlayerView; return v.buildings.filter(b => b.owner === v.me.id && b.kind === k).length; }, kind);
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -164,7 +166,7 @@ test('touching a villager chooses it, and touching the ground sends it there', a
   expect(await page.evaluate(id => (window.game!.state as PlayerView).units.find(u => u.id === id)!.order.t, spot.id)).toBe('move');
 });
 
-for (const [width, height] of [[844, 390], [667, 375]]) test(`every button is big enough and none overlap at ${width}x${height}`, async ({ page }) => {
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`every button is big enough and none overlap at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);
   for (const menu of [null, 'Construir', 'Aldeões', 'Treinar']) {
@@ -176,6 +178,72 @@ for (const [width, height] of [[844, 390], [667, 375]]) test(`every button is bi
     }
     if (menu) await button(page, 'Fechar').click();
   }
+});
+
+/** What is wrong with the top bar: too small, cut, on two lines, off the screen or over something else. */
+const crammed = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const bad: string[] = [], parts = [...document.querySelectorAll<HTMLElement>('.top > :not(.gap)')].filter(e => e.offsetParent).map(e => ({ e, n: e.className, r: e.getBoundingClientRect() }));
+  for (const { e, n, r } of parts) {
+    if (e.matches('button') && (r.width < 44 || r.height < 44)) bad.push(`${n} is ${r.width}x${r.height}`);
+    if (r.left < 0 || r.right > innerWidth) bad.push(`${n} leaves the screen`);
+    if (e.matches('.age, .stock') && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight || r.height > 46)) bad.push(`${n} is cut or too tall: ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${r.height}`);
+    for (const o of parts) if (o.e !== e && Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 0 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 0) bad.push(`${n} over ${o.n}`);
+  }
+  for (const e of document.querySelectorAll<HTMLElement>('.age-name, .age small')) { const s = parseFloat(getComputedStyle(e).fontSize); if (e.offsetHeight >= 1.6 * s) bad.push(`"${e.textContent}" takes more than one line`); if (e.className && s < 13) bad.push(`the name is ${s}px`); }
+  return bad;
+});
+const filled = (page: Page): Promise<number> => page.locator('.age > i').evaluate(e => e.getBoundingClientRect().width);
+
+for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
+  test(`the last age is a plain sign on one line at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'castles');
+    await expect(page.locator('.age')).toHaveClass(/\blast\b/); expect(await filled(page)).toBe(0); expect(await crammed(page)).toEqual([]);
+    if (process.env.EVIDENCE) { await page.waitForTimeout(300); await step(page, 2); await page.screenshot({ path: `production/qa/evidence/60-ultima-era-${width}.png` }); }
+    // Reached by playing, nothing of the wait stays behind.
+    await open(page, 'feudal'); await button(page, 'Avançar para a era dos Castelos').click(); await settle(page, 99);
+    await expect(page.locator('.age')).toHaveClass(/\bgoing\b/); await expect(page.locator('.age small')).toHaveText(/^Faltam \d+ s$/); expect(await filled(page)).toBeGreaterThan(20); expect(await crammed(page)).toEqual([]);
+    if (process.env.EVIDENCE && width === 568) await page.screenshot({ path: 'production/qa/evidence/60-era-avancar-568.png' });
+    for (let i = 0; i < 20 && await page.evaluate(() => (window.game!.state as PlayerView).me.age) < 2; i++) await step(page, 100);
+    await settle(page); await expect(page.locator('.age')).toHaveClass(/\blast\b/); expect(await filled(page)).toBe(0);
+  });
+}
+
+/** Each phone, and what its notch or island keeps free at each side. */
+const PHONES = [[568, 320, 12], [667, 375, 12], [812, 375, 44], [844, 390, 12], [844, 390, 47], [874, 402, 62]] as const;
+const phone = async (page: Page, [width, height, side]: typeof PHONES[number]): Promise<void> => {
+  await page.setViewportSize({ width, height }); await page.evaluate(n => { for (const k of ['--l', '--r']) document.documentElement.style.setProperty(k, `${n}px`); }, side);
+};
+
+for (const scene of ['match', 'village', 'feudal', 'castles']) test(`the top bar fits on every phone, ${scene}`, async ({ page }) => {
+  await open(page, scene);
+  for (const p of PHONES) { await phone(page, p); expect(await crammed(page), p.join()).toEqual([]); }
+});
+
+test('the top bar holds the longest it ever has to say', async ({ page }) => {
+  await open(page);
+  for (const p of PHONES) for (const words of ['Falta um Quartel', '2 edifícios feudais', 'Faltam 30 s', 'price']) {
+    await phone(page, p);
+    await page.evaluate(n => {
+      for (const b of document.querySelectorAll('.stock b')) b.textContent = b.className === 'pop' ? '80/80' : '8888';
+      document.querySelector('.age-name')!.textContent = 'Era dos Castelos';
+      const small = document.querySelector('.age small')!, sign = (r: string) => document.querySelector(`.res-${r}`)!.previousElementSibling!.cloneNode(true);
+      small.textContent = n; if (n === 'price') small.replaceChildren('Faltam 500', sign('food'), ' 300', sign('gold'));
+    }, words);
+    expect(await crammed(page), `${p.join()}, ${words}`).toEqual([]);
+    expect(await page.locator('.top .gap').evaluate(e => e.getBoundingClientRect().width), `${p.join()}, ${words}: room to spare`).toBeGreaterThanOrEqual(6);
+  }
+});
+
+test('the age button says in short what is missing, and in full when touched', async ({ page }) => {
+  await open(page); const note = page.locator('.age small'), toast = page.locator('.toast');
+  await expect(note).toHaveText('Falta um Quartel'); await page.locator('.age').click(); await expect(toast).toHaveText('Precisas de um Quartel');
+  await open(page, 'feudal'); await button(page, 'Construir').click(); await page.locator('.card[data-kind=barracks]').click(); await step(page, 1); await button(page, 'Construir aqui').click(); await settle(page);
+  await button(page, 'Treinar').click(); await page.locator('.card[data-kind=knight]').click(); await page.locator('.card[data-kind=knight]').click(); await settle(page); await button(page, 'Fechar').click();
+  const short = await page.evaluate(() => { const { food, gold } = (window.game!.state as PlayerView).me.res; return [Math.ceil(500 - food), Math.ceil(300 - gold)].filter(n => n > 0); });
+  expect(short.length).toBeGreaterThan(0);
+  await expect(note).toHaveText(new RegExp(`^Faltam ${short.join(' ')}$`)); await expect(note.locator('.icon')).toHaveCount(short.length); expect(await crammed(page)).toEqual([]);
+  await page.locator('.age').click(); await expect(toast).toHaveText(/^Faltam \d+ de (comida|ouro)/);
 });
 
 /** The words that leave their card or button, or lie over other words of it. */
@@ -197,7 +265,7 @@ const spilled = (page: Page): Promise<string[]> => page.evaluate(() => {
   return bad;
 });
 
-for (const [width, height] of [[667, 375], [874, 402], [932, 430]]) for (const scene of ['match', 'feudal', 'castles']) test(`no words leave their card at ${width}x${height}, ${scene}`, async ({ page }) => {
+for (const [width, height] of [[568, 320], [667, 375], [874, 402], [932, 430]]) for (const scene of width === 568 ? ['match', 'feudal'] : ['match', 'feudal', 'castles']) test(`no words leave their card at ${width}x${height}, ${scene}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page, scene);
   // An iPhone with an island keeps 62 points free at each side.

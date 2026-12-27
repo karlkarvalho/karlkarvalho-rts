@@ -67,6 +67,16 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     if (v.me.ageLeft !== null) return T.advancing[next];
     return why(bad, { cost: balance.ages[next].cost, have: v.me.res, needs: next === 1 ? `um ${T.buildings.barracks}` : `${balance.castleAgeBuildings} edifícios feudais` });
   };
+  /** The line under the age's name, made again only when it differs. */
+  let noted = '';
+  const note = (key: string, kids: (string | Node)[] = [key]): void => { if (key !== noted) { noted = key; ageNote.replaceChildren(...kids); } };
+  /** What `ageWhy` says, short enough for the button: what is missing of the price is a number and its sign. */
+  const noteWhy = (bad: NonNullable<ReturnType<Session['check']>>): void => {
+    const v = s.view(), next = v.me.age + 1, { cost } = balance.ages[next];
+    if (bad !== 'resources') return note(bad === 'requirement' ? T.ageNeeds(next, balance.castleAgeBuildings) : ageWhy(bad));
+    const short = RESOURCES.map(r => [r, Math.ceil((cost[r] ?? 0) - v.me.res[r])] as const).filter(([, n]) => n > 0);
+    note(short.join(), [T.lack(short.length === 1 ? short[0][1] : 2), ...short.flatMap(([r, n]) => [` ${n}`, icon(r)])]);
+  };
   const map = createMinimap(cam, s.view().size), clock = el('b', 'clock'), scoreMine = el('span', 'mine'), scoreTheirs = el('span', 'theirs');
   const corner = el('div', 'corner', '', map.el, el('div', 'time panel', '', clock, el('span', 'scores', '', scoreMine, scoreTheirs)));
   const menuButton = button('round menu-button', T.menu, openMenu, icon('menu'));
@@ -141,9 +151,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     say(scoreMine, String(mine)); say(scoreTheirs, String(best.points)); scoreMine.style.color = me; scoreTheirs.style.color = PLAYER_COLORS[best.id]; scoreTheirs.title = names[best.id] ?? '';
     for (const { id, row, n } of rows) { const o = v.others.find(x => x.id === id); say(n, String(o ? o.score : own(v))); row.classList.toggle('out', !(o ?? v.me).alive); }
     hud.classList.toggle('watching', !v.me.alive);
-    if (v.me.age >= 2) { say(ageName, T.lastAge); say(ageNote, ''); age.className = 'age last'; age.setAttribute('aria-label', T.lastAge); }
-    else if (v.me.ageLeft !== null) { say(ageName, `${T.ageOf[next]}: ${Math.ceil(v.me.ageLeft)} s`); say(ageNote, ''); ageFill.style.width = `${100 - v.me.ageLeft / balance.ages[next].time * 100}%`; age.className = 'age going'; age.setAttribute('aria-label', T.advancing[next]); }
-    else { const bad = s.check({ t: 'advanceAge' }); ageFill.style.width = '0'; say(ageName, T.ageOf[next]); say(ageNote, bad ? ageWhy(bad) : 'Avançar'); age.className = bad ? 'age' : 'age ready'; age.setAttribute('aria-label', T.advanceTo[next]); }
+    if (v.me.age >= 2) { ageFill.style.width = '0'; say(ageName, T.lastAge); note(''); age.className = 'age last'; age.setAttribute('aria-label', T.lastAge); }
+    else if (v.me.ageLeft !== null) { say(ageName, T.ageOf[next]); note(T.ageIn(Math.ceil(v.me.ageLeft))); ageFill.style.width = `${100 - v.me.ageLeft / balance.ages[next].time * 100}%`; age.className = 'age going'; age.setAttribute('aria-label', T.advancing[next]); }
+    else { const bad = s.check({ t: 'advanceAge' }); ageFill.style.width = '0'; say(ageName, T.ageOf[next]); if (bad) noteWhy(bad); else note('Avançar'); age.className = bad ? 'age' : 'age ready'; age.setAttribute('aria-label', T.advanceTo[next]); }
     needs(); going();
   }
   /** Marks Build when food or gold has run out near every drop-off. */
