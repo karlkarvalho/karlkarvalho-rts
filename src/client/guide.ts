@@ -7,7 +7,7 @@ import type { BuildingKind, UnitKind } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
 /** What the player is being shown, in order. */
-export const LESSONS = ['villager', 'house', 'barracks', 'spearmen', 'feudal', 'relic', 'attack'] as const;
+export const LESSONS = ['villager', 'house', 'barracks', 'spearmen', 'feudal', 'relic', 'attack', 'cry'] as const;
 /** One of them. */
 export type Lesson = typeof LESSONS[number];
 /** The guide of one match. */
@@ -29,13 +29,18 @@ const LEARNT: Record<Lesson, (v: PlayerView) => boolean> = {
   feudal: v => v.me.age >= 1 || v.me.ageLeft !== null,
   relic: v => v.relic.owner === v.me.id,
   attack: v => v.me.stats.defeated + v.me.stats.razed > 0 || v.units.some(u => u.owner === v.me.id && attacking(u) && Math.hypot(u.pos.x - v.me.base.x, u.pos.y - v.me.base.y) > 14),
+  cry: v => v.me.cry.ready > 0,
 };
 
 /** Begins at the first lesson. */
 export function createGuide(): Guide {
-  let at = 0;
+  let at = 0, cried = false; // a cry leaves no trace once it has recharged
   return {
     get now() { return LESSONS[at] ?? null; },
-    look(v) { const was = at; while (at < LESSONS.length && (LEARNT[LESSONS[at]](v))) at++; return at !== was; },
+    look(v) {
+      const was = at; cried ||= LEARNT.cry(v);
+      while (at < LESSONS.length && (LESSONS[at] === 'cry' ? cried : LEARNT[LESSONS[at]](v))) at++;
+      return at !== was;
+    },
   };
 }
