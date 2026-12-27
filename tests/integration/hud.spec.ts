@@ -344,8 +344,8 @@ test('the four army buttons fit a small phone', async ({ page }) => {
       for (const a of boxes.slice(0, 4)) {
         const name = `${p.join()}${chosen ? ', chosen' : ''}: ${a.n}`;
         expect(Math.min(a.r - a.l, a.b - a.t), name).toBeGreaterThanOrEqual(44);
-        // With several kinds chosen the whole row is too wide for the smallest phone, which is not these buttons' doing.
-        if (!chosen) { expect(a.l, name).toBeGreaterThanOrEqual(side); expect(a.r, name).toBeLessThanOrEqual(width - side); expect(a.t, name).toBeGreaterThanOrEqual(8); expect(a.b, name).toBeLessThanOrEqual(height - 10); }
+        // With several kinds chosen the whole row is too wide for the smallest phone, which is not these buttons' doing. Every other phone has room.
+        if (!chosen || width > 568) { expect(a.l, name).toBeGreaterThanOrEqual(side); expect(a.r, name).toBeLessThanOrEqual(width - side); expect(a.t, name).toBeGreaterThanOrEqual(8); expect(a.b, name).toBeLessThanOrEqual(height - 10); }
         for (const b of boxes) if (a !== b) expect(Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0, `${name} over ${b.n}`).toBe(false);
       }
     }
