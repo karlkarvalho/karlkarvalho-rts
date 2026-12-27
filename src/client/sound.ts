@@ -15,7 +15,7 @@ const KEY = 'tres-eras.som', MUSIC_KEY = 'tres-eras.musica';
 const AHEAD = 0.35; // seconds of music planned in advance
 const COOL = 7; // seconds for the heat of a battle to go
 const MUSIC = 0.8, AIR = { meadow: 0.018, autumn: 0.03, snow: 0.05 } as const; // how loud the music and the wind are
-const HEAR = 22; // tiles from the middle of the screen where a sound has faded out
+export const HEAR = 22; // tiles from the middle of the screen where a sound has faded out
 const VOICES = 7, WINDOW = 0.12; // sounds that may start in so many seconds
 const LOUD = 0.5;
 const HORN = 4; // the recorded horn next to the one made in code

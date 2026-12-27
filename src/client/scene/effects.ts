@@ -1,11 +1,13 @@
 // The short-lived things of a match: arrows, stones, chips, dust, smoke, sparks, and the
-// ring where an order was given. All run on match time, so a pause stops them too.
+// rings of the orders given. All run on match time, so a pause stops them too.
 
 import * as THREE from 'three';
+import feel from '../../../data/sound_feel.json';
 import { MOUNTED } from '../assets';
 import { balance } from '../../sim/balance';
 import type { BuildingKind, GameEvent, UnitKind, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
+import { dustLeft, marchers } from '../feel';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
 import { center } from './buildings';
@@ -14,11 +16,11 @@ import { speck } from './terrain';
 import type { Drawn } from './units';
 
 const MOST = 300; // particles at once
-const FLIGHT = 13, LOB = 9; // tiles a second an arrow and a stone fly
+const FLIGHT = feel.flight.arrow, LOB = feel.flight.stone; // tiles a second an arrow and a stone fly
 const RUBBLE = 9; // seconds the remains of a building stay
-const EMBER = 0.35, SMOKE = 0.65; // share of health below which a building burns, and smokes
+const EMBER = feel.ember, SMOKE = 0.65; // share of health below which a building burns, and smokes
 
-interface Bit { p: THREE.Vector3; v: THREE.Vector3; born: number; life: number; size: number; grow: number; fall: number; css: string }
+interface Bit { p: THREE.Vector3; v: THREE.Vector3; born: number; life: number; size: number; grow: number; fall: number; css: string; /** Raised by an army on foot. */ march?: boolean }
 interface Shot { from: THREE.Vector3; to: THREE.Vector3; at: number; time: number; arc: number; stone: boolean }
 
 /** The effects of one match. */
@@ -26,6 +28,10 @@ export interface Effects {
   hear(events: readonly GameEvent[], v: PlayerView): void;
   /** Marks where an order sent the chosen. */
   mark(at: Vec, attack: boolean): void;
+  /** Rings out from where the army was called to attack, or to fall back. */
+  call(at: Vec, kind: 'attack' | 'retreat'): void;
+  /** The dust and the jolt of a charge that lands. */
+  charge(at: Vec): void;
   draw(v: PlayerView, units: readonly Drawn[], seconds: number, onScreen: (p: Vec) => boolean): void;
   dispose(): void;
 }
@@ -43,19 +49,21 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
   const ruins = new Batch(parent, a.prop('building_destroyed'), material, { shadow: true });
   const bits: Bit[] = [], shots: Shot[] = [], rings: { at: Vec; born: number; css: string; size: number; life: number }[] = [], fallen: { at: Vec; size: number; born: number }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), ahead = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
-  let now = 0, last = 0;
+  let now = 0, last = 0, marching = 0; // specks of march dust alive
   const toCamera = new THREE.Vector3().setFromMatrixColumn(cam.camera.matrixWorld, 2); // it never turns
   /** The nearer to the middle of the screen, the harder the ground shakes. */
   const quake = (at: Vec, tiles: number): void => { const near = 1 - Math.hypot(at.x - cam.center.x, at.y - cam.center.y) / 18; if (near > 0) shake(tiles * near); };
   const any = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 
-  const burst = (at: Vec, up: number, n: number, css: readonly string[], o: { speed?: number; size?: number; life?: number; fall?: number; grow?: number; wide?: number; rise?: number } = {}): void => {
+  const burst = (at: Vec, up: number, n: number, css: readonly string[], o: { speed?: number; size?: number; life?: number; fall?: number; grow?: number; wide?: number; rise?: number; march?: boolean } = {}): void => {
     for (let i = 0; i < n && bits.length < MOST; i++) {
       const t = any(0, 6.3), r = any(0, o.wide ?? 0.1), v = any(0.3, 1) * (o.speed ?? 1.5);
-      bits.push({ p: new THREE.Vector3(at.x + Math.cos(t) * r, up, at.y + Math.sin(t) * r), v: new THREE.Vector3(Math.cos(t) * v, any(0.4, 1) * (o.rise ?? o.speed ?? 1.5), Math.sin(t) * v), born: now, life: any(0.6, 1) * (o.life ?? 0.6), size: any(0.6, 1) * (o.size ?? 0.07), grow: o.grow ?? 0, fall: o.fall ?? 5, css: css[Math.floor(any(0, css.length))] });
+      bits.push({ p: new THREE.Vector3(at.x + Math.cos(t) * r, up, at.y + Math.sin(t) * r), v: new THREE.Vector3(Math.cos(t) * v, any(0.4, 1) * (o.rise ?? o.speed ?? 1.5), Math.sin(t) * v), born: now, life: any(0.6, 1) * (o.life ?? 0.6), size: any(0.6, 1) * (o.size ?? 0.07), grow: o.grow ?? 0, fall: o.fall ?? 5, css: css[Math.floor(any(0, css.length))], march: o.march });
     }
   };
   const DUST = ['#d8c29a', '#c4ab80', '#e8d8b6'], CHIPS = ['#c98d52', '#8d5a2e', '#e3b77e'], SPARKS = ['#ffe27a', '#ffcf3d', '#fff6c8'], STONE = ['#8b9099', '#a9adb5', '#6d727a'], FIRE = ['#ff8a2a', '#ffcf3d', '#ff5a2a'], SOOT = ['#4c4a4a', '#6a6767', '#3a3838'];
+  /** A ring for an order: eight at most, the oldest giving way. */
+  const order = (at: Vec, css: string, size: number, life: number, born = now): void => { rings.push({ at: { ...at }, born, css, size, life }); if (rings.length > 8) rings.shift(); };
   const height = (k: UnitKind | BuildingKind): number => k === 'castle' ? 4 : k === 'townCenter' ? 3 : k === 'tower' ? 2.4 : k === 'catapult' ? 1.3 : 0.75;
 
   return {
@@ -77,7 +85,13 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         else if (e.t === 'relic') { burst(e.at, 1.2, 30, SPARKS, { wide: 0.5, speed: 1.8, rise: 3, size: 0.09, life: 1.4, fall: 2.5 }); rings.push({ at: e.at, born: now, css: '#ffcf3d', size: balance.relic.radius, life: 1 }); }
       }
     },
-    mark(at, attack) { rings.push({ at: { ...at }, born: now, css: attack ? '#ff4a3a' : '#ffffff', size: 0.75, life: 0.55 }); if (rings.length > 8) rings.shift(); },
+    mark(at, attack) { order(at, attack ? '#ff4a3a' : '#ffffff', 0.75, 0.55); },
+    call(at, kind) {
+      const { size, life, gap } = feel.calls.ring;
+      if (kind === 'attack') order(at, '#ff4a3a', size, life);
+      else for (const after of [0, gap]) order(at, '#ffffff', size, life, now + after);
+    },
+    charge(at) { const { up, ...how } = feel.charge.burst; burst(at, up, feel.charge.dust, DUST, how); quake(at, feel.charge.shake); },
     draw(v, units, seconds, onScreen) {
       last = now; now = seconds;
       const dt = Math.max(0, Math.min(0.1, now - last)), beat = Math.floor(now * 4) !== Math.floor(last * 4);
@@ -95,6 +109,13 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
 
       // Hooves and wheels raise dust.
       if (beat && dt > 0) for (const u of units) if ((MOUNTED.has(u.unit.kind) || u.unit.kind === 'ram' || u.unit.kind === 'catapult') && u.moving && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, 0.08, 2, DUST, { wide: 0.3, speed: 0.5, size: 0.11, life: 0.8, fall: 0.3, grow: 1.4 });
+      // So does a group on foot, a quarter of them at a time.
+      if (beat && dt > 0) {
+        const onFoot = units.filter(u => u.moving && u.unit.kind !== 'villager' && !MOUNTED.has(u.unit.kind) && u.unit.kind !== 'ram' && u.unit.kind !== 'catapult');
+        const group = marchers(onFoot.map(u => ({ id: u.unit.id, at: u.at }))), { up, ...how } = feel.march_dust.speck;
+        let left = dustLeft(marching);
+        for (const u of onFoot) if (left > 0 && group.has(u.unit.id) && u.unit.id % 4 === Math.floor(now * 4) % 4) { burst(u.at, up, 1, DUST, { ...how, march: true }); left--; }
+      }
 
       // Tongues of fire on what is about to fall.
       let f = 0;
@@ -111,10 +132,11 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
       }
       finish(flames, f);
 
-      let n = 0;
+      let n = 0; marching = 0;
       for (let i = bits.length; i--;) {
         const b = bits[i], t = (now - b.born) / b.life;
         if (t >= 1 || t < 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
+        if (b.march) marching++;
         b.v.y -= b.fall * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.03) { b.p.y = 0.03; b.v.multiplyScalar(0.6); }
         const size = b.size * (1 + b.grow * t) * (t > 0.6 ? (1 - t) / 0.4 : 1);
         puff.setMatrixAt(n, m.compose(b.p, q.identity(), s.setScalar(size))); puff.setColorAt(n++, c.set(b.css));

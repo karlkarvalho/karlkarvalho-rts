@@ -8,7 +8,7 @@ import type { Assets } from '../assets';
 import { type Buildings, createBuildings } from './buildings';
 import { type CameraRig, createCamera } from './camera';
 import { daylight } from './daylight';
-import { createEffects } from './effects';
+import { createEffects, type Effects } from './effects';
 import { createFortune } from './fortune';
 import { createLiving } from './living';
 import { createMarks } from './marks';
@@ -28,6 +28,8 @@ export interface Scene {
   play(events: readonly GameEvent[]): void;
   /** Marks where an order sent the chosen. */
   mark(at: Vec, attack: boolean): void;
+  readonly call: Effects['call'];
+  readonly charge: Effects['charge'];
   /** Lets the picture run on when the match itself has ended. */
   linger(dt: number): void;
   /** Pixels drawn per CSS pixel: fewer on a phone that cannot keep up. */
@@ -102,7 +104,7 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
       renderer.render(root, camera.camera);
     },
     play(events) { units.play(events, seconds); buildings.hear(events, seconds); effects.hear(events, session.view()); },
-    mark: effects.mark,
+    mark: effects.mark, call: effects.call, charge: effects.charge,
     linger(dt) { extra += dt; },
     sharpness(n) { sharp = n; resize(); },
     resize,

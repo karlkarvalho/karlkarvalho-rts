@@ -13,7 +13,8 @@ import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
 import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
-import { createSounds } from './client/sound';
+import { createSounds, HEAR } from './client/sound';
+import { createCharges } from './client/feel';
 import { createLink } from './client/link';
 import { createDaily, type DayChallenge, dailyOf, dayOf } from './client/daily';
 import { createSkill } from './client/skill';
@@ -59,7 +60,7 @@ let again: { go(): void; left: number } | null = null; // a match about to begin
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null; charges: ReturnType<typeof createCharges> };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -238,9 +239,8 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
   const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) heard(session.me, what, POINTING.includes(what) ? at : undefined); };
-  // Task 7: scene.call(at, kind) goes here, beside the horn.
-  const horn = (kind: 'attack' | 'retreat'): void => { sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); };
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
+  const horn = (kind: 'attack' | 'retreat', at: Vec): void => { sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); scene.call(at, kind); };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, charges: createCharges(), scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -297,6 +297,8 @@ function draw(dt: number): void {
   if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; hands.cancelPlacing(); sounds.play('defeat'); screens.fallen(); }
   if (v.tick !== match.seen) {
     match.seen = v.tick; if (v.tick - noted >= BEAT || v.tick < noted) note();
+    // Once a step, as a ride is judged step by step.
+    for (const at of match.charges(v.tick * TICK, v, events)) { scene.charge(at); sounds.play('neigh', Math.max(0, 1 - Math.hypot(at.x - scene.camera.center.x, at.y - scene.camera.center.y) / HEAR)); }
     for (const a of match.aims.look(v)) if (!match.guide) { hud.toast(T.met(T.challenge[a.id](a.goal, a.by ?? 0))); sounds.play('message'); }
     if (match.guide && (match.guide.look(v) || !screens.newcomer || v.result)) { if (v.result) { match.guide = null; hud.hint(null); screens.lesson(null); } else { if (match.guide.now) sounds.play('built', 0.5); teach(match, match.guide); } }
   }
