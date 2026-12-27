@@ -11,11 +11,14 @@ test.beforeAll(async ({}, info) => {
   const port = 18080 + info.workerIndex; home = `http://localhost:${port}/`;
   server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(port), ROOT: 'dist' } });
   await new Promise<void>((done, fail) => { server.stdout!.on('data', d => { if (String(d).includes('Três Eras em')) done(); }); server.on('exit', () => fail(new Error('the server did not start'))); });
+  server.stderr!.on('data', d => { if (String(d).includes('refused')) errors.push(String(d)); });
 });
 test.afterAll(() => { server.kill(); });
 
 const errors: string[] = [];
-test.beforeEach(() => { errors.length = 0; }); test.afterEach(() => { expect(errors).toEqual([]); });
+test.beforeEach(() => { errors.length = 0; });
+// Every phone is put away after its test: left on, they fill the places one address has on the server, and the next are turned away.
+test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map(c => c.close())); expect(errors).toEqual([]); });
 /** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. */
 async function phone(browser: Browser, name: string, at = '', chosen = true): Promise<Page> {
   const c = await browser.newContext({ viewport: { width: 844, height: 390 } });

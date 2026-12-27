@@ -1,3 +1,7 @@
+Nota: esta ronda é de d0a134f. A única falha (uma partida entre os dois mais fáceis que nunca acabava) foi
+corrigida em 76b21f5; 288 partidas desse tipo acabam todas, a mais longa em 28 minutos. A ronda completa não
+foi repetida depois dessa correção, por decisão do dono.
+
 
 > tres-eras@0.1.0 sim
 > vitest run --config vitest.sim.config.ts --reporter=default load && vitest run --config vitest.sim.config.ts --reporter=default --no-file-parallelism bots ends
