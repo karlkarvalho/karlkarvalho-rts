@@ -14,6 +14,7 @@ import { stepRelic } from './relic';
 import { checkEnd } from './scoring';
 import type { Command, GameState, PlayerId, Reason } from './types';
 import { updateVision } from './vision';
+import { stepWarCry } from './warcry';
 
 const LOOK_EVERY = 5; // steps between two looks round
 
@@ -36,6 +37,7 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   stepCombat(s, stepMarches(s));
   stepHeal(s);
   separate(s);
+  stepWarCry(s);
   stepFortune(s);
   stepRelic(s);
   s.tick++;

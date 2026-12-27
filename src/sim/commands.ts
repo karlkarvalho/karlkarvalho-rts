@@ -135,6 +135,7 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       if (!count(s, p, up.at, true) || (c.up === 'gather2' && !me.upgrades.includes('gather1'))) return 'requirement';
       return price(up.cost);
     }
+    case 'warCry': return !army(s, p).length ? 'requirement' : me.cry.ready > 1e-9 ? 'notReady' : null;
     case 'resign': return null;
     default: return 'invalid';
   }
@@ -210,6 +211,14 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
     case 'advanceAge': pay(me, balance.ages[me.age + 1].cost); me.ageLeft = balance.ages[me.age + 1].time; break;
     case 'research': pay(me, balance.upgrades[c.up].cost); me.researching.push({ up: c.up, left: balance.upgrades[c.up].time }); break;
     case 'trade': pay(me, { [c.give]: balance.trade.give }); me.res.gold += balance.trade.gold; break;
+    case 'warCry': {
+      const us = army(s, p), mid = centre(us);
+      let first = us[0];
+      for (const u of us) if (dist(u.pos, mid) < dist(first.pos, mid)) first = u;
+      me.cry = { left: balance.warCry.seconds, ready: balance.warCry.cooldown };
+      s.events.push({ t: 'cry', player: p, at: { ...first.pos } });
+      break;
+    }
     case 'resign': resign(s, p); break;
   }
   return null;

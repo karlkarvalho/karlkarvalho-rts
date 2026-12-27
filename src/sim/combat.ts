@@ -11,16 +11,18 @@ import { inSight, moveToward, wayLeft } from './movement';
 import { eliminate } from './scoring';
 import type { Building, BuildingKind, Cost, EntityId, GameState, Headway, Order, PlayerId, Unit, UnitKind, Vec } from './types';
 import { RESOURCES } from './types';
+import { crying } from './warcry';
 
 const ARRIVE = 0.35;
 const NEARER = 0.1; // tiles: less than this is being jostled, not getting on
 const isUnit = (k: UnitKind | BuildingKind): k is UnitKind => k in balance.units;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** What one blow does, the smith's upgrade counted for soldiers. */
-export function damage(attacker: UnitKind | BuildingKind, target: UnitKind | BuildingKind, up: { attack: boolean }): number {
+/** What one blow does, the smith's upgrade and the war cry counted for soldiers. */
+export function damage(attacker: UnitKind | BuildingKind, target: UnitKind | BuildingKind, up: { attack: boolean; cry?: boolean }): number {
   if (!isUnit(attacker)) return (balance.buildings[attacker].damage ?? 0) * (isUnit(target) ? balance.units[target].arrowTaken ?? 1 : balance.combat.vsBuildings);
-  const a = balance.units[attacker], hit = a.damage * (up.attack && attacker !== 'villager' ? 1 + balance.upgrades.attack.bonus : 1);
+  const a = balance.units[attacker], soldier = attacker !== 'villager';
+  const hit = a.damage * (up.attack && soldier ? 1 + balance.upgrades.attack.bonus : 1) * (up.cry && soldier ? 1 + balance.warCry.damage : 1);
   if (!isUnit(target)) return hit * (a.vsBuildings ?? balance.combat.vsBuildings);
   return hit * (a.bonus?.[roleOf(target)] ?? 1) * (a.arrow ? balance.units[target].arrowTaken ?? 1 : 1);
 }
@@ -88,7 +90,7 @@ function engage(s: GameState, u: Unit, t: Target, units: Unit[], buildings: Buil
   if (gap > stats.range) { moveToward(s, u, at, stats.range * 0.95); return; }
   if (u.cooldown > 1e-9) return;
   u.cooldown = stats.interval;
-  const up = { attack: s.players[u.owner].upgrades.includes('attack') }, id = t.unit ? t.unit.id : t.building.id;
+  const me = s.players[u.owner], up = { attack: me.upgrades.includes('attack'), cry: crying(me) }, id = t.unit ? t.unit.id : t.building.id;
   const spot = t.unit ? { ...at } : { x: Math.min(t.building.at.x + balance.buildings[t.building.kind].size, Math.max(t.building.at.x, u.pos.x)), y: Math.min(t.building.at.y + balance.buildings[t.building.kind].size, Math.max(t.building.at.y, u.pos.y)) };
   strike(blows, id, damage(u.kind, t.unit ? t.unit.kind : t.building.kind, up), u.owner);
   if (stats.splash) {
