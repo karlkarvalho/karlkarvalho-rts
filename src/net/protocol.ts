@@ -90,7 +90,10 @@ export function cleanCommand(raw: unknown): Command | null {
       const units = ids(r.units); return units && { t: 'repair', building: r.building, units };
     }
     case 'train': { const kind = one(UNIT_KINDS, r.kind); return kind && { t: 'train', kind }; }
-    case 'priority': { const value = one(['balanced', ...RESOURCES] as const, r.value); return value && { t: 'priority', value }; }
+    case 'priority': {
+      if (typeof r.value === 'object') { const v = r.value as Record<string, unknown> | null; return v && isId(v.food) && isId(v.wood) && isId(v.gold) ? { t: 'priority', value: { food: v.food, wood: v.wood, gold: v.gold } } : null; }
+      const value = one(['balanced', ...RESOURCES] as const, r.value); return value && { t: 'priority', value };
+    }
     case 'research': { const up = one(UPGRADES, r.up); return up && { t: 'research', up }; }
     case 'attackNearest': case 'buildFarm': case 'advanceAge': case 'resign': return { t: r.t };
     default: return null;

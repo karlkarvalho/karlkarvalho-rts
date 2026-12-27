@@ -79,7 +79,8 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       if (popUsed(s, p) + u.pop > popCap(s, p)) return 'population';
       return price(u.cost);
     }
-    case 'priority': return c.value === 'balanced' || RESOURCES.includes(c.value) ? null : 'invalid';
+    case 'priority': if (typeof c.value === 'object') { const v = c.value, each = RESOURCES.map(r => v[r]); return each.every(n => Number.isInteger(n) && n >= 0 && n <= balance.popMax) && each.some(n => n > 0) ? null : 'invalid'; }
+      return c.value === 'balanced' || RESOURCES.includes(c.value) ? null : 'invalid';
     case 'advanceAge': {
       if (me.age >= 2 || me.ageLeft !== null) return 'alreadyDone';
       if (me.age === 0 ? !count(s, p, 'barracks', true) : feudal(s, p) < balance.castleAgeBuildings) return 'requirement';
@@ -148,7 +149,7 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       break;
     }
     case 'priority':
-      me.priority = c.value;
+      me.priority = typeof c.value === 'object' ? { ...c.value } : c.value;
       for (const u of s.units.values()) if (u.owner === p && (u.order.t === 'gather' || u.order.t === 'deliver')) u.order.manual = undefined;
       break;
     case 'advanceAge': pay(me, balance.ages[me.age + 1].cost); me.ageLeft = balance.ages[me.age + 1].time; break;

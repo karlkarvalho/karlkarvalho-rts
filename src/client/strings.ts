@@ -41,7 +41,7 @@ export const T = {
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
   popMax: 'Chegaste ao máximo de população', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
   done: 'Feito', underway: 'Em curso',
-  priority: { title: 'O que apanhar primeiro', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro' },
+  priority: { title: 'Quantos aldeões apanham cada coisa', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro', more: (what: string): string => `Mais um aldeão: ${what}`, less: (what: string): string => `Menos um aldeão: ${what}`, now: (n: number): string => `agora ${n}` },
   repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
   needFarms: 'Falta comida por perto: constrói quintas', needGold: 'Sem ouro por perto: constrói um Armazém junto a uma mina',
   underAttack: 'Estás a ser atacado', twoMinutes: 'Faltam 2 minutos: ganha quem tiver mais pontos',

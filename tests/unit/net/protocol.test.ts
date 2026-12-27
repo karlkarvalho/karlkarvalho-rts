@@ -5,7 +5,7 @@ import { cleanCommand } from '../../../src/net/protocol';
 describe('what comes from outside', () => {
   it('keeps every kind of order as it was given', () => {
     for (const c of [{ t: 'move', units: [1, 2], to: { x: 3.5, y: 4 } }, { t: 'attack', units: [1], target: 9 }, { t: 'gather', units: [4], node: 7 }, { t: 'build', kind: 'house', at: { x: 3, y: 4 } },
-      { t: 'cancelBuild', building: 3 }, { t: 'repair', building: 3 }, { t: 'repair', building: 3, units: [4, 5] }, { t: 'train', kind: 'knight' }, { t: 'priority', value: 'gold' }, { t: 'research', up: 'attack' }, { t: 'attackNearest' }, { t: 'buildFarm' }, { t: 'advanceAge' }, { t: 'resign' }]) expect(cleanCommand(c)).toEqual(c);
+      { t: 'cancelBuild', building: 3 }, { t: 'repair', building: 3 }, { t: 'repair', building: 3, units: [4, 5] }, { t: 'train', kind: 'knight' }, { t: 'priority', value: 'gold' }, { t: 'priority', value: { food: 3, wood: 0, gold: 2 } }, { t: 'research', up: 'attack' }, { t: 'attackNearest' }, { t: 'buildFarm' }, { t: 'advanceAge' }, { t: 'resign' }]) expect(cleanCommand(c)).toEqual(c);
   });
   it('refuses what is not an order', () => {
     for (const c of [null, 3, 'move', [], {}, { t: 'win' }, { t: 'move', units: [], to: { x: 1, y: 1 } }, { t: 'move', units: ['1'], to: { x: 1, y: 1 } }, { t: 'move', units: [1], to: null }, { t: 'move', units: [1], to: { x: NaN, y: 1 } }, { t: 'move', units: Array.from({ length: 5000 }, (_, i) => i), to: { x: 1, y: 1 } },
@@ -13,6 +13,7 @@ describe('what comes from outside', () => {
   });
   it('drops what an order does not have, and units named twice', () => {
     expect(cleanCommand({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 9 })).toEqual({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 9 }); expect(cleanCommand({ t: 'move', units: [1], to: { x: 1, y: 2 }, prize: 'x' })).not.toHaveProperty('prize');
+    expect(cleanCommand({ t: 'priority', value: { food: 1, wood: 2, gold: 3, stone: 4 } })).toEqual({ t: 'priority', value: { food: 1, wood: 2, gold: 3 } }); expect(cleanCommand({ t: 'priority', value: { food: 1, wood: 2 } })).toBeNull(); expect(cleanCommand({ t: 'priority', value: null })).toBeNull();
     expect(cleanCommand({ t: 'move', units: [1, 1], to: { x: 1, y: 2, z: 3 }, extra: 1 })).toEqual({ t: 'move', units: [1], to: { x: 1, y: 2 } });
   });
   it('shows a name of at most sixteen letters, without what cannot be seen', () => {

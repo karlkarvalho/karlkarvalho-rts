@@ -37,7 +37,8 @@ export function dropOffs(s: GameState, p: number): Building[] {
 /** How many of `n` villagers a priority wants on each resource; always adds up to n. */
 export function gatherTargets(priority: Priority, n: number): Record<Resource, number> {
   const g = balance.gather;
-  const share = (r: Resource): number => priority === 'balanced' ? g.balanced[r] : r === priority ? g.focus : g.other;
+  const sum = typeof priority === 'object' ? priority.food + priority.wood + priority.gold : 0;
+  const share = (r: Resource): number => typeof priority === 'object' ? priority[r] / sum : priority === 'balanced' ? g.balanced[r] : r === priority ? g.focus : g.other;
   const out = { food: 0, wood: 0, gold: 0 };
   let left = n;
   for (const r of RESOURCES) left -= out[r] = Math.floor(share(r) * n + 1e-9);

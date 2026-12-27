@@ -35,6 +35,8 @@ const ICONS = {
   close: '<path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
   check: '<path d="m4.500 12.500 5 5 10-11" stroke="currentColor" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
   menu: '<path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/>',
+  minus: '<path d="M5 12h14" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/>',
+  plus: '<path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/>',
   balance: '<path d="M12 4v16M7 20h10M4 8h16" stroke="#e3b77e" stroke-width="2.200" stroke-linecap="round"/><path d="M1.500 14.500 5 8l3.500 6.500a3.600 3.600 0 0 1-7 0ZM15.500 14.500 19 8l3.500 6.500a3.600 3.600 0 0 1-7 0Z" fill="#ffcf3d"/>',
   alarm: '<path d="M12 2.500 22.500 21h-21Z" fill="#fff"/><path d="M12 9v5.500" stroke="#c0392b" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="17.800" r="1.500" fill="#c0392b"/>',
   sound: '<path d="M3 9.500h4l5-4.500v14l-5-4.500H3Z" fill="currentColor"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18 5.500a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linecap="round"/>',

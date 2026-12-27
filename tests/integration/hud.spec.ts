@@ -95,11 +95,27 @@ test('what cannot be had is dimmed and says what is missing', async ({ page }) =
   await expect(button(page, /^Castelo/)).toContainText('Era dos Castelos');
 });
 
-test('villagers can be told what to favour', async ({ page }) => {
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`villagers are shared out one by one between food, wood and gold at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await open(page);
-  await button(page, 'Aldeões').click();
-  await button(page, 'Ouro').click();
-  expect(await page.evaluate(() => (window.game!.state as PlayerView).me.priority)).toBe('gold');
+  await button(page, 'Aldeões').click(); await step(page, 1);
+  const split = (): Promise<unknown> => page.evaluate(() => (window.game!.state as PlayerView).me.priority), shown = (): Promise<string[]> => page.locator('.share b').allTextContents();
+  expect(await split()).toBe('balanced'); await expect(button(page, 'Equilibrado')).toHaveAttribute('aria-pressed', 'true');
+  expect(await shown()).toEqual(['2', '2', '1']);
+  const sheet = (await page.locator('.sheet').boundingBox())!;
+  for (const b of await page.locator('.share button').all()) { const r = (await b.boundingBox())!; expect(r.width).toBeGreaterThanOrEqual(44); expect(r.height).toBeGreaterThanOrEqual(44); expect(r.x + r.width).toBeLessThanOrEqual(sheet.x + sheet.width); }
+  await button(page, 'Mais um aldeão: Madeira').click(); await step(page, 1);
+  expect(await split()).toEqual({ food: 1, wood: 3, gold: 1 });
+  await button(page, 'Menos um aldeão: Ouro').click(); await step(page, 1);
+  expect(await split()).toEqual({ food: 2, wood: 3, gold: 0 }); expect(await shown()).toEqual(['2', '3', '0']);
+  await expect(button(page, 'Menos um aldeão: Ouro')).toBeDisabled(); await expect(button(page, 'Equilibrado')).toHaveAttribute('aria-pressed', 'false');
+  await step(page, 40);
+  expect(await page.evaluate(() => { const v = window.game!.state as PlayerView, trees = new Set(v.nodes.filter(n => n.kind === 'tree').map(n => n.id)); return v.units.filter(u => u.owner === v.me.id && u.order.t === 'gather' && trees.has(u.order.node)).length; })).toBe(3);
+  if (process.env.EVIDENCE) await page.screenshot({ path: `production/qa/evidence/51-dividir-aldeoes-${width}.png` });
+  const more = (await button(page, 'Mais um aldeão: Madeira').boundingBox())!; // held down, it goes on
+  await page.mouse.move(more.x + 20, more.y + 20); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
+  expect(await split()).toEqual({ food: 0, wood: 5, gold: 0 });
+  await button(page, 'Equilibrado').click(); expect(await split()).toBe('balanced');
   await button(page, /^Aldeão/).click(); await step(page, 1);
   expect(await page.evaluate(() => (window.game!.state as PlayerView).pop)).toBe(6);
 });

@@ -3,7 +3,7 @@ import { balance, TICK } from '../../../src/sim/balance';
 import { assignIdle, canAfford, gatherTargets, stepEconomy, workOf } from '../../../src/sim/economy';
 import { addBuilding, addUnit } from '../../../src/sim/map';
 import { separate } from '../../../src/sim/movement';
-import type { GameState, NodeKind, Vec } from '../../../src/sim/types';
+import type { GameState, NodeKind, Priority, Vec } from '../../../src/sim/types';
 import { arena, unitsOf } from './helpers';
 
 function node(s: GameState, kind: NodeKind, at: Vec, left = 1000): number {
@@ -53,7 +53,7 @@ describe('gathering', () => {
 });
 
 describe('sharing out the work', () => {
-  function village(priority: 'balanced' | 'wood'): Record<string, number> {
+  function village(priority: Priority): Record<string, number> {
     const s = arena();
     addBuilding(s, 0, 'townCenter', { x: 20, y: 20 });
     for (let i = 0; i < 12; i++) { node(s, 'bush', { x: 14 + i, y: 14 }); node(s, 'tree', { x: 14 + i, y: 30 }); }
@@ -67,6 +67,13 @@ describe('sharing out the work', () => {
   }
   it('splits 20 villagers 9/7/4 when balanced', () => expect(village('balanced')).toEqual({ food: 9, wood: 7, gold: 4 }));
   it('splits 20 villagers 14/3/3 when wood comes first', () => expect(village('wood')).toEqual({ food: 3, wood: 14, gold: 3 }));
+
+  it.each([{ food: 10, wood: 6, gold: 4 }, { food: 0, wood: 1, gold: 19 }, { food: 20, wood: 0, gold: 0 }])('puts exactly as many on each as the player asked: %j', split => expect(village(split)).toEqual(split));
+  it('keeps the same shares when there are more or fewer villagers than were shared out', () => {
+    expect(gatherTargets({ food: 5, wood: 3, gold: 2 }, 20)).toEqual({ food: 10, wood: 6, gold: 4 });
+    expect(gatherTargets({ food: 4, wood: 0, gold: 0 }, 5)).toEqual({ food: 5, wood: 0, gold: 0 });
+    for (let n = 0; n < 40; n++) { const t = gatherTargets({ food: 7, wood: 1, gold: 5 }, n); expect(t.food + t.wood + t.gold).toBe(n); }
+  });
 
   it('always adds up to every villager', () => {
     for (let n = 0; n < 40; n++) for (const p of ['balanced', 'food', 'wood', 'gold'] as const) {

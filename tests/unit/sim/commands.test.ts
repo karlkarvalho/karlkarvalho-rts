@@ -33,6 +33,7 @@ describe('applyCommand', () => {
       [{ t: 'cancelBuild', building: tc[0].id }, 'alreadyDone'],
       [{ t: 'repair', building: tc[0].id }, 'alreadyDone'],
       [{ t: 'priority', value: 'stone' as never }, 'invalid'],
+      [{ t: 'priority', value: { food: 0, wood: 0, gold: 0 } }, 'invalid'], [{ t: 'priority', value: { food: -1, wood: 5, gold: 0 } }, 'invalid'], [{ t: 'priority', value: { food: 1.5, wood: 5, gold: 0 } }, 'invalid'], [{ t: 'priority', value: { food: 1e9, wood: 5, gold: 0 } }, 'invalid'],
       [{ t: 'train', kind: 'dragon' as never }, 'invalid'],
       [{ t: 'research', up: 'laser' as never }, 'invalid'],
       [{ t: 'nonsense' } as never, 'invalid'],

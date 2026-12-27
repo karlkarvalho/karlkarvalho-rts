@@ -3,11 +3,13 @@
 
 import { balance } from '../../sim/balance';
 import { roleOf, trainable } from '../../sim/civs';
-import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Priority, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
+import { gatherTargets } from '../../sim/economy';
+import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Resource, RESOURCES, type Split, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
 import type { Session } from '../../session/session';
 import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
 import { refusal } from '../refusal';
+import { shiftOne } from '../sharing';
 import { T, why } from '../strings';
 import { card, type Card } from './card';
 import { button, el, icon, say } from './dom';
@@ -67,22 +69,45 @@ export function trainMenu(h: MenuHost): Menu {
   return { title: T.train, body: el('div', 'cards', '', ...all.map(a => a.card.el)), update() { for (const a of all) a.update(); } };
 }
 
-/** More villagers, and what they should gather first. */
+/** A button that goes on while it is held down. */
+function holding(cls: string, label: string, act: () => void, ...kids: Node[]): HTMLButtonElement {
+  let timer = 0, went = false;
+  const stop = (): void => clearTimeout(timer), again = (): void => { if (b.disabled || !b.isConnected) return; went = true; act(); timer = window.setTimeout(again, 130); };
+  const b = button(cls, label, () => { if (!went) act(); went = false; }, ...kids);
+  b.addEventListener('pointerdown', () => { stop(); went = false; timer = window.setTimeout(again, 450); });
+  for (const e of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(e, stop);
+  return b;
+}
+
+/** More villagers, and how many of them gather each thing. */
 export function villagerMenu(h: MenuHost): Menu {
-  const more = unitCard(h, 'villager'), choices = new Map<Priority, HTMLButtonElement>(), numbers = new Map<Priority, HTMLElement>();
+  const more = unitCard(h, 'villager'), shares = new Map<Resource, { want: HTMLElement; now: HTMLElement; less: HTMLButtonElement; plus: HTMLButtonElement }>();
   const row = el('div', 'choices'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', T.priority.title);
-  for (const p of ['balanced', 'food', 'wood', 'gold'] as const) {
-    const n = el('small'), b = button('choice', T.priority[p], () => { send(h, { t: 'priority', value: p }, T.priority[p]); this_.update(); }, icon(p === 'balanced' ? 'balance' : p), el('span', '', T.priority[p]), n);
-    choices.set(p, b); numbers.set(p, n); row.append(b);
+  let lately: Resource[] = [];
+  /** How many the player wants on each, out of all there are. */
+  const wants = (): Split => { const v = h.s.view(); return gatherTargets(v.me.priority, v.units.filter(u => u.owner === v.me.id && u.kind === 'villager').length); };
+  const even = button('choice', T.priority.balanced, () => { lately = []; send(h, { t: 'priority', value: 'balanced' }, T.priority.balanced); this_.update(); }, icon('balance'), el('span', '', T.priority.balanced));
+  row.append(even);
+  for (const r of RESOURCES) {
+    const move = (by: 1 | -1): void => {
+      const value = shiftOne(wants(), r, by, lately); if (!value) return;
+      lately = [r, ...lately.filter(x => x !== r)]; send(h, { t: 'priority', value }, T.priority[r]); this_.update();
+    };
+    const want = el('b'), now = el('small'), less = holding('step', T.priority.less(T.priority[r]), () => move(-1), icon('minus')), plus = holding('step', T.priority.more(T.priority[r]), () => move(1), icon('plus'));
+    const box = el('div', 'share', '', el('span', 'what', '', icon(r), want), now, el('div', 'steps', '', less, plus));
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', T.priority[r]);
+    shares.set(r, { want, now, less, plus }); row.append(box);
   }
   const this_: Menu = {
     title: T.villagers, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
     update() {
       more.update();
-      const v = h.s.view(), kinds = new Map(v.nodes.map(n => [n.id, n.kind])), at = { food: 0, wood: 0, gold: 0 };
+      const v = h.s.view(), kinds = new Map(v.nodes.map(n => [n.id, n.kind])), at = { food: 0, wood: 0, gold: 0 }, want = wants(), all = want.food + want.wood + want.gold;
       for (const u of v.units) if (u.owner === v.me.id && u.kind === 'villager' && u.order.t === 'gather') { const k = kinds.get(u.order.node); at[k === 'tree' ? 'wood' : k === 'mine' ? 'gold' : 'food']++; }
       else if (u.owner === v.me.id && u.order.t === 'deliver' && u.carry) at[u.carry.res]++;
-      for (const [p, b] of choices) { b.setAttribute('aria-pressed', String(v.me.priority === p)); say(numbers.get(p)!, p === 'balanced' ? '' : String(at[p])); }
+      even.setAttribute('aria-pressed', String(v.me.priority === 'balanced'));
+      // Some may be building or fleeing, or find nothing to gather: then it says how many are there now.
+      for (const [r, s] of shares) { say(s.want, String(want[r])); say(s.now, at[r] === want[r] ? T.priority[r] : T.priority.now(at[r])); s.less.disabled = want[r] === 0; s.plus.disabled = want[r] === all; }
     },
   };
   return this_;

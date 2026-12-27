@@ -20,7 +20,9 @@ export const BUILDING_KINDS: readonly BuildingKind[] = ['townCenter', 'house', '
 export type NodeKind = 'bush' | 'tree' | 'mine';
 export type Upgrade = 'attack' | 'health' | 'gather1' | 'gather2';
 export const UPGRADES: readonly Upgrade[] = ['attack', 'health', 'gather1', 'gather2'];
-export type Priority = 'balanced' | Resource;
+export type Priority = 'balanced' | Resource | Split;
+/** How many villagers the player wants on each resource; with more or fewer of them, the shares stay the same. */
+export type Split = Record<Resource, number>;
 
 /** A point in tiles: x to the right, y down. */
 export interface Vec { x: number; y: number }

@@ -102,7 +102,9 @@ Telemóvel deitado [D], com esta disposição, aprovada em esboço:
 - Tocar no mini-mapa salta para lá. Um ataque à base mostra um alerta que leva ao local.
 - **Construir:** abre a lista; escolhe-se, arrasta-se a sombra e confirma-se. Verde é
   válido, vermelho não. Os aldeões livres mais próximos vão construir.
-- **Aldeões:** treinar mais e escolher a prioridade: Equilibrado, Comida, Madeira ou Ouro.
+- **Aldeões:** treinar mais e dizer quantos apanham comida, madeira e ouro, com − e + em cada um
+  (premido, continua). Um a mais num lado sai de onde houver mais, sem mexer no último que o jogador
+  acertou. "Equilibrado" reparte sozinho. Quem chega depois segue a mesma repartição.
 - **Treinar:** mostra as tropas disponíveis, custo e o que cada uma vence. Escolhe o
   edifício livre certo sem obrigar a procurá-lo.
 - Opções sem recursos ou era suficientes ficam apagadas e dizem o que falta.
@@ -130,9 +132,9 @@ quintas não. Cada quinta ocupa um aldeão. Tocar em "Quinta" mostra-a num lugar
 Centro da Vila ou do Armazém mais próximo; arrasta-se e confirma-se como os outros edifícios. Sem arbustos nem quintas livres, os
 aldeões da comida passam para a madeira e o botão Construir assinala que faltam quintas.
 
-**Trabalho automático:** um aldeão sem tarefa vai para o recurso da prioridade escolhida.
-"Equilibrado" aponta para 45% comida, 35% madeira e 20% ouro. Mudar a prioridade reparte
-70% para o recurso escolhido e 15% para cada um dos outros. Sob ataque, os aldeões fogem
+**Trabalho automático:** um aldeão sem tarefa vai para onde falte gente, segundo a repartição escolhida.
+"Equilibrado" aponta para 45% comida, 35% madeira e 20% ouro. Os adversários do
+computador escolhem antes um recurso: 70% para esse e 15% para cada um dos outros. Sob ataque, os aldeões fogem
 para o Centro da Vila e voltam ao trabalho 5 segundos após o perigo passar.
 
 **Início:** Centro da Vila, 5 aldeões, 200 comida, 200 madeira, 0 ouro.
