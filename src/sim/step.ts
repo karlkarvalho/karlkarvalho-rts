@@ -32,8 +32,7 @@ export function step(s: GameState, commands: { player: PlayerId; command: Comman
   stepProduction(s);
   stepConstruction(s);
   stepEconomy(s);
-  stepMarches(s);
-  stepCombat(s);
+  stepCombat(s, stepMarches(s));
   separate(s);
   stepFortune(s);
   stepRelic(s);

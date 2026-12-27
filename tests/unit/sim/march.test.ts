@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { balance, TICK } from '../../../src/sim/balance';
 import { roleOf } from '../../../src/sim/civs';
-import { placeBuilding } from '../../../src/sim/construction';
+import { placeBuilding, removeBuilding } from '../../../src/sim/construction';
 import { spotOf } from '../../../src/sim/formation';
-import { addUnit } from '../../../src/sim/map';
+import { addUnit, middle } from '../../../src/sim/map';
 import { placeOf, startMarch } from '../../../src/sim/march';
 import { invalidatePaths } from '../../../src/sim/movement';
 import { eliminate } from '../../../src/sim/scoring';
 import { step } from '../../../src/sim/step';
-import type { GameState, March, PlayerId, Unit, UnitKind, Vec } from '../../../src/sim/types';
+import type { Building, GameState, March, PlayerId, Unit, UnitKind, Vec } from '../../../src/sim/types';
 import { arena, rich, snapshot, unitsOf } from './helpers';
 
 const KINDS: UnitKind[] = ['spearman', 'archer', 'knight', 'ram', 'catapult'];
@@ -211,6 +211,133 @@ describe('a march', () => {
 
   it('is the same match from the same orders', () => {
     const play = (): string => { const s = arena(); startMarch(s, army(s, 0, { x: 10, y: 10 }, USUAL), { x: 50, y: 50 }, 'stand', { muster: true }); startMarch(s, army(s, 1, { x: 50, y: 12 }, USUAL), { x: 12, y: 50 }, 'stand'); run(s, 20); return snapshot(s); };
+    expect(play()).toBe(play());
+  });
+});
+
+/** Enemies in a file across the way, who stay where they are; tough ones outlast the test. */
+const foes = (s: GameState, at: Vec, n: number, hp?: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = addUnit(s, 1, 'spearman', { x: at.x, y: at.y + i - (n - 1) / 2 }); if (hp) u.hp = hp; return u; });
+/** Whether one of these struck a blow in the last step. */
+const struck = (s: GameState, us: Unit[]): boolean => s.events.some(e => (e.t === 'hit' || e.t === 'shot') && us.some(u => u.id === e.entity));
+const baseOf = (s: GameState, p: PlayerId): Building => [...s.buildings.values()].find(b => b.kind === 'townCenter' && b.owner === p)!;
+/** A point so many tiles from a base, on the side of the middle of the map. */
+const before = (s: GameState, at: Vec, far: number): Vec => { const c = { x: s.size / 2, y: s.size / 2 }, d = dist(at, c); return { x: at.x + (c.x - at.x) / d * far, y: at.y + (c.y - at.y) / d * far }; };
+const house = (s: GameState, at: Vec): Building => { rich(s, 1); const b = placeBuilding(s, 1, 'house', at); b.progress = 1; b.hp = balance.buildings.house.hp; return b; };
+
+describe('a march that attacks', () => {
+  it('fights what it meets and then goes on', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), them = foes(s, { x: 30, y: 30 }, 4), m = startMarch(s, us, { x: 55, y: 30 }, 'base')!;
+    run(s, 40, () => m.phase === 'fight'); expect(m.phase).toBe('fight');
+    const held = { ...m.guide };
+    run(s, 40, () => them.every(u => !s.units.has(u.id))); expect(unitsOf(s, 1)).toHaveLength(0); expect(m.guide).toEqual(held);
+    run(s, 1.8); expect(m.guide).toEqual(held); expect(m.phase).toBe('fight'); // a moment of calm first
+    run(s, 0.4); expect(m.phase).toBe('march');
+    run(s, 9); expect(m.guide.x).toBeGreaterThan(held.x + 0.5);
+    run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0); expect(dist(m.guide, m.goal)).toBeGreaterThan(9.5);
+  });
+
+  it('falls in again after a fight', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL); foes(s, { x: 25, y: 30 }, 4);
+    const m = startMarch(s, us, { x: 60, y: 30 }, 'base')!;
+    run(s, 40, () => m.phase === 'fight'); expect(m.phase).toBe('fight'); run(s, 40, () => m.phase === 'march'); expect(m.phase).toBe('march');
+    run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0);
+    const left = us.filter(u => s.units.has(u.id)); expect(left.length).toBeGreaterThan(15);
+    for (const u of left) expect(dist(u.pos, m.guide)).toBeLessThanOrEqual(6);
+  });
+
+  it('hits back in the very step it would today', () => {
+    for (const muster of [false, true]) {
+      const first = (marching: boolean): number => {
+        const s = arena(), us = army(s, 0, { x: 20, y: 30 }, USUAL), archer = us.find(u => u.kind === 'archer')!, goal = { x: 55, y: 30 };
+        if (marching) startMarch(s, us, goal, 'base', { muster }); else for (const u of us) u.order = { t: 'attackMove', to: goal };
+        addUnit(s, 1, 'spearman', { x: archer.pos.x + 0.6, y: archer.pos.y });
+        return run(s, 5, () => struck(s, [archer]));
+      };
+      expect(first(true)).toBe(first(false)); expect(first(true)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('an archer at the back who sees nothing walks up until it has someone in reach', () => {
+    const s = arena(), front = [-1, 0, 1].map(y => addUnit(s, 0, 'spearman', { x: 30, y: 30 + y })), archer = addUnit(s, 0, 'archer', { x: 22, y: 30 });
+    const [foe] = foes(s, { x: 31, y: 30 }, 1, 1e5); for (const u of front) u.hp = 1e5;
+    startMarch(s, [...front, archer], { x: 55, y: 30 }, 'base'); expect(dist(archer.pos, foe.pos)).toBe(9);
+    let still = 0, was = { ...archer.pos };
+    const took = run(s, 10, () => { still = dist(archer.pos, was) > 0.01 || !s.tick ? 0 : still + TICK; was = { ...archer.pos }; expect(still).toBeLessThan(2); return struck(s, [archer]); });
+    expect(took).toBeLessThan(5); expect(dist(archer.pos, foe.pos)).toBeLessThanOrEqual(5.1);
+  });
+
+  it('goes for whom it beats among those the others see', () => {
+    const s = arena(), front = [-2, 0, 2].map(y => addUnit(s, 0, 'archer', { x: 30, y: 30 + y })), back = addUnit(s, 0, 'spearman', { x: 22, y: 30 });
+    const knight = addUnit(s, 1, 'knight', { x: 32, y: 36 }), archer = addUnit(s, 1, 'archer', { x: 32, y: 26 });
+    for (const u of [...front, knight, archer]) u.hp = 1e5;
+    for (const u of [knight, archer]) u.order = { t: 'move', to: { ...u.pos } };
+    startMarch(s, [...front, back], { x: 55, y: 30 }, 'base'); run(s, 1);
+    expect(back.pos.y).toBeGreaterThan(30.1); expect(back.pos.x).toBeGreaterThan(22.5);
+  });
+
+  it('nobody walks on to the goal alone while the front fights', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), them = foes(s, { x: 30, y: 30 }, 4, 1e5), m = startMarch(s, us, { x: 55, y: 30 }, 'base')!;
+    run(s, 40, () => m.phase === 'fight');
+    for (let i = 0; i < 300; i++) {
+      step(s, []); expect(m.phase).toBe('fight');
+      const x = mean(them.map(u => u.pos.x)); for (const u of us) expect(u.pos.x).toBeLessThanOrEqual(x + 8);
+    }
+    const busy = us.filter(u => s.units.has(u.id)); for (const u of busy) expect(Math.min(...them.map(e => dist(e.pos, u.pos)))).toBeLessThanOrEqual(balance.units[u.kind].vision);
+  });
+
+  it('breaks up 10 tiles from the enemy Town Centre and attacks it', () => {
+    const s = arena({ keepBases: true }), tc = baseOf(s, 1), goal = middle(tc), us = army(s, 0, before(s, goal, 25), USUAL), m = startMarch(s, us, goal, 'base')!, hp = tc.hp;
+    run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0);
+    expect(dist(m.guide, goal)).toBeLessThanOrEqual(10); expect(dist(m.guide, goal)).toBeGreaterThan(9.5);
+    for (const u of us) expect(u.order).toEqual({ t: 'attackMove', to: goal });
+    run(s, 15); expect(tc.hp).toBeLessThan(hp);
+  });
+
+  it('goes and sees when the Town Centre fell on the way', () => {
+    const s = arena({ teams: [0, 1, 2], keepBases: true }), tc = baseOf(s, 1), goal = middle(tc), us = army(s, 0, before(s, goal, 25), USUAL);
+    startMarch(s, us, goal, 'base'); run(s, 5); expect(s.marches.size).toBe(1);
+    eliminate(s, 1, 2); expect(s.buildings.has(tc.id)).toBe(false);
+    run(s, 90, allIdle(us)); expect(us.map(u => u.order.t).filter(t => t !== 'idle')).toEqual([]); expect(s.marches.size).toBe(0);
+    for (const u of us) expect(dist(u.pos, goal)).toBeLessThan(4);
+  });
+
+  it('on a building: breaks up 10 tiles away with the order to attack it', () => {
+    const s = arena(), home = house(s, { x: 45, y: 29 }), goal = middle(home), us = army(s, 0, { x: 15, y: 30 }, USUAL), m = startMarch(s, us, goal, 'target', { target: home.id })!;
+    run(s, 60, () => !s.marches.size); expect(s.marches.size).toBe(0); expect(dist(m.guide, goal)).toBeLessThanOrEqual(10); expect(dist(m.guide, goal)).toBeGreaterThan(9.5);
+    for (const u of us) expect(u.order).toEqual({ t: 'attack', target: home.id });
+    run(s, 60, () => !s.buildings.has(home.id)); expect(s.buildings.has(home.id)).toBe(false);
+  });
+
+  it('on a building that falls first: attacks its way to the place', () => {
+    const s = arena(), home = house(s, { x: 45, y: 29 }), goal = middle(home), us = army(s, 0, { x: 15, y: 30 }, USUAL), m = startMarch(s, us, goal, 'target', { target: home.id })!;
+    run(s, 3); removeBuilding(s, home); step(s, []);
+    expect(m.end).toBe('base'); expect(m.goal).toEqual(goal); for (const u of us) expect(u.order).toMatchObject({ t: 'march', end: 'base' });
+    const [foe] = foes(s, { x: 46, y: 30 }, 1);
+    run(s, 60, () => !s.marches.size); for (const u of us) expect(u.order).toEqual({ t: 'attackMove', to: goal });
+    run(s, 60, allIdle(us)); expect(s.units.has(foe.id)).toBe(false);
+    for (const u of us) expect(dist(u.pos, goal)).toBeLessThan(4);
+  });
+
+  it('breaks up where it is when the guide can get no further', () => {
+    const s = arena(), us = army(s, 0, { x: 20, y: 30 }, [6]), far = addUnit(s, 0, 'spearman', { x: 20, y: 40 });
+    shut(s, [...Array.from({ length: s.size }, (_, y) => ({ x: 30, y }))]);
+    startMarch(s, [...us, far], { x: 55, y: 30 }, 'base');
+    run(s, 40, () => !s.marches.size); expect(s.marches.size).toBe(0);
+    for (const u of [...us, far]) expect(u.order.t).not.toBe('march');
+  });
+
+  it('a march that only moves does not stop to fight', () => {
+    const s = arena(), us = army(s, 0, { x: 10, y: 30 }, USUAL), goal = { x: 55, y: 30 }; foes(s, { x: 30, y: 30 }, 4); for (const u of us) u.hp = 1e5;
+    const m = startMarch(s, us, goal, 'stand')!; run(s, 3);
+    while (!m.arrived && s.tick < 900) {
+      const was = { ...m.guide }; step(s, []);
+      expect(struck(s, us)).toBe(false); expect(m.phase).toBe('march'); if (!m.arrived) expect(m.guide).not.toEqual(was);
+    }
+    expect(m.arrived).toBe(true);
+  });
+
+  it('is the same fight from the same orders', () => {
+    const play = (): string => { const s = arena(); startMarch(s, army(s, 0, { x: 12, y: 30 }, USUAL), { x: 55, y: 30 }, 'base', { muster: true }); startMarch(s, army(s, 1, { x: 50, y: 30 }, USUAL), { x: 5, y: 30 }, 'base'); run(s, 40); return snapshot(s); };
     expect(play()).toBe(play());
   });
 });

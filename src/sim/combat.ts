@@ -6,7 +6,7 @@ import { roleOf } from './civs';
 import { removeBuilding } from './construction';
 import { gapTo } from './economy';
 import { middle } from './map';
-import { keepPlace } from './march';
+import { keepPlace, type Seen } from './march';
 import { moveToward } from './movement';
 import { eliminate } from './scoring';
 import type { Building, BuildingKind, Cost, EntityId, GameState, PlayerId, Unit, UnitKind, Vec } from './types';
@@ -30,12 +30,12 @@ export function sum(c: Cost): number { return RESOURCES.reduce((n, r) => n + (c[
 type Target = { unit: Unit; building?: undefined } | { unit?: undefined; building: Building };
 type Blows = Map<EntityId, { amount: number; by: PlayerId }>;
 
-/** One step of all fighting and marching. */
-export function stepCombat(s: GameState): void {
+/** One step of all fighting and marching; `sights` is what each march has in sight, from stepMarches. */
+export function stepCombat(s: GameState, sights: Map<number, Seen> = new Map()): void {
   const blows: Blows = new Map(), units = [...s.units.values()], buildings = [...s.buildings.values()];
   for (const u of units) {
     u.cooldown = Math.max(0, u.cooldown - TICK);
-    act(s, u, units, buildings, blows);
+    act(s, u, units, buildings, blows, sights);
   }
   for (const b of buildings) {
     const range = balance.buildings[b.kind].range;
@@ -58,14 +58,14 @@ function strike(blows: Blows, id: EntityId, amount: number, by: PlayerId): void 
   if (b) { b.amount += amount; b.by = by; } else blows.set(id, { amount, by });
 }
 
-/** The best thing in sight to attack: soldiers before villagers, people before walls, and of the soldiers those it beats; siege goes for walls first. Only what `allowed` lets through competes, so a preference never hides a lesser target that will do. */
-export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[], allowed: (t: Target) => boolean = () => true): Target | null {
+/** The best thing in sight to attack: soldiers before villagers, people before walls, and of the soldiers those it beats; siege goes for walls first. Only what `allowed` lets through competes, so a preference never hides a lesser target that will do. `sight` is how far it looks, for those told of an enemy by others. */
+export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[], allowed: (t: Target) => boolean = () => true, sight = balance.units[u.kind].vision): Target | null {
   const stats = balance.units[u.kind], siege = stats.vsBuildings !== undefined;
   let best: Target | null = null, near = Infinity;
   for (const e of units) {
     if (e.hp <= 0 || !hostile(s, u.owner, e.owner)) continue;
     const d = dist(u.pos, e.pos);
-    if (d > stats.vision) continue;
+    if (d > sight) continue;
     const role = roleOf(e.kind), beats = !siege && ((stats.bonus?.[role] ?? 1) > 1 || !!stats.prefers?.includes(role));
     const cost = d + (e.kind === 'villager' ? 2 : 0) + (siege ? 40 : 0) - (beats ? balance.combat.prefer : 0);
     if (cost < near && allowed({ unit: e })) { near = cost; best = { unit: e }; }
@@ -73,7 +73,7 @@ export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]
   for (const b of buildings) {
     if (b.hp <= 0 || !hostile(s, u.owner, b.owner)) continue;
     const d = gapTo(u.pos, b);
-    if (d > stats.vision) continue;
+    if (d > sight) continue;
     const cost = d + (siege ? 0 : 20) + (b.kind === 'farm' ? 15 : 0);
     if (cost < near && allowed({ building: b })) { near = cost; best = { building: b }; }
   }
@@ -99,7 +99,7 @@ function engage(s: GameState, u: Unit, t: Target, units: Unit[], buildings: Buil
 
 function rest(u: Unit): void { u.order = { t: 'idle' }; u.guard = { ...u.pos }; }
 
-function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows: Blows): void {
+function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows: Blows, sights: Map<number, Seen>): void {
   const o = u.order, p = s.players[u.owner];
   if (o.t === 'move' && o.prize !== undefined) { // it may be on its way somewhere
     const p = s.fortune.prizes.find(x => x.id === o.prize);
@@ -129,7 +129,18 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
     return;
   }
   if (o.t === 'march') {
-    const m = s.marches.get(o.march), post = m ? keepPlace(s, u, m, o.slot) : u.pos;
+    const m = s.marches.get(o.march);
+    if (m && m.end !== 'stand') {
+      // Whatever the march is doing, whoever sees an enemy fights: a place never holds anyone back.
+      const t = look(s, u, units, buildings);
+      if (t) { engage(s, u, t, units, buildings, blows); return; }
+      if (m.phase === 'fight') { // those behind go up to whom the others see
+        const seen = sights.get(m.id), far = seen && look(s, u, seen.units, seen.buildings, undefined, Infinity);
+        if (far) moveToward(s, u, far.unit ? far.unit.pos : middle(far.building), 0);
+        return;
+      }
+    }
+    const post = m ? keepPlace(s, u, m, o.slot) : u.pos;
     if (post) { u.order = { t: 'idle' }; u.guard = { ...post }; }
     return;
   }

@@ -2,10 +2,11 @@
 // bound, and each soldier walks to a place of its own beside or behind it.
 
 import { balance, TICK } from './balance';
+import { gapTo } from './economy';
 import { slotsFor, spotOf } from './formation';
 import { isBlocked } from './map';
 import { clear, inSight, moveToward } from './movement';
-import type { EntityId, GameState, March, MarchEnd, Unit, Vec } from './types';
+import type { Building, EntityId, GameState, March, MarchEnd, Unit, Vec } from './types';
 
 const ARRIVE = 0.35;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -27,9 +28,16 @@ export function startMarch(s: GameState, units: Unit[], goal: Vec, end: MarchEnd
   return m;
 }
 
-/** One step of every march: its guide, its phases and its end. Comes before stepCombat, where the soldiers walk. */
-export function stepMarches(s: GameState): void {
-  if (!s.marches.size) return;
+/** The enemies in sight of anyone in a march, on the way to its goal. */
+export interface Seen { units: Unit[]; buildings: Building[] }
+
+/**
+ * One step of every march: its guide, its phases and its end. Comes before stepCombat, where the soldiers walk
+ * and fight, and tells it what each march that attacks has in sight, by its number; none, no entry.
+ */
+export function stepMarches(s: GameState): Map<number, Seen> {
+  const sights = new Map<number, Seen>();
+  if (!s.marches.size) return sights;
   const members = new Map<number, Unit[]>();
   for (const u of s.units.values()) if (u.order.t === 'march') {
     const l = members.get(u.order.march);
@@ -38,9 +46,58 @@ export function stepMarches(s: GameState): void {
   for (const m of [...s.marches.values()]) {
     const us = members.get(m.id);
     if (!us) { s.marches.delete(m.id); continue; }
+    if (m.end !== 'stand') {
+      if (m.end === 'target' && !s.buildings.has(m.target!)) toPlace(m, us);
+      // There, or as near as the guide gets: from here each goes on alone.
+      if (m.arrived || dist(m.guide, m.goal) <= balance.formation.marchFrom) { breakUp(m, us); s.marches.delete(m.id); continue; }
+      const seen = sightOf(s, m, us);
+      if (seen) { sights.set(m.id, seen); m.phase = 'fight'; m.clock = 0; }
+      else if (m.phase === 'fight') calm(m);
+    }
     if (m.phase === 'muster') muster(s, m, us);
     if (m.phase === 'march') advance(s, m, us);
   }
+  return sights;
+}
+
+/** What anyone in a march can see to attack on the way, or null: whatever `look` could find for one of them, but not what stands at the goal. */
+function sightOf(s: GameState, m: March, us: Unit[]): Seen | null {
+  const team = s.players[m.owner].team, seen: Seen = { units: [], buildings: [] };
+  // Most of the map is far from all of them: a box round them rules it out at a glance.
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const { pos, kind } of us) {
+    const r = balance.units[kind].vision;
+    x0 = Math.min(x0, pos.x - r); y0 = Math.min(y0, pos.y - r); x1 = Math.max(x1, pos.x + r); y1 = Math.max(y1, pos.y + r);
+  }
+  for (const e of s.units.values()) {
+    if (e.hp <= 0 || s.players[e.owner].team === team || e.pos.x < x0 || e.pos.x > x1 || e.pos.y < y0 || e.pos.y > y1) continue;
+    if (us.some(u => dist(u.pos, e.pos) <= balance.units[u.kind].vision)) seen.units.push(e);
+  }
+  for (const b of s.buildings.values()) {
+    const size = balance.buildings[b.kind].size;
+    if (b.hp <= 0 || s.players[b.owner].team === team || b.at.x + size < x0 || b.at.x > x1 || b.at.y + size < y0 || b.at.y > y1) continue;
+    // The one they are bound for is no hindrance: the cavalry sees it early, and the guide would stop just short of it.
+    if (gapTo(m.goal, b) === 0) continue;
+    if (us.some(u => gapTo(u.pos, b) <= balance.units[u.kind].vision)) seen.buildings.push(b);
+  }
+  return seen.units.length || seen.buildings.length ? seen : null;
+}
+
+/** With nobody in sight for a while, they fall in again; the guide is where the fight stopped it. */
+function calm(m: March): void {
+  m.clock += TICK;
+  if (m.clock >= balance.formation.calmSeconds - 1e-9) { m.phase = 'march'; m.clock = 0; }
+}
+
+/** The building they were after is gone: they go to where it stood, and attack what is there. */
+function toPlace(m: March, us: Unit[]): void {
+  m.end = 'base'; delete m.target;
+  for (const u of us) if (u.order.t === 'march') u.order.end = 'base';
+}
+
+/** Each on their own from here, with the order they would have had without a march. */
+function breakUp(m: March, us: Unit[]): void {
+  for (const u of us) u.order = m.end === 'target' ? { t: 'attack', target: m.target! } : { t: 'attackMove', to: { ...m.goal } };
 }
 
 /** Waits for most of them, but not for long. */
@@ -55,7 +112,7 @@ function muster(s: GameState, m: March, us: Unit[]): void {
 function advance(s: GameState, m: March, us: Unit[]): void {
   if (m.arrived) {
     m.clock += TICK;
-    if (m.end === 'stand' && waited(m)) dismiss(s, m, us);
+    if (waited(m)) dismiss(s, m, us); // only to stand: any other march breaks up before this
     return;
   }
   if (ready(s, m, us) >= balance.formation.keepReady - 1e-9) m.clock = 0;
