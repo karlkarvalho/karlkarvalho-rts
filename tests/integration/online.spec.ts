@@ -11,15 +11,18 @@ test.beforeAll(async ({}, info) => {
   const port = 18080 + info.workerIndex; home = `http://localhost:${port}/`;
   server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(port), ROOT: 'dist' } });
   await new Promise<void>((done, fail) => { server.stdout!.on('data', d => { if (String(d).includes('Três Eras em')) done(); }); server.on('exit', () => fail(new Error('the server did not start'))); });
+  server.stderr!.on('data', d => { if (String(d).includes('refused')) errors.push(String(d)); });
 });
 test.afterAll(() => { server.kill(); });
 
 const errors: string[] = [];
-test.beforeEach(() => { errors.length = 0; }); test.afterEach(() => { expect(errors).toEqual([]); });
-/** One person with a phone of their own. */
-async function phone(browser: Browser, name: string, at = ''): Promise<Page> {
+test.beforeEach(() => { errors.length = 0; });
+// Every phone is put away after its test: left on, they fill the places one address has on the server, and the next are turned away.
+test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map(c => c.close())); expect(errors).toEqual([]); });
+/** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. */
+async function phone(browser: Browser, name: string, at = '', chosen = true): Promise<Page> {
   const c = await browser.newContext({ viewport: { width: 844, height: 390 } });
-  await c.addInitScript(n => { if (!localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); localStorage.setItem('tres-eras.dicas', 'vistas'); }, name);
+  await c.addInitScript(([n, chosen]) => { if (n && !localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); if (chosen) localStorage.setItem('tres-eras.alcunha-escolhida', '1'); localStorage.setItem('tres-eras.dicas', 'vistas'); const luck = Math.random; Math.random = () => (window as { luck?: number }).luck ?? luck(); }, [name, chosen] as const);
   const p = await c.newPage(); p.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await p.goto(home + at); return p;
 }
@@ -27,6 +30,11 @@ const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name,
 const scene = (p: Page): Promise<string> => p.evaluate(() => window.game!.scene);
 const view = (p: Page): Promise<{ tick: number; me: number; alive: boolean; units: number; size: number; result: PlayerView['result']; others: number }> => p.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, me: v.me.id, alive: v.me.alive, units: v.units.filter(u => u.owner === v.me.id).length, size: v.size, result: v.result, others: v.others.length }; });
 const inMatch = async (...all: Page[]): Promise<void> => { for (const p of all) { await expect.poll(() => scene(p), { timeout: 40_000 }).toBe('match'); await expect.poll(async () => (await view(p)).tick, { timeout: 40_000 }).toBeGreaterThan(3); } };
+/** Two people press Jogar together. How long one looks is up to chance, from 5 seconds up; here it is the longest, or a busy computer could give each of them the game's own opponent. */
+async function strangers(a: Page, b: Page): Promise<void> {
+  const luck = (n?: number) => Promise.all([a, b].map(p => p.evaluate(n => { (window as { luck?: number }).luck = n; }, n)));
+  await luck(0.99); await Promise.all([a, b].map(p => button(p, 'Jogar').click())); await expect.poll(() => scene(b)).not.toBe('home'); await luck();
+}
 async function party(browser: Browser, names: string[]): Promise<Page[]> {
   const host = await phone(browser, names[0]); await button(host, 'Partida com amigos').click();
   const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
@@ -78,7 +86,8 @@ test('two friends side by side in teams, and one gives up', async ({ browser }) 
   await expect(a.locator('.team')).toHaveCount(2); await a.screenshot({ path: `${SHOTS}/21-sala-equipas.png` });
   await button(a, 'Pronto').click(); await button(b, 'Pronto').click(); await inMatch(a, b);
   const shared = await a.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.some(u => u.owner === 1) && !v.units.some(u => u.owner > 1); }); expect(shared).toBe(true);
-  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(button(b, 'Mensagens')).toBeEnabled({ timeout: 4000 }); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
+  await button(b, 'Mensagens').click(); await button(b, 'Ajuda!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(button(b, 'Mensagens')).toBeEnabled({ timeout: 4000 }); await expect(a.locator('.heard')).toContainText('BrunoAjuda!'); for (const p of [a, b]) await expect(p.locator('.heard button.word')).toHaveCount(1); // with the place, for both
+  await a.screenshot({ path: `${SHOTS}/36-mensagem.png` });
   await button(a, 'Mensagens').click(); for (const w of [844, 667]) { await a.setViewportSize({ width: w, height: 375 }); await expect(button(a, 'Bom jogo!')).toBeInViewport({ ratio: 1 }); } await a.setViewportSize({ width: 844, height: 390 }); await a.waitForTimeout(600); await a.screenshot({ path: `${SHOTS}/37-mensagens.png` }); await button(a, 'Fechar').first().click();
   await giveUp(b); await expect(b.getByText('Desististe da partida')).toBeVisible(); await button(b, 'Voltar à sala').click(); await expect(b.getByText(/ainda decorre/)).toBeVisible();
   const before = (await view(a)).tick; await expect.poll(async () => (await view(a)).tick).toBeGreaterThan(before + 5); expect((await view(a)).result).toBeNull();
@@ -107,9 +116,24 @@ test('a match that ends while a friend is away leaves them in the room, not in a
 
 test('a short break in the line does not stop the match', async ({ browser }) => {
   test.setTimeout(90_000);
-  const b = await phone(browser, 'Bruno'), line = await wired(b); await b.goto(home); const a = await phone(browser, 'Rita'); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]); await inMatch(a, b);
-  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible(); line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 });
+  const b = await phone(browser, 'Bruno'), line = await wired(b); await b.goto(home); const a = await phone(browser, 'Rita'); await strangers(a, b); await inMatch(a, b);
+  line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible();
+  await button(b, 'Mensagens').click(); await button(b, 'Boa sorte!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(b.locator('.heard .word')).toHaveCount(0); // nobody would get it
+  line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 }); for (const p of [a, b]) await expect(p.locator('.heard .word')).toHaveCount(0);
   const gap = async (): Promise<number> => Math.abs((await view(a)).tick - (await view(b)).tick); await expect.poll(gap).toBeLessThan(8);
+});
+
+test('what a player says shows at once, before the server answers, and only once', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]), held: (() => void)[] = [];
+  // The server's word on what was said waits here until it is let through.
+  await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); far.onMessage(m => { if (String(m).includes('"said"')) held.push(() => ws.send(m)); else ws.send(m); }); });
+  await a.goto(home); await strangers(a, b); await inMatch(a, b);
+  await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard .word')).toHaveText(['RitaBoa sorte!'], { timeout: 1500 });
+  await expect(b.locator('.heard .word')).toHaveText(['RitaBoa sorte!']); await expect.poll(() => held.length).toBe(1);
+  held[0](); await a.waitForTimeout(400); await expect(a.locator('.heard .word')).toHaveText(['RitaBoa sorte!'], { timeout: 1 }); await expect(b.locator('.heard .word')).toHaveCount(1);
+  // What the other says still comes by the server.
+  await button(b, 'Mensagens').click(); await button(b, 'Bom jogo!').click(); await expect.poll(() => held.length).toBe(2); held[1](); await expect(a.locator('.heard')).toContainText('BrunoBom jogo!');
 });
 
 test('an order shows its effect at once, and stays', async ({ browser }) => {
@@ -122,16 +146,19 @@ test('an order shows its effect at once, and stays', async ({ browser }) => {
 
 test('Jogar brings two people together when both are looking', async ({ browser }) => {
   test.setTimeout(90_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await Promise.all([button(a, 'Jogar').click(), button(b, 'Jogar').click()]);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await strangers(a, b);
   await expect(a.locator('.versus .theirs')).toHaveText('Bruno', { timeout: 10_000 }); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
   await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Desforra')).toBeVisible();
 });
 
 test('two strangers can have a rematch, and are told when the other is gone', async ({ browser }) => {
   test.setTimeout(120_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await button(a, 'Jogar').click(); await button(b, 'Jogar').click(); await inMatch(a, b); await expect(button(a, 'Mensagens')).toHaveCount(0);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await strangers(a, b); await inMatch(a, b);
+  for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
+  await button(a, 'Mensagens').click(); for (const plan of ['Ajuda!', 'Ataca aqui!', 'Vou a caminho']) await expect(button(a, plan)).toHaveCount(0);
+  await button(a, 'Boa sorte!').click(); for (const p of [a, b]) await expect(p.locator('.heard')).toContainText('RitaBoa sorte!'); await expect(button(a, 'Mensagens')).toBeDisabled(); await expect(button(a, 'Mensagens')).toBeEnabled({ timeout: 4000 });
   await giveUp(a); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
-  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull();
+  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull(); for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
   await giveUp(b); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await button(b, 'Início').click(); await expect(a.getByText('Bruno saiu')).toBeVisible(); await expect(button(a, 'Jogar outra vez')).toBeVisible();
 });
@@ -139,6 +166,7 @@ test('two strangers can have a rematch, and are told when the other is gone', as
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); await inMatch(a); expect((await view(a)).others).toBe(1);
+  await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');
 });
 
 test('a wrong code says so, a name can be changed, and an insult cannot', async ({ browser }) => {
@@ -148,6 +176,50 @@ test('a wrong code says so, a name can be changed, and an insult cannot', async 
   await expect(a.getByText(/Essa sala não existe/)).toBeVisible({ timeout: 15_000 }); await button(a, 'Está bem').click();
   await button(a, /Mudar/).click(); const box = a.getByRole('textbox', { name: 'A tua alcunha' }); await box.fill('merda'); await button(a, 'Guardar').click(); await expect(a.getByText('Escolhe outra alcunha')).toBeVisible(); await box.fill('Rainha Rita'); await button(a, 'Guardar').click(); await expect(a.locator('.nick b')).toHaveText('Rainha Rita');
   await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Rainha Rita'], { timeout: 15_000 }); await expect(button(a, 'Pronto')).toBeDisabled();
+});
+
+const nameBox = (p: Page) => p.getByRole('textbox', { name: 'A tua alcunha' });
+test('nobody plays under a name they did not choose', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, '', '', false); await expect(button(a, 'Escolher alcunha')).toBeVisible();
+  await button(a, 'Jogar').click(); await expect(nameBox(a)).toBeVisible(); await expect(nameBox(a)).toHaveValue(''); await a.waitForTimeout(600); await a.screenshot({ path: `${SHOTS}/61-nome.png` });
+  await button(a, 'Cancelar').click(); await expect(a.locator('dialog[open]')).toHaveCount(0); await a.waitForTimeout(300); expect(await scene(a)).toBe('home');
+  await button(a, 'Jogar').click(); await button(a, 'Guardar').click(); await expect(a.getByText('Escolhe outra alcunha')).toBeVisible(); expect(await scene(a)).toBe('home');
+  await nameBox(a).fill('Rita'); await button(a, 'Guardar').click(); await expect.poll(() => scene(a)).toBe('search');
+  await button(a, 'Cancelar').click(); await expect(a.locator('.nick b')).toHaveText('Rita'); await button(a, 'Jogar').click(); await expect.poll(() => scene(a)).toBe('search'); // asked only once
+});
+test('a name from before is asked for once, but never in the middle of a room', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Lobo_Rita', '', false); await button(a, 'Partida com amigos').click(); await expect(nameBox(a)).toHaveValue(''); await nameBox(a).fill('Rita'); await button(a, 'Guardar').click();
+  const code = a.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 }); await expect(seats(a)).toHaveText(['Rita']); const was = await code.textContent();
+  await a.evaluate(() => { localStorage.removeItem('tres-eras.alcunha-escolhida'); localStorage.setItem('tres-eras.alcunha', 'Lobo_Rita'); }); await a.reload();
+  await expect(code).toHaveText(was!, { timeout: 15_000 }); await expect(seats(a)).toHaveText(['Lobo_Rita']); await expect(a.locator('dialog[open]')).toHaveCount(0);
+});
+test('an invitation asks for a name before it leads into the room, and so does a code', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const [a] = await party(browser, ['Rita']), code = (await a.locator('output.code').textContent())!;
+  const b = await phone(browser, '', `?sala=${code}`, false); await expect(nameBox(b)).toBeVisible(); await button(b, 'Cancelar').click(); await b.waitForTimeout(500); expect(await scene(b)).toBe('home'); await expect(seats(a)).toHaveCount(1);
+  await button(b, 'Tenho um código').click(); await b.getByRole('textbox', { name: 'Código da sala' }).fill(code); await b.keyboard.press('Enter'); await expect(nameBox(b)).toBeVisible(); await nameBox(b).fill('Bruno'); await b.keyboard.press('Enter'); await expect(seats(a)).toHaveText(['Rita', 'Bruno'], { timeout: 15_000 });
+  const c = await phone(browser, 'Lobo_Ze', `?sala=${code}`, false); await expect(nameBox(c)).toHaveValue(''); await nameBox(c).fill('Marta'); await button(c, 'Guardar').click(); await expect(seats(a)).toHaveText(['Rita', 'Bruno', 'Marta'], { timeout: 15_000 });
+});
+test('whoever comes back to a room with no name at all is sent home to choose one', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, '', '', false); await a.evaluate(() => localStorage.setItem('tres-eras.em-jogo', `${Date.now()} BCDF`)); await a.reload();
+  await expect(nameBox(a)).toBeVisible({ timeout: 15_000 }); await expect(nameBox(a)).toHaveValue(''); expect(await scene(a)).toBe('home'); await expect(a.locator('dialog[open]')).toHaveCount(1);
+});
+
+test('a name the server refuses is said to be refused, and cannot be kept again', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita');
+  // A server that has learnt a new word since this page was opened.
+  await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); ws.onMessage(m => { const said = JSON.parse(String(m)) as { t: string; name?: string }; if (said.t === 'hi' && said.name === 'Rita') ws.send(JSON.stringify({ t: 'no', why: 'name', back: false })); else far.send(m); }); });
+  await a.goto(home); const box = a.locator('dialog[open]'), bad = box.getByText('Escolhe outra alcunha');
+  for (const way of ['Jogar', 'Partida com amigos']) {
+    await button(a, way).click(); await expect(nameBox(a)).toHaveValue('Rita', { timeout: 15_000 }); expect(await scene(a)).toBe('home'); await expect(bad).toBeVisible(); await expect(bad).not.toHaveClass(/why/);
+    await button(a, 'Guardar').click(); await expect(bad).toBeVisible(); await nameBox(a).fill(' Rita '); await a.keyboard.press('Enter'); await a.waitForTimeout(300); await expect(bad).toBeVisible(); await button(a, 'Cancelar').click();
+  }
+  await button(a, /Mudar/).click(); await expect(nameBox(a)).toHaveValue('Rita'); await expect(bad).toHaveCount(0); await button(a, 'Guardar').click(); await expect(bad).toBeVisible();
+  await nameBox(a).fill('Marta'); await button(a, 'Guardar').click(); await expect(box).toHaveCount(0); await button(a, 'Partida com amigos').click(); await expect(seats(a)).toHaveText(['Marta'], { timeout: 15_000 });
 });
 
 test('the link of the room is one touch away, and leads straight into it even after the room closed', async ({ browser }) => {
@@ -162,7 +234,7 @@ test('the link of the room is one touch away, and leads straight into it even af
 });
 test('on a phone the link goes through its own sheet', async ({ browser }) => {
   const c = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), p = await c.newPage();
-  await p.addInitScript(() => { navigator.share = async d => { (window as unknown as { gave: unknown }).gave = d; }; });
+  await p.addInitScript(() => { navigator.share = async d => { (window as unknown as { gave: unknown }).gave = d; }; localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.alcunha-escolhida', '1'); });
   await p.goto(home); await button(p, 'Partida com amigos').click(); await button(p, 'Partilhar link').click({ timeout: 15_000 });
   expect(await p.evaluate(() => (window as unknown as { gave: ShareData }).gave.url)).toBe(`${home}?sala=${await p.locator('output.code').textContent()}`);
 });

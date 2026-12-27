@@ -171,8 +171,12 @@ describe('the server itself', () => {
     const { l: k, f: [a] } = party(1); for (const m of [null, {}, { t: 'join' }, { t: 'join', code: 9 }, { t: 'mode', mode: 'x' }, { t: 'swap', id: 'a' }, { t: 'ready', on: 'yes' }, { t: 'do' }, { t: 'loaded' }, { t: '__proto__' }, { t: 'drop', id: a.room.me }]) k.hear(a, m);
     expect(a.names).toEqual(['Amigo0']);
   });
-  it('asks an old page to load again', () => { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v: PROTOCOL + 1, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version', back: false }]); });
-  it('gives a name to whoever brings none', () => { const { f: [a] } = party(1); a.say({ t: 'leave' }); const b = new Friend(a.lobby, token(5), '   ').say({ t: 'make' }); expect(b.names[0].length).toBeGreaterThan(2); });
+  it('asks an old page to load again', () => { for (const v of [4, PROTOCOL + 1]) { const l = lobby(), heard: ToPage[] = []; l.hear({ send: m => { heard.push(m); }, close() {} }, { t: 'hi', v, token: token(1), name: 'A' }); expect(heard).toEqual([{ t: 'no', why: 'version', back: false }]); } });
+  it('takes nobody in without a name, but keeps the one they had', () => {
+    const l = lobby(), a = new Friend(l, token(1), ''); expect(a.last('no')).toEqual({ t: 'no', why: 'name', back: false }); expect(a.last('hi')).toBeUndefined(); expect(l.size.people).toBe(0);
+    a.say({ t: 'hi', v: PROTOCOL, token: token(1), name: 'Rita' }); expect(a.last('hi')!.name).toBe('Rita');
+    const again = new Friend(l, token(1), ''); expect(again.last('hi')!.name).toBe('Rita');
+  });
   it('forgets people who are gone', () => { const { l, f } = party(4); f.forEach(x => l.gone(x)); wait(l, 200 * SECOND); expect(l.size).toEqual({ rooms: 0, matches: 0, people: 0 }); });
 });
 
@@ -216,9 +220,14 @@ describe('quick messages', () => {
     for (let i = 0; i < 20; i++) f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(1); wait(l, 2 * SECOND); f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(2);
     wait(l, 2 * SECOND); f[0].say({ t: 'say', what: '<b>' as never }).say({ t: 'say', what: 'help', at: { x: 'a', y: null } as never }); expect(n()).toBe(3); expect(f[1].last('said')).toEqual({ t: 'said', by: 0, what: 'help' });
   });
-  it('do not exist with a stranger', () => {
-    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' }); a.say({ t: 'loaded' }); b.say({ t: 'loaded' }); wait(l, 2);
-    a.say({ t: 'say', what: 'luck' }); expect(b.last('said')).toBeUndefined();
+  it('carries what is said between two who met by Jogar, until it is over', () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Rita').say({ t: 'find' }), b = new Friend(l, token(2), 'Bruno').say({ t: 'find' });
+    for (const x of [a, b]) x.say({ t: 'loaded' }); wait(l, 1);
+    a.say({ t: 'say', what: 'luck' }); const by = a.last('go')!.me;
+    for (const x of [a, b]) expect(x.last('said')).toEqual({ t: 'said', by, what: 'luck' });
+    wait(l, 2 * SECOND); a.say({ t: 'say', what: 'help' }); expect(b.last('said')!.what).toBe('luck'); // plans are for partners
+    b.say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2 * SECOND);
+    const n = b.heard.filter(m => m.t === 'said').length; a.say({ t: 'say', what: 'game' }); expect(b.heard.filter(m => m.t === 'said')).toHaveLength(n);
   });
 });
 

@@ -112,7 +112,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     const [a, b] = x.two; a.rematch = b.rematch = null; begin([a, b], [a.name, b.name], [0, 1], 'free', null);
   }
   function speak(p: Person, what: unknown, at: unknown): void {
-    const g = p.playing; if (!g?.room || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
+    const g = p.playing; if (!g || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
     p.spoke = now;
     const by = g.who.indexOf(p), team = g.match.state.players[by].team, plan = PLAN.includes(what as Saying), where = POINTING.includes(what as Saying) ? point(at) : null;
     g.who.forEach((o, i) => { if (o && (!plan || g.match.state.players[i].team === team)) tell(o, { t: 'said', by, what: what as Saying, ...(where ? { at: where } : {}) }); });
@@ -144,13 +144,14 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     if (m.v === 1) line.send({ t: 'room', room: { code: '', mode: 'free', seats: [], me: 0, count: null, playing: false } });
     if (m.v !== PROTOCOL) { line.send({ t: 'no', why: 'version', back: false }); return; }
     if (typeof m.token !== 'string' || m.token.length < 16 || m.token.length > 64 || lines.has(line)) return;
-    let p = people.get(m.token);
+    const name = cleanName(m.name); let p = people.get(m.token);
     if (!p) {
+      if (!name) { line.send({ t: 'no', why: 'name', back: false }); return; }
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
       people.set(m.token, p = { id: ids++, token: m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9 });
     }
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; old.send({ t: 'moved' }); old.close(); }
-    p.name = cleanName(m.name) || p.name || `Jogador${100 + Math.floor(rng() * 900)}`;
+    p.name = name || p.name;
     if (m.look !== undefined) p.look = cleanLook(m.look);
     side(p, m.civ);
     p.line = line; p.absent = 0; lines.set(line, p);

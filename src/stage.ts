@@ -3,6 +3,7 @@
 
 import { balance } from './sim/balance';
 import { kindFor } from './sim/civs';
+import { popCap } from './sim/construction';
 import { addBuilding, addUnit, footprint, isBlocked } from './sim/map';
 import type { Age, BuildingKind, GameState, UnitKind } from './sim/types';
 
@@ -20,6 +21,16 @@ export const STAGES: Record<string, (s: GameState) => void> = {
       const u = addUnit(s, side, kindFor(s.players[side].civ, ARMY[i % ARMY.length]), { x, y });
       u.order = { t: 'attackMove', to: { x: x + (side ? -5 : 5), y: y + (side ? -5 : 5) } };
     }
+  },
+  /** Every place taken on both sides and two more: forty against forty before the first town, all the others at work round the second. */
+  crowd(s) {
+    town(s, 0, 2); town(s, 1, 2);
+    const [near, far] = s.players.map(p => p.base);
+    for (let i = 0; i < 40; i++) for (const side of [0, 1]) {
+      const x = near.x + 7 + (i % 10) * 0.8 + side * 5.5, y = near.y + 7 - (i % 10) * 0.8 + side * 5.5 + Math.floor(i / 10) * (side ? 0.9 : -0.9);
+      addUnit(s, side, kindFor(s.players[side].civ, ARMY[i % ARMY.length]), { x, y }).order = { t: 'attackMove', to: { x: x + (side ? -5 : 5), y: y + (side ? -5 : 5) } };
+    }
+    for (let i = 0; i < 240; i++) addUnit(s, i % 2, 'villager', { x: far.x - 9 + (i % 20) * 0.9, y: far.y - 9 + Math.floor(i / 20) * 1.5 });
   },
   /** A town that is being brought down: some of it burns, and a house falls within the first second. */
   siege(s) {
@@ -42,13 +53,18 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     const tc = [...s.buildings.values()].find(b => b.owner === 1 && b.kind === 'townCenter')!; tc.hp = 30;
     for (let i = 0; i < 3; i++) { const u = addUnit(s, 0, 'ram', { x: tc.at.x - 0.7, y: tc.at.y + 0.6 + i }); u.order = { t: 'attack', target: tc.id }; }
   },
+  /** Every place taken: room for as many as there can ever be, and still no Castle. */
+  full(s) {
+    town(s, 0, 2, 'castle');
+    for (let i = 0; i < balance.popMax && popCap(s, 0) < balance.popMax; i++) place(s, 0, 'house');
+  },
   village(s) { town(s, 0, 0); }, feudal(s) { town(s, 0, 1); }, castles(s) { town(s, 0, 2); },
 };
 
-/** Builds a player's town up to an age, on the free ground round the Town Centre. */
-function town(s: GameState, p: number, age: Age): void {
+/** Builds a player's town up to an age, on the free ground round the Town Centre, leaving out one kind if asked. */
+function town(s: GameState, p: number, age: Age, without?: BuildingKind): void {
   const me = s.players[p]; me.age = age; me.res = { food: 640, wood: 480, gold: 350 }; me.explored.fill(1);
-  for (const kind of TOWNS.slice(0, age + 1).flat()) place(s, p, kind);
+  for (const kind of TOWNS.slice(0, age + 1).flat()) if (kind !== without) place(s, p, kind);
   for (let i = 0; i < 6 + age * 4; i++) addUnit(s, p, kindFor(me.civ, (['villager', 'villager', 'spearman', 'archer', 'knight'] as const)[i % (age ? 5 : 3)]), { x: me.base.x + 3 + (i % 5) * 0.8, y: me.base.y + 3 + Math.floor(i / 5) * 0.8 });
 }
 function place(s: GameState, p: number, kind: BuildingKind): void {

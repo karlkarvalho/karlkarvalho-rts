@@ -1,0 +1,94 @@
+Nota: esta ronda é de d0a134f. A única falha (uma partida entre os dois mais fáceis que nunca acabava) foi
+corrigida em 76b21f5; 288 partidas desse tipo acabam todas, a mais longa em 28 minutos. A ronda completa não
+foi repetida depois dessa correção, por decisão do dono.
+
+
+> tres-eras@0.1.0 sim
+> vitest run --config vitest.sim.config.ts --reporter=default load && vitest run --config vitest.sim.config.ts --reporter=default --no-file-parallelism bots ends
+
+
+ RUN  v5.0.5 /Users/carloscarvalho/KarlKarvalho RTS
+
+stdout | tests/simulation/load.sim.ts > twelve matches of four fit in one processor
+7300 steps: 3.53 ms each, 99% under 28.42 ms, longest 86.6 ms; 11.3 KB a second to each phone
+
+stdout | tests/simulation/load.sim.ts > nor does everybody with every place taken, half of them fighting, ask for more
+full: 600 steps, 2.88 ms each, longest 110.8 ms; 20.7 KB a second to each phone
+
+ ✓ tests/simulation/load.sim.ts (2 tests) 28480ms
+   ✓ twelve matches of four fit in one processor 26748ms
+   ✓ nor does everybody with every place taken, half of them fighting, ask for more 1731ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:00:04
+   Duration  28.58s (tests 100%)
+
+
+ RUN  v5.0.5 /Users/carloscarvalho/KarlKarvalho RTS
+
+stdout | tests/simulation/bots.sim.ts > bots against bots > play matches that mostly last 8 to 12 minutes and that no plan dominates
+{"minutes":{"p5":9.6,"p25":10.5,"median":10.9,"p75":11.5},"early":0,"reasons":{"conquest":200},"rates":{"rush":0.51,"fastCastle":0.52,"boom":0.48},"versus":{"rush>fastCastle":23,"boom>rush":22,"boom>fastCastle":20,"fastCastle>rush":22,"fastCastle>boom":24,"rush>boom":22},"firstSide":0.515}
+
+stdout | tests/simulation/bots.sim.ts > bots against bots > give every civilization about the same share of the wins
+{"civs":{"lusos":0.55,"norse":0.49,"franks":0.51,"moors":0.46},"versus":{"moors>lusos":92,"franks>norse":98,"norse>moors":110,"franks>lusos":111,"lusos>norse":125,"moors>franks":97,"franks>moors":119,"moors>norse":106,"lusos>franks":105,"norse>lusos":91,"norse>franks":118,"lusos>moors":124},"median":10.9}
+
+stdout | tests/simulation/bots.sim.ts > bots against bots > play better the higher their level, so that a player always has somebody near their own
+{"againstTheUsual":[0.01,0.11,0.3,0.5,0.57,0.71]}
+
+stdout | tests/simulation/bots.sim.ts > bots against bots > give each of three and of four places a fair share of the wins
+{"players":3,"rates":[0.38,0.26,0.37],"gold":[2046,1806,2072],"minutes":{"p5":11.3,"median":14},"conquest":1}
+
+stdout | tests/simulation/bots.sim.ts > bots against bots > give each of three and of four places a fair share of the wins
+{"players":4,"rates":[0.21,0.18,0.37,0.24],"gold":[1881,1844,2212,1957],"minutes":{"p5":12.6,"median":14.6},"conquest":1}
+
+ ✓ tests/simulation/bots.sim.ts (4 tests) 1386922ms
+   ✓ bots against bots (4)
+     ✓ play matches that mostly last 8 to 12 minutes and that no plan dominates 68770ms
+     ✓ give every civilization about the same share of the wins 440239ms
+     ✓ play better the higher their level, so that a player always has somebody near their own 322845ms
+     ✓ give each of three and of four places a fair share of the wins 555067ms
+stdout | tests/simulation/ends.sim.ts > a match of two ends with somebody beaten
+{"name":"two","unfinished":0,"minutes":{"p5":9.5,"median":10.9,"p90":12.4,"longest":15}}
+
+stdout | tests/simulation/ends.sim.ts > a match of three ends with somebody beaten
+{"name":"three","unfinished":0,"minutes":{"p5":11.3,"median":13.6,"p90":18,"longest":26.4}}
+
+stdout | tests/simulation/ends.sim.ts > a match of four ends with somebody beaten
+{"name":"four","unfinished":0,"minutes":{"p5":12.3,"median":14.8,"p90":19.1,"longest":19.9}}
+
+stdout | tests/simulation/ends.sim.ts > a match of two pairs ends with somebody beaten
+{"name":"two pairs","unfinished":0,"minutes":{"p5":11.1,"median":12.5,"p90":14.3,"longest":16.1}}
+
+stdout | tests/simulation/ends.sim.ts > a match of two of the gentlest ends with somebody beaten
+{"name":"two of the gentlest","unfinished":0.020833333333333332,"minutes":{"p5":12.8,"median":20.3,"p90":38.2,"longest":60}}
+
+ ❯ tests/simulation/ends.sim.ts (5 tests | 1 failed) 319232ms
+   ✓ a match of two ends with somebody beaten 42733ms
+   ✓ a match of three ends with somebody beaten 67968ms
+   ✓ a match of four ends with somebody beaten 99604ms
+   ✓ a match of two pairs ends with somebody beaten 79438ms
+   × a match of two of the gentlest ends with somebody beaten 29489ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/simulation/ends.sim.ts > a match of two of the gentlest ends with somebody beaten
+AssertionError: expected [ { seed: 11, …(7) } ] to have a length of +0 but got 1
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/simulation/ends.sim.ts:8:40
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 8 passed (9)
+   Start at  19:00:33
+   Duration  1706.49s (tests 100%)
+

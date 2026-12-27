@@ -24,16 +24,16 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .stock { display: flex; gap: 11px; height: 44px; align-items: center; padding: 0 13px 0 10px; border-radius: 10px; font-variant-numeric: tabular-nums; font-size: 16px; }
 .stock > span { display: flex; align-items: center; gap: 4px; } .stock b { min-width: 2ch; font-weight: 800; } .pop.full { color: #ff8d7a; }
 .age { position: relative; overflow: hidden; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 4px 13px 4px 9px; border-radius: 10px; background: var(--plank); border: 2px solid var(--edge); color: var(--dim); text-align: left; }
-.age .icon { font-size: 15px; } .age-words { position: relative; display: grid; } .age-words small { font-size: 11.5px; font-weight: 600; }
+.age .icon { font-size: 15px; } .age-words { position: relative; display: grid; } .age-words small { font-size: 13px; font-weight: 600; } .age-name, .age-words small { white-space: nowrap; line-height: 16px; } .age-words small:empty { display: none; } .age small .icon { font-size: 10px; vertical-align: -2px; margin-left: 1px; }
 .age > i { position: absolute; inset: 0 auto 0 0; background: #b9791f; } .age > .icon { position: relative; }
 .age.ready { background: linear-gradient(#ffd36a, var(--brass)); border-color: #fff0c0; color: #35220c; } .age.going, .age.last { color: var(--cream); }
-.corner { width: 112px; } .minimap { width: 112px; height: 112px; border-radius: 50%; } .minimap canvas { width: 100%; height: 100%; display: block; border-radius: 50%; touch-action: none; filter: drop-shadow(0 1px 3px #0008); }
+.stock, .age, .corner { flex: none; } .corner { width: 112px; } .minimap { width: 112px; height: 112px; border-radius: 50%; } .minimap canvas { width: 100%; height: 100%; display: block; border-radius: 50%; touch-action: none; filter: drop-shadow(0 1px 3px #0008); }
 .time { display: grid; justify-items: center; padding: 3px 8px; border-radius: 8px; margin-top: -2px; position: relative; font-variant-numeric: tabular-nums; font-size: 15px; }
 .scores { display: flex; gap: 12px; font-size: 12.5px; font-weight: 800; }
 
 .round { display: grid; place-items: center; align-content: center; gap: 1px; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 50% 25%, #5b402b, var(--wood) 75%); border: 2.5px solid var(--edge); box-shadow: 0 3px 0 #0007, inset 0 1px 0 #ffffff2b; position: relative; }
 .round:active, .card:active, .choice:active, .plain:active { transform: translateY(2px); box-shadow: 0 1px 0 #0007; }
-.menu-button { width: 44px; height: 44px; border-radius: 10px; }
+.menu-button { flex: none; width: 44px; height: 44px; border-radius: 10px; }
 .round > span:not(.icon) { font-size: 12.5px; font-weight: 700; }
 .big { width: 82px; height: 82px; } .big .icon { font-size: 23px; } .mid { width: 70px; height: 70px; } .mid .icon { font-size: 19px; } .small { width: 58px; height: 58px; } .small .icon { font-size: 15px; } .small > span:not(.icon) { font-size: 11.5px; }
 .war { background: radial-gradient(circle at 50% 25%, #ef6a50, var(--war) 60%, #8d1f16); border-color: #ffb199; }
@@ -71,7 +71,12 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .fortune { justify-self: end; /* clear of the guide, on the left */ display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px 0 10px; border-radius: 22px; font-size: 14px; font-weight: 800; color: #ffe08a; border-color: #ffcf3d; } .fortune[hidden] { display: none; }
 .alarm { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 11px; border-radius: 22px; background: var(--war); border: 2px solid #ffd2c6; animation: beat .8s ease-in-out infinite alternate; }
 @keyframes beat { to { background: #ea5a46; } }
-@media (max-width: 720px) { .stock { gap: 8px; padding: 0 9px 0 7px; font-size: 14px; } .age { padding-right: 9px; } .age-name { font-size: 13px; } .middle { padding: 0 124px; } }
+/* The top bar on smaller phones, with four figures of each thing and the notch taken off: closer together, then the stock on two lines, then no crown. */
+@media (max-width: 900px) { .stock { gap: 8px; padding: 0 9px 0 7px; font-size: 15px; } .age { padding-right: 9px; } .age-name { font-size: 13px; } }
+@media (max-width: 830px) { .stock { display: grid; grid-template-columns: auto auto; gap: 0 8px; align-content: center; font-size: 14px; line-height: 19px; } .stock .icon { font-size: 12.5px; } }
+@media (max-width: 720px) { .middle { padding: 0 124px; } }
+@media (max-width: 620px) { .stock { padding: 0 6px 0 5px; } .age { padding-inline: 6px; } .age > .icon { display: none; } }
+@media (max-height: 340px) { .sheet header { padding-right: 120px; } } /* Close stays clear of the small map and the clock */
 @media (prefers-reduced-motion: reduce) { .alarm { animation: none; } }
 /* Four players: who each colour is. Whoever is out only watches. */
 .who { display: grid; gap: 2px; margin-top: 0; } .who > span { display: flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: #1d130ca6; } .who i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; } .who span span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .who .out { opacity: .5; text-decoration: line-through; } .who .me span { font-weight: 800; }

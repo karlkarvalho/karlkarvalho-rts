@@ -6,7 +6,9 @@ import type { PlayerView } from '../../src/sim/vision';
 
 test.use({ viewport: { width: 844, height: 390 } });
 
-async function open(page: Page, query = 'manual=1&seed=1'): Promise<string[]> {
+/** Opens the game as somebody called Rita, or, unless `named`, as a phone that never had a name. */
+async function open(page: Page, query = 'manual=1&seed=1', named = true): Promise<string[]> {
+  if (named) await page.addInitScript(() => { if (!localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.alcunha-escolhida', '1'); });
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -37,6 +39,12 @@ test('one touch on Jogar finds an opponent and leads to a match', async ({ page 
   await play(page);
   await expect(button(page, 'Construir')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('Jogar asks for a name first even with no line to a server, and then goes on by itself', async ({ page }) => {
+  const errors = await open(page, 'manual=1&seed=1', false); await button(page, 'Jogar').click();
+  const box = page.getByRole('textbox', { name: 'A tua alcunha' }); await expect(box).toBeVisible(); await step(page, 200); expect(await scene(page)).toBe('home');
+  await box.fill('Rita'); await page.keyboard.press('Enter'); await meet(page); expect(errors).toEqual([]);
 });
 
 test('a phone held upright is asked to turn, and the match goes on', async ({ page }) => {
@@ -132,6 +140,18 @@ test('the first match is guided, one thing at a time, and only the first', async
 });
 
 const giveUp = async (page: Page): Promise<void> => { await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 40); };
+test('what is said shows with the name of who plays, the button rests, and all of it ends with the match', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.dicas', 'vistas'); });
+  const errors = await open(page), talk = button(page, 'Mensagens'); await play(page);
+  await talk.click(); await expect(page.locator('.talk .choice')).toHaveText(['Boa sorte!', 'Boa jogada!', 'Vou atacar‑te!', 'Trégua?', 'Bom jogo!']);
+  await button(page, 'Boa sorte!').click(); const said = Date.now(); await expect(page.locator('.heard .word')).toHaveText(['RitaBoa sorte!']); await expect(talk).toBeDisabled(); await step(page, 1);
+  if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/59-chat-jogar.png' });
+  await expect(talk).toBeEnabled({ timeout: 4000 }); expect(Date.now() - said).toBeGreaterThan(1500); // data/online.json: speak
+  await step(page, 60); await expect(page.locator('.heard .word')).toHaveCount(0); // and nobody answers
+  await page.reload(); await back(page); await expect(talk).toBeVisible();
+  await talk.click(); await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 5);
+  expect(await scene(page)).toBe('match'); await expect(talk).toBeHidden(); await expect(page.locator('.sheet')).toBeHidden(); expect(errors).toEqual([]);
+});
 test('a rematch is one touch away, against the same opponent', async ({ page }) => {
   await open(page); const who = await play(page), first = await trees(page); await giveUp(page);
   const again = page.locator('.end-buttons .primary'); await expect(again).toHaveText(/Desforra|Aceitar/); await again.click(); await expect(again).toHaveText(`À espera de ${who}`);

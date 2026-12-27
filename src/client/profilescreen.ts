@@ -23,16 +23,17 @@ export function swatch(part: keyof Look, id: string, look: Look): HTMLElement {
   return s;
 }
 
-/** Builds the window; `changed` hears each new look, `rename` opens the window for the name. */
+/** Builds the window; `name` gives '' until one is chosen, `changed` hears each new look, `rename` opens the window for the name. */
 export function createProfileScreen(root: HTMLElement, p: Profile, name: () => string, changed: () => void, rename: () => void): ProfileScreen {
   const chipLevel = el('b'), chipNote = el('small'), chipBar = el('span', 'chip-bar'), chip = button('chip panel', '', () => open(), icon('star'), el('span', '', '', el('span', 'chip-words', '', chipLevel, chipNote), chipBar));
-  const who = el('b', 'who-name'), level = el('b'), bar = el('div'), next = el('small'), figures = el('dl'), rows = el('div', 'look-rows');
-  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, button('quiet', `${T.change}: ${T.nickname}`, rename, el('span', '', T.change))), level, bar, next, figures), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), button('round close', T.close, () => box.close(), icon('close')));
+  const change = el('span'), rechristen = button('quiet', '', rename, change), who = el('b', 'who-name'), level = el('b'), bar = el('div'), next = el('small'), figures = el('dl'), rows = el('div', 'look-rows');
+  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, rechristen), level, bar, next, figures), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), button('round close', T.close, () => box.close(), icon('close')));
   box.setAttribute('aria-label', T.profile); box.addEventListener('click', e => { if (e.target === box) box.close(); }); root.append(box);
   function refresh(): void {
     const { now, level: l } = p;
     const realm = realmOf(l.level); say(chipLevel, T.realms[realm.now.id]); say(chipNote, T.level(l.level)); chipBar.replaceChildren(levelBar(l)); chip.setAttribute('aria-label', `${T.profile}: ${T.realms[realm.now.id]}, ${T.level(l.level)}`);
-    say(who, name()); say(level, T.realms[realm.now.id]); bar.replaceChildren(levelBar(l)); say(next, `${T.level(l.level)}. ${T.toNext(l.need - l.into)}.${realm.next ? ` ${T.realmNext(T.realms[realm.next.id], realm.next.level)}.` : ''}`);
+    const called = name(); say(who, called); who.hidden = !called; say(change, called ? T.change : T.pickName); rechristen.setAttribute('aria-label', called ? `${T.change}: ${T.nickname}` : T.pickName);
+    say(level, T.realms[realm.now.id]); bar.replaceChildren(levelBar(l)); say(next, `${T.level(l.level)}. ${T.toNext(l.need - l.into)}.${realm.next ? ` ${T.realmNext(T.realms[realm.next.id], realm.next.level)}.` : ''}`);
     const list: [string, string][] = [[T.record.played, String(now.played)], [T.record.won, String(now.won)], [T.record.best, now.best.toLocaleString('pt-PT')], [T.record.fastest, now.fastest === null ? '–' : clock(now.fastest)], [T.record.run, String(now.longestRun)], [T.record.challenges, String(now.challenges)]];
     figures.replaceChildren(...list.map(([k, v]) => el('div', '', '', el('dt', '', k), el('dd', '', v))));
     rows.replaceChildren(...LOOK_PARTS.map(part => {

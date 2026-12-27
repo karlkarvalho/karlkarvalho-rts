@@ -8,7 +8,7 @@ import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Re
 import type { Session } from '../../session/session';
 import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
-import { refusal } from '../refusal';
+import { buildRefusal, refusal } from '../refusal';
 import { shiftOne } from '../sharing';
 import { T, why } from '../strings';
 import { card, type Card } from './card';
@@ -17,7 +17,7 @@ import { button, el, icon, say } from './dom';
 /** What a menu needs from the rest of the interface. */
 export interface MenuHost { s: Session; pics: Pictures; toast(text: string): void; place(kind: BuildingKind): void; close(): void }
 /** An open menu. */
-export interface Menu { title: string; body: HTMLElement; update(): void }
+export interface Menu { readonly title: string; body: HTMLElement; update(): void }
 
 const picture = (src: string): HTMLImageElement => { const i = el('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
 const send = (h: MenuHost, c: Command, name: string): boolean => { const v = h.s.view(), bad = h.s.send(c); if (bad) h.toast(`${name}: ${refusal(c, bad, v)}`); return !bad; };
@@ -40,11 +40,8 @@ export function buildMenu(h: MenuHost): Menu {
     update() {
       const v = h.s.view(), mine = v.buildings.filter(b => b.owner === v.me.id);
       for (const [kind, c] of cards) {
-        const b = balance.buildings[kind], n = mine.filter(x => x.kind === kind).length;
-        // Away from the map, only age, number and price can stand in the way.
-        const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : null;
-        const full = !bad && !!b.pop && v.popCap >= balance.popMax; // one more would house nobody
-        c.set({ off: full ? T.popMax : bad && why(bad, { cost: b.cost, have: v.me.res, age: b.age }), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
+        const n = mine.filter(x => x.kind === kind).length;
+        c.set({ off: buildRefusal(kind, v), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
       }
     },
   };
@@ -99,7 +96,7 @@ export function villagerMenu(h: MenuHost): Menu {
     shares.set(r, { want, now, less, plus }); row.append(box);
   }
   const this_: Menu = {
-    title: T.villagers, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
+    get title() { const v = h.s.view(); return `${T.villagers} ${v.units.filter(u => u.owner === v.me.id && u.kind === 'villager').length + v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => q.kind === 'villager').length : 0), 0)}/${balance.villagersMax}`; }, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
     update() {
       more.update();
       const v = h.s.view(), kinds = new Map(v.nodes.map(n => [n.id, n.kind])), at = { food: 0, wood: 0, gold: 0 }, want = wants(), all = want.food + want.wood + want.gold;

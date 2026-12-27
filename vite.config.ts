@@ -16,7 +16,9 @@ export default defineConfig(({ mode }) => ({
   // The game's page only: other pages in the project (one-shots in prototypes/)
   // are not scanned for packages.
   optimizeDeps: { entries: ['index.html'] },
-  // With the game server also running (npm run server), rooms work here too.
+  // With the game server also running (npm run server), rooms work here too. The server only takes pages
+  // whose Origin is the Host they call: the proxy passes both on as they came, on this computer or on a
+  // phone. So no changeOrigin here (nor the short form '/jogo': 'ws://…', which turns it on).
   server: { proxy: { '/jogo': { target: 'ws://localhost:8080', ws: true } } },
   build: {
     outDir: mode === 'single' ? 'dist-single' : 'dist',

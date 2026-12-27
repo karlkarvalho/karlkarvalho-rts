@@ -1,7 +1,7 @@
 // Why an order was not taken, with what is missing for it.
 
 import { balance } from '../sim/balance';
-import type { Command, Cost, Reason } from '../sim/types';
+import type { BuildingKind, Command, Cost, Reason } from '../sim/types';
 import { RESOURCES } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 import { T, why } from './strings';
@@ -21,6 +21,14 @@ function costOf(c: Command, v: PlayerView): Cost {
     }
     default: return {};
   }
+}
+
+/** What stands in the way of starting a building, away from the map: only age, number, price and, for a house, room for everybody. */
+export function buildRefusal(kind: BuildingKind, v: PlayerView): string | null {
+  const b = balance.buildings[kind], n = v.buildings.filter(x => x.owner === v.me.id && x.kind === kind).length;
+  const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : null;
+  if (bad) return why(bad, { cost: b.cost, have: v.me.res, age: b.age });
+  return kind === 'house' && v.popCap >= balance.popMax ? T.housed : null; // one more would house nobody
 }
 
 /** The reason in the player's words. */

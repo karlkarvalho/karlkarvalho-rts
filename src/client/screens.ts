@@ -43,6 +43,8 @@ export interface Screens {
   gaveUp(): void;
   room(r: RoomView): void;
   code(): void;
+  /** Asks for the player's name; `then` runs only once one is kept. `refused`: the server would not take the one they have. */
+  askName(then?: () => void, refused?: boolean): void;
   /** Bad news, with a way back. */
   sorry(text: string): void;
   /** Out of a match that goes on: stay and watch, or leave. */
@@ -77,7 +79,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const paintMusic = (): void => { const t = act.musicOn() ? T.musicOn : T.musicOff; say(musicText, t); musicButton.setAttribute('aria-label', t); };
   paintMusic();
 
-  const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), who = button('nick', `${T.change}: ${T.nickname}`, room.askName, called, el('span', '', T.change));
+  const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), change = el('span'), who = button('nick', '', () => room.askName(), called, change);
   const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
   const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), el('div', 'home-row', '', daily.button, friends)), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')), civs.button);
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
@@ -136,11 +138,11 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const line = el('div', 'notice panel'); line.hidden = true; line.setAttribute('role', 'status');
   root.append(home, look, wait, end, tip, aimBox, dialog, line, turn);
   const words = (kind: string, title: string, why: string): void => { end.dataset.result = kind; result.textContent = title; reason.textContent = why; asks.textContent = ''; again2.disabled = false; };
-  const named = (): void => { say(called, act.myName()); profile.refresh(); };
+  const named = (): void => { const n = act.myName(); say(called, n); called.hidden = !n; say(change, n ? T.change : T.pickName); who.setAttribute('aria-label', n ? `${T.change}: ${T.nickname}` : T.pickName); profile.refresh(); };
   named();
 
   return {
-    named, code: room.askCode,
+    named, code: room.askCode, askName: room.askName,
     room(r) { room.show(r); this.showScreen('room'); },
     sorry(text) { say(news, text); show(newsBox); },
     fallen() { show(out); },

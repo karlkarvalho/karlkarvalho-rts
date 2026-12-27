@@ -5,6 +5,11 @@ Estado: aprovado a 2026-12-27. Completa e, onde diz o contrário, substitui
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
 
+
+> **Mudança do dono, 2026-12-27:** as secções 3.4 e 3.5 ficam sem o teclado próprio, o "Colar" e o ecrã
+> do convite. As janelas do código e da alcunha abrem no topo do ecrã, e o link entra na sala como antes.
+> O manifesto também não muda.
+
 ## 1. Intenção
 
 Jogar com pessoas reais tem de funcionar bem do convite ao fim da partida, e gastar em

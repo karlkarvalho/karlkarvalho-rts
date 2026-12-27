@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { botOrders, newBot, type Plan } from '../../../src/bot/bot';
 import { balance, TICK } from '../../../src/sim/balance';
 import { checkCommand } from '../../../src/sim/commands';
+import { popUsed, villagersOf } from '../../../src/sim/construction';
 import { addBuilding, addUnit } from '../../../src/sim/map';
 import { startGame, step } from '../../../src/sim/step';
 import type { BuildingKind, Command, GameState, UnitKind } from '../../../src/sim/types';
@@ -102,6 +103,23 @@ describe('orders', () => {
     const bots = new Map([[0, newBot('boom', 1)]]), sold: Command[] = [];
     for (let i = 0; i < 100; i++) { const o = botOrders(s, bots); sold.push(...o.map(x => x.command).filter(c => c.t === 'trade')); step(s, o); }
     expect(sold[0]).toEqual({ t: 'trade', give: 'food' }); expect(sold.length).toBeGreaterThan(2);
+  });
+  it.each(PLANS)('never ask for more villagers than there can be, and fill the places past fifty: %s', plan => {
+    let most = 0, villagers = 0, wrong = 0;
+    play([plan, plan], 5, 1200, (s, o) => {
+      if (s.tick % 10) return;
+      for (const p of [0, 1]) { most = Math.max(most, popUsed(s, p)); const n = villagersOf(s, p); villagers = Math.max(villagers, n); if (n >= balance.villagersMax && o.some(x => x.player === p && x.command.t === 'train' && x.command.kind === 'villager')) wrong++; }
+    });
+    console.log(plan, most, villagers); expect(wrong).toBe(0); expect(villagers).toBeLessThanOrEqual(balance.villagersMax); expect(most).toBeGreaterThan(50);
+  }, 60_000);
+  it('move on to the last age in a long match, even giving one order at a time with few soldiers left', () => {
+    const s = arena({ keepBases: true }), me = s.players[0], at = (x: number, y: number) => ({ x: me.base.x + x, y: me.base.y + y }); me.age = 1; me.res = { food: 5000, wood: 5000, gold: 3000 }; s.tick = Math.round((balance.bot.growAfter + 10) / TICK);
+    for (const [i, k] of (['barracks', 'range', 'stable', 'smith', 'warehouse', 'house', 'house', 'house', 'house'] as const).entries()) addBuilding(s, 0, k, at(-14 + (i % 6) * 5, 9 + Math.floor(i / 6) * 5));
+    for (let i = 0; i < 20; i++) addUnit(s, 0, 'villager', at(3 + i % 10, 3 + Math.floor(i / 10)));
+    const bots = new Map([[0, newBot('rush', 1, 0)]]);
+    // No soldier ever lives long enough for there to be a first wave.
+    for (let i = 0; i < 1800; i++) { for (const u of [...s.units.values()]) if (u.owner === 0 && u.kind !== 'villager') s.units.delete(u.id); step(s, botOrders(s, bots)); }
+    expect(me.age === 2 || me.ageLeft !== null).toBe(true);
   });
   it('are the same again for the same seed', () => {
     const log = (): string => { const out: unknown[] = []; play(['rush', 'boom'], 7, 200, (s, o) => { if (o.length) out.push(s.tick, o); }); return JSON.stringify(out); };

@@ -24,7 +24,7 @@ export const T = {
   ageOf: ['Era da Aldeia', 'Era Feudal', 'Era dos Castelos'],
   advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
   advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
-  lastAge: 'Era dos Castelos',
+  lastAge: 'Era dos Castelos', ageNeeds: (next: number, n: number): string => next === 1 ? 'Falta um Quartel' : `Requer ${n} feudais`, ageIn: (s: number): string => `${T.lack(s)} ${s} s`, lack: (n: number): string => n === 1 ? 'Falta' : 'Faltam',
   build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos',
   close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
   deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',
@@ -41,7 +41,7 @@ export const T = {
   civUnit: { lusos: 'Dispara mais longe e com mais força', norse: 'Mais rápido e forte do que o lanceiro', franks: 'Aguenta mais do que o cavaleiro', moors: 'Dispara a cavalo e foge depressa' } satisfies Record<Civ, string>,
   upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
-  popMax: 'Chegaste ao máximo de população', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
+  popMax: 'Chegaste ao máximo de população', villagersMax: 'Já tens todos os aldeões. Treina tropas.', housed: 'Já tens lugar para toda a gente', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
   trade: { food: 'Trocar comida', wood: 'Trocar madeira', gives: (gold: number): string => `Recebes ${gold} de ouro`, hint: 'O ouro acabou. Troca comida ou madeira por ouro no Armazém.' },
   done: 'Feito', underway: 'Em curso',
   priority: { title: 'Quantos aldeões apanham cada coisa', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro', more: (what: string): string => `Mais um aldeão: ${what}`, less: (what: string): string => `Menos um aldeão: ${what}`, now: (n: number): string => `agora ${n}` },
@@ -59,7 +59,7 @@ export const T = {
   dailyRules: 'Hoje, todos os jogadores enfrentam este comandante do jogo, no mesmo mapa.', dailyLevel: 'Dificuldade', dailyLevels: ['Muito fácil', 'Fácil', 'Média', 'Difícil', 'Muito difícil', 'Extrema'],
   dailyFoe: { lusos: 'Comandante dos Lusos', norse: 'Comandante dos Nórdicos', franks: 'Comandante dos Francos', moors: 'Comandante dos Mouros' } satisfies Record<Civ, string>, dailyWay: { rush: 'Ataca cedo e sem descanso', fastCastle: 'Corre para a Era dos Castelos', boom: 'Enriquece primeiro, ataca em força' } satisfies Record<Plan, string>, dailyCiv: 'Jogas com', dailyRun: 'Dias seguidos', dailyBest: 'O teu melhor hoje', dailyGo: 'Começar', dailyAgain: 'Tentar outra vez', dailyMet: 'Desafio cumprido', dailyMissed: 'Desafio por cumprir', dailyRunNow: (n: number): string => `${days(n)} a cumprir o desafio`,
   dailyShare: (date: string, met: boolean, goal: string, run: number, points: number): string => `Três Eras, desafio de ${date}: ${goal}. ${met ? `Cumpri! ${run > 1 ? `Vou em ${days(run)}. ` : ''}` : 'Ainda não consegui. '}Fiz ${points.toLocaleString('pt-PT')} pontos. E tu?`,
-  play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
+  play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', pickName: 'Escolher alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
   tagline: 'Recolhe, constrói, conquista.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
@@ -103,7 +103,7 @@ export const T = {
   enterCode: 'Escreve o código da sala', join: 'Entrar', connecting: 'A ligar', reconnecting: 'Sem ligação. A tentar outra vez…', waitOthers: 'À espera dos outros jogadores', backToRoom: 'Voltar à sala',
   sorry: {
     unknown: 'Essa sala não existe ou já fechou. Confirma o código.', full: 'A sala está cheia: já são quatro.', playing: 'Essa sala está a meio de uma partida. Tenta daqui a pouco.',
-    busy: 'Há demasiada gente a jogar agora. Tenta daqui a pouco.', version: 'Há uma versão nova do jogo. Fecha-o e volta a abrir.', offline: 'Não foi possível ligar. Verifica a internet e tenta outra vez.', lost: 'A partida ou a sala já não existe.', ended: 'A partida acabou enquanto estavas sem ligação.', moved: 'Abriste o jogo noutro sítio. Só dá para jogar num de cada vez.',
+    busy: 'Há demasiada gente a jogar agora. Tenta daqui a pouco.', version: 'Há uma versão nova do jogo. Fecha-o e volta a abrir.', offline: 'Não foi possível ligar. Verifica a internet e tenta outra vez.', lost: 'A partida ou a sala já não existe.', ended: 'A partida acabou enquanto estavas sem ligação.', moved: 'Abriste o jogo noutro sítio. Só dá para jogar num de cada vez.', name: 'Escolhe uma alcunha para jogares com outras pessoas.',
   },
   fallen: 'A tua vila caiu', fallenWhy: 'Os outros continuam. Queres ver como acaba?', watch: 'Ficar a ver', watching: 'Estás a assistir', ok: 'Está bem', place: 'Jogador',
   loadFailed: 'Não foi possível carregar o jogo. Verifica a ligação e tenta outra vez.', retry: 'Tentar outra vez',
@@ -124,6 +124,7 @@ export function why(reason: Reason, o: { cost?: Cost; have?: Record<Resource, nu
     case 'age': return T.ageOf[o.age ?? 1];
     case 'requirement': return o.needs ? `Precisas de ${o.needs}` : 'Ainda não podes';
     case 'population': return 'Faltam casas';
+    case 'villagers': return T.villagersMax;
     case 'queueFull': return 'Fila cheia';
     case 'blocked': return T.badPlace;
     case 'limit': return 'Já tens o máximo';
