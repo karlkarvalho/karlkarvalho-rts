@@ -8,6 +8,24 @@ Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, q
 É o terceiro de quatro projetos saídos da análise do jogo: 1. ataque e formações; 2. sons, efeitos e
 modelos; 3. profundidade estratégica (este); 4. classificação e ligas.
 
+## Emendado depois de construído
+
+O que saiu diferente do desenho aprovado. O texto abaixo já está corrigido.
+
+1. **Lugar do botão** [P]: o "Grito" fica à esquerda do "Recuar", e não por baixo do "Atacar": um
+   quarto botão de 44 px não cabe nessa coluna num telemóvel pequeno (568×320). Fica sempre no mesmo
+   sítio (3.2).
+2. **Fim da espera pela cura** [P]: depois de um "Recuar", o computador só avalia os 80% quando já
+   ninguém vem a caminho de casa. Senão, os recém-treinados em casa acabavam a espera com os feridos
+   ainda na estrada (3.3).
+3. **Defender a base não acaba essa espera** [P]: o computador defende como sempre, volta a chamar o
+   exército para casa e continua a curá-lo. A espera acaba com os 80%, com o ataque de partida longa
+   ou com o de exército cheio (ou quando já não sobra exército) (3.3).
+4. **Sinais** [P]: o Grito é um pequeno galão, na cor do jogador, por cima de cada tropa; a cura é um
+   "+" verde, que fica um segundo depois da última subida de vida. A recarregar, o botão mostra os
+   segundos inteiros que faltam (3.1 e 3.2).
+5. **Guia** [P]: ganhou uma oitava lição, com a frase do Grito (3.2).
+
 ## 1. Intenção
 
 Depois de a batalha começar já não há nada a decidir [D]: carrega-se em "Atacar" e vê-se quem ganha.
@@ -62,34 +80,38 @@ põe um sinal simples).
 - Recupera 3% da vida máxima por segundo: de quase morta a inteira em cerca de meio minuto. A vida
   máxima conta com a melhoria do Ferreiro.
 - É de graça e automático. Não importa o que a unidade está a fazer (parada, a andar, a trabalhar).
-- No ecrã: um pequeno sinal verde (uma cruz ou um "+") por cima de cada unidade nossa cuja vida está
+- No ecrã: um pequeno sinal verde (um "+" [P]) por cima de cada unidade nossa cuja vida está
   a subir. Nada mais; não há texto nem botão.
 
 ### 3.2 Grito de guerra [D, o botão; P, os números e os pormenores]
 
 ```
-                    [ Todos  ]
-                    [ Atacar ]
-                    [ Recuar ]   ← só enquanto há tropas a atacar (como hoje)
-        [ Treinar ] [ Grito  ]   ← novo; a recarregar mostra os segundos: [ 42 ]
+                                    [ Todos  ]
+   [ Grito  ]  [ Recuar  ]
+                     ↑         [ Treinar ]  [ Atacar ]
+                     só enquanto há tropas a atacar (como hoje)
+
+   "Grito" é o novo; a recarregar mostra os segundos: [ 42 ]
 ```
 
-- Um botão novo, "Grito", na pilha do "Atacar". Aparece quando o jogador tem pelo menos uma tropa
-  (aldeões não contam) e fica sempre no mesmo sítio.
+- Um botão novo, "Grito", à esquerda do "Recuar", por cima e ao lado de "Treinar". Aparece quando o
+  jogador tem pelo menos uma tropa (aldeões não contam) e fica sempre no mesmo sítio, haja ou não
+  "Recuar" [P].
 - Ao tocar: durante 8 segundos todas as tropas e máquinas do jogador, estejam onde estiverem, causam
   mais 25% de dano e andam 20% mais depressa. Aldeões e edifícios não.
 - Depois fica a recarregar 60 segundos, contados desde o toque. Enquanto recarrega, o botão fica
-  esbatido e mostra os segundos que faltam; tocar-lhe dá o aviso "Ainda a recarregar".
+  esbatido e mostra os segundos inteiros que faltam; tocar-lhe dá o aviso "Ainda a recarregar".
 - Está disponível desde o início da partida e não custa recursos.
 - Tropas treinadas durante os 8 segundos também o têm, até ao fim desses 8 segundos.
 - Em equipa cada jogador tem o seu Grito; só vale para as próprias tropas.
-- Quem vê as tropas vê o Grito: as tropas desse jogador ficam com um sinal simples enquanto dura,
-  para amigos e para inimigos que as tenham à vista, mesmo que só as vejam a meio. Sai também um
+- Quem vê as tropas vê o Grito: cada tropa desse jogador fica com um pequeno galão na sua cor [P]
+  enquanto dura, para amigos e para inimigos que as tenham à vista, mesmo que só as vejam a meio. Sai também um
   acontecimento, para o som e o efeito do projeto 2. O tempo de recarga dos outros não se vê.
 - Aviso ao tocar: "Grito de guerra!".
 
 Para que serve, dito ao jogador numa frase (guia do jogo): "O Grito dá 8 segundos de força e
-velocidade às tuas tropas. Escolhe bem o momento: demora um minuto a voltar."
+velocidade às tuas tropas. Escolhe bem o momento: demora um minuto a voltar." É a oitava e última
+lição do guia [P], e passa assim que o jogador der um Grito.
 
 ### 3.3 Adversário do computador [P]
 Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
@@ -101,9 +123,11 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
 - Os dois níveis mais fáceis não usam o Grito: quem joga a primeira partida ainda não o conhece.
 - **Cura:** depois de um "Recuar", o exército fica em casa a curar-se: não sai para a relíquia nem
   para os prémios, e não lança ataque novo, até a vida média chegar a 80% da máxima. A média é a das
-  tropas que estão ao alcance da cura (3.1); as recém-treinadas contam. As exceções de hoje
-  mantêm-se e passam à frente: partida longa (`press_after`), exército cheio (`full_wave`) e defesa
-  da base. Sem elas uma partida podia não acabar. Fora de um recuo, nada muda.
+  tropas que estão ao alcance da cura (3.1); as recém-treinadas contam. A média só é avaliada quando
+  já ninguém vem a caminho de casa. As exceções de hoje mantêm-se e passam à frente: partida longa
+  (`press_after`), exército cheio (`full_wave`) e defesa da base. Sem elas uma partida podia não
+  acabar. As duas primeiras são ataques e acabam a espera; a defesa não: defende como sempre, volta a
+  chamar o exército para casa e continua a curá-lo. Fora de um recuo, nada muda.
 - Não muda quando ele decide recuar (hoje: quando lhe resta menos de 35% do que enviou).
 
 ## 4. Regras
@@ -114,8 +138,8 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
   `vida máxima × heal.rate × passo`, sem passar da máxima.
 - A regra não guarda memória: decide-se só com as posições desse passo. Não há campo novo na unidade.
 - O sinal verde no cliente decide-se por a vida de uma unidade nossa ter subido entre duas imagens
-  seguidas do jogo [P]; a subida única da melhoria de vida do Ferreiro pode acendê-lo um instante, e
-  não faz mal.
+  seguidas do jogo, e fica um segundo depois da última subida [P]; a subida única da melhoria de vida
+  do Ferreiro pode acendê-lo um instante, e não faz mal.
 
 ### 4.2 Grito
 - Ordem nova: `{ t: 'warCry' }`, sem mais nada. Recusas: sem tropas, `requirement`; a recarregar,
@@ -157,8 +181,8 @@ Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `test
 - Computador: dá o Grito em luta e não fora dela; os dois níveis mais fáceis nunca; espera pela cura
   depois de recuar, exceto nas exceções.
 - Protocolo: uma página com a versão 7 é recusada; a ordem nova passa a validação.
-- Ecrã: botão com pelo menos 44 px, fora das zonas seguras, com os quatro botões da pilha visíveis num
-  telemóvel pequeno; imagens em `production/qa/evidence/` do botão pronto, a recarregar, e do sinal
+- Ecrã: botão com pelo menos 44 px, fora das zonas seguras, com todos os botões da direita visíveis
+  num telemóvel pequeno; imagens em `production/qa/evidence/` do botão pronto, a recarregar, e do sinal
   de cura.
 - `npm run sim` **não** se corre sem ordem do dono [D]. Quando correr, olha-se para: duração das
   partidas (não pode crescer além dos limites de hoje), partidas por acabar, equilíbrio entre planos
@@ -170,6 +194,15 @@ Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `test
 - O Grito vale para todas as tropas, mesmo as que ficaram em casa: é a regra mais simples de explicar.
 - Gravações de partidas das regras antigas deixam de se poder rever, como em qualquer subida de `rules`.
 - Os níveis do computador podem precisar de novo acerto, porque quatro deles ganham uma arma.
+- `npm run sim` **não** foi corrido para as regras 6 nem 7: está em falta antes de publicar, e todos os
+  números novos são provisórios.
+- Quando o "Recuar" está escondido, fica um espaço vazio entre o "Grito" e o "Todos".
+- Sobre um exército muito junto, os galões amontoam-se.
+- Se um edifício inimigo junto à base do computador lhe travar a cura e ele tiver menos de 8 tropas
+  (sem contar o cerco), fica em casa à espera de recrutas.
+- O teste de desempenho no browser "a hundred units fighting" (número de triângulos) falha neste ramo
+  por uma razão anterior a este trabalho. Já está corrigido no ramo `feat/ataque-em-formacao` (commit
+  `22cf72d`), que este ramo não tem.
 
 ## 7. Fica para quem constrói
 O desenho exato do sinal de cura e do sinal do Grito, o ícone do botão, onde ficam os dois tempos no
