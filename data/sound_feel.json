@@ -1,0 +1,15 @@
+{
+  "about": "How loud, how often and how near the sounds and small effects of a battle are. Read only by the page; not game rules.",
+  "near": 11,
+  "hot": 0.5,
+  "ember": 0.35,
+  "tread": { "walks": 0.3, "hoof": { "most": 6, "every": [0.26, 0.11], "volume": 0.5 }, "step": { "least": 3, "most": 12, "every": 0.3, "volume": [0.18, 0.5] }, "creak": { "every": 0.9, "volume": 0.3 } },
+  "voices": { "grunt_one_in": 4, "grunt_every": 0.35, "cry_every": 0.25 },
+  "encounter": { "calm": 4, "every": 12 },
+  "fire": { "most": 3, "every": [0.9, 0.35], "volume": 0.35 },
+  "charge": { "run": 3, "every": 1.5, "shake": 0.035, "dust": 12 },
+  "march_dust": { "least": 3, "apart": 2, "most": 40 },
+  "calls": { "attack": [57, 62, 65], "retreat": [65, 57], "ring": { "size": 3, "life": 0.8, "gap": 0.25 } },
+  "buzz": { "alarm": [60], "collapse": [40, 60, 40], "end": [120] },
+  "flight": { "arrow": 13, "stone": 9 }
+}
