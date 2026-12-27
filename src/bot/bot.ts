@@ -92,8 +92,8 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
 
     // In Feudal the first want is a second kind of soldier: spearmen alone are easily answered.
     if (me.age >= 1 && !all('range') && !all('stable')) build(choice() === 'knight' ? 'stable' : 'range');
-    // Striking early means soldiers first, once there are hands enough to pay for them.
-    if (plan === 'rush' && villagers >= 11 && (me.age === 0 ? most < way.soldiersBeforeFeudal : soldiers < way.firstWave)) recruit();
+    // Striking early means soldiers first, once there are hands enough to pay for them. Not in a long match: whoever gives one order at a time would never get to the rams that end it.
+    if (plan === 'rush' && !late && villagers >= 11 && (me.age === 0 ? most < way.soldiersBeforeFeudal : soldiers < way.firstWave)) recruit();
     if (villagers < Math.min(balance.villagersMax, way.villagers[me.age] + fewer) && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
 
     if (!all('barracks')) { if (villagers >= 7) build('barracks'); }

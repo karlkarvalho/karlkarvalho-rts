@@ -112,6 +112,15 @@ describe('orders', () => {
     });
     console.log(plan, most, villagers); expect(wrong).toBe(0); expect(villagers).toBeLessThanOrEqual(balance.villagersMax); expect(most).toBeGreaterThan(50);
   }, 60_000);
+  it('move on to the last age in a long match, even giving one order at a time with few soldiers left', () => {
+    const s = arena({ keepBases: true }), me = s.players[0], at = (x: number, y: number) => ({ x: me.base.x + x, y: me.base.y + y }); me.age = 1; me.res = { food: 5000, wood: 5000, gold: 3000 }; s.tick = Math.round((balance.bot.growAfter + 10) / TICK);
+    for (const [i, k] of (['barracks', 'range', 'stable', 'smith', 'warehouse', 'house', 'house', 'house', 'house'] as const).entries()) addBuilding(s, 0, k, at(-14 + (i % 6) * 5, 9 + Math.floor(i / 6) * 5));
+    for (let i = 0; i < 20; i++) addUnit(s, 0, 'villager', at(3 + i % 10, 3 + Math.floor(i / 10)));
+    const bots = new Map([[0, newBot('rush', 1, 0)]]);
+    // No soldier ever lives long enough for there to be a first wave.
+    for (let i = 0; i < 1800; i++) { for (const u of [...s.units.values()]) if (u.owner === 0 && u.kind !== 'villager') s.units.delete(u.id); step(s, botOrders(s, bots)); }
+    expect(me.age === 2 || me.ageLeft !== null).toBe(true);
+  });
   it('are the same again for the same seed', () => {
     const log = (): string => { const out: unknown[] = []; play(['rush', 'boom'], 7, 200, (s, o) => { if (o.length) out.push(s.tick, o); }); return JSON.stringify(out); };
     expect(log()).toBe(log());
