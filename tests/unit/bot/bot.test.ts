@@ -130,9 +130,10 @@ describe('a retreat', () => {
     const left = army.slice(0, 6), far = { x: s.size - 6, y: s.relic.at.y };
     for (const u of army.slice(6)) s.units.delete(u.id);
     left.forEach((u, i) => { u.pos = { x: far.x + i % 3, y: far.y + Math.floor(i / 3) }; });
+    const called = s.tick * TICK; // when it calls them home
     play(1);
     expect(left.map(u => u.order.t)).toEqual(left.map(() => 'move'));
-    return { s, home, left, play };
+    return { s, home, left, called, play };
   }
   /** Plays until nobody is walking any more. */
   const arrive = (left: Unit[], play: (seconds: number) => Given[]): Given[] => {
@@ -196,6 +197,42 @@ describe('a retreat', () => {
     const { s, at } = wounded(more, rams), answer = call(s);
     expect(at(HURT, 10)).toEqual([]);
     expect(at(WELL, 2)[0]).toMatchObject(answer);
+  });
+
+  /** Whole seconds until the wait that began at `called` has lasted as long as it may. */
+  const toGo = (s: GameState, called: number): number => Math.round(called + balance.bot.mendSeconds - s.tick * TICK);
+
+  it.each(calls)('keeps an army that does not heal at home for so long and no longer: %s', (_, more, rams, call) => {
+    const { s, called, at, walk } = wounded(more, rams), answer = call(s);
+    expect(toGo(s, called)).toBeGreaterThan(5);
+    expect([...walk, ...at(HURT, toGo(s, called))]).toEqual([]);
+    expect(at(HURT, 1)[0]).toMatchObject(answer);
+  });
+
+  it('is waited on for so long and no longer beside a finished enemy building, where nobody heals', () => {
+    const { s, home, army, called, play } = wounded();
+    addBuilding(s, 1, 'house', { x: home.x + 9, y: home.y + 9 });
+    for (const u of army) u.hp = 20;
+    expect(play(toGo(s, called))).toEqual([]);
+    expect(army.map(u => u.hp)).toEqual(army.map(() => 20));
+    expect(play(1)[0]).toMatchObject({ t: 'move', to: s.relic.at });
+  });
+
+  it('is not waited on for longer because a defence called the army home again', () => {
+    const { s, home, called, at } = wounded();
+    const foes = Array.from({ length: 4 }, (_, i) => addUnit(s, 1, 'spearman', { x: home.x + 5, y: home.y + i }).id);
+    expect(at(HURT, 5)[0]).toMatchObject({ t: 'attack' });
+    for (const id of foes) s.units.delete(id);
+    expect(toGo(s, called)).toBeGreaterThan(8); // time enough to be called home again
+    expect(at(HURT, toGo(s, called))).toEqual([]);
+    expect(at(HURT, 1)[0]).toMatchObject({ t: 'move', to: s.relic.at });
+  });
+
+  it('has a wait of its own, however long the one before it lasted', () => {
+    const { s, army, called, at } = wounded(8, 1);
+    expect(at(HURT, toGo(s, called) + 1)).toEqual([{ t: 'attackNearest' }]);
+    for (const u of army.slice(5)) s.units.delete(u.id);
+    expect(at(HURT, 20)).toEqual([]);
   });
 
   it('is not over for the wounded still on the way because the newly trained at home are well', () => {

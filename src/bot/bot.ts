@@ -43,8 +43,10 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
   const { peace, orders: haste, every, reaction, moreFirstWave, moreVillagers, cry: cries } = balance.bot.levels[level];
   /** True from a Retreat until nobody walks it any more, or something more pressing comes up. */
   let retreating = false;
-  /** True from a Retreat until the army at home is well again, or strikes all the same: late in the match, or with a full wave. */
+  /** True from a Retreat until the army at home is well again, has waited long enough, or strikes all the same: late in the match, or with a full wave. */
   let mending = false;
+  /** When the retreat that began that rest was ordered. */
+  let mendingSince = -Infinity;
   /** True when a defence has broken off that rest: the army has to come home again before its health is judged. */
   let scattered = false;
   let wave = way.firstWave + moreFirstWave, attacking = false, sent = 0, most = 0, prey: number | null = null, lastArmyOrder = -Infinity, lastPriority = -Infinity;
@@ -255,6 +257,8 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       // A retreat is over once nobody walks it: home, or given up short of it, they stand idle. Only then is the army's health judged, or the newly trained at home would speak for the wounded on the way.
       if (retreating && !own.some(u => u.order.t === 'move')) retreating = false;
       if (mending && !retreating && !scattered && healed(own, town)) mending = false;
+      // Something may be keeping them from healing: nobody waits for ever.
+      if (now - mendingSince >= balance.bot.mendSeconds) mending = false;
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
       const late = now > balance.bot.pressAfter;
       if (!attacking && now >= peace && ((!mending && fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= balance.bot.fullWave)) {
@@ -280,8 +284,9 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       const goal = !mending && !held && fighters >= 5 && now >= peace ? v.relic.at : rally();
       if (dist(centre, goal) > 5) { lastArmyOrder = now; out.push({ t: 'move', units: ids, to: goal }); }
     }
-    /** Calls the whole army home, to stay there until it is well. */
+    /** Calls the whole army home, to stay there until it is well or has waited long enough. */
     function fallBack(): void {
+      if (!mending) mendingSince = now; // called home again after a defence, they go on with the same rest
       attacking = scattered = false; retreating = mending = true; lastArmyOrder = now;
       out.push({ t: 'retreat' });
     }

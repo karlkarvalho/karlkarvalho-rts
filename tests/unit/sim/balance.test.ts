@@ -17,6 +17,7 @@ describe('balance', () => {
     expect(balance.bot.levels.map(l => l.cry)).toEqual([false, false, true, true, true, true]);
     expect(balance.bot.cry).toEqual({ own: 4, foes: 3, within: 8 });
     expect(balance.bot.healed).toBe(0.8);
+    expect(balance.bot.mendSeconds).toBe(60);
   });
   it('has an entry for every kind', () => {
     expect(Object.keys(balance.units).sort()).toEqual([...UNIT_KINDS].sort());

@@ -89,8 +89,8 @@ export interface Balance {
   trade: { give: number; gold: number; at: BuildingKind; age: Age };
   fortune: { times: [number, number]; /** Seconds between those after the first two. */ again: number; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
-  /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. `cry`: the soldiers of its own and of the enemy, within so many tiles, that call for the war cry. `healed`: the share of health it counts as healed. */
-  bot: { levels: BotLevel[]; cry: { own: number; foes: number; within: number }; healed: number; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** Soldiers enough to strike with, whatever the plan. */ fullWave: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. `cry`: the soldiers of its own and of the enemy, within so many tiles, that call for the war cry. `healed`: the share of health it counts as healed. `mendSeconds`: the longest it waits at home for that after a retreat. */
+  bot: { levels: BotLevel[]; cry: { own: number; foes: number; within: number }; healed: number; mendSeconds: number; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** Soldiers enough to strike with, whatever the plan. */ fullWave: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
