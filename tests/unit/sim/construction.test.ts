@@ -53,7 +53,7 @@ describe('building', () => {
 });
 
 describe('population', () => {
-  it('starts at 10, grows with finished houses and the castle, and stops at 50', () => {
+  it('starts at 10, grows with finished houses and the castle, and stops at the most', () => {
     const s = arena({ keepBases: true });
     expect(popCap(s, 0)).toBe(10);
     const h = addBuilding(s, 0, 'house', { x: 30, y: 10 }, 0.5);
@@ -62,8 +62,8 @@ describe('population', () => {
     expect(popCap(s, 0)).toBe(15);
     addBuilding(s, 0, 'castle', { x: 30, y: 20 });
     expect(popCap(s, 0)).toBe(25);
-    for (let i = 0; i < 10; i++) addBuilding(s, 0, 'house', { x: 34 + i * 2, y: 10 });
-    expect(popCap(s, 0)).toBe(50);
+    for (let i = 0; i < balance.popMax / balance.buildings.house.pop!; i++) addBuilding(s, 0, 'house', { x: 34 + i * 2, y: 10 });
+    expect(popCap(s, 0)).toBe(balance.popMax);
   });
   it('counts siege as 3 and units in training too', () => {
     const s = arena(), b = addBuilding(s, 0, 'workshop', { x: 20, y: 20 });

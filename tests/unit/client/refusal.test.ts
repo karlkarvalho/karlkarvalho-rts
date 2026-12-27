@@ -18,9 +18,10 @@ describe('why an order was not taken', () => {
   });
   it('does not ask for houses once houses no longer help', () => {
     const s = arena(); expect(refusal({ t: 'train', kind: 'villager' }, 'population', viewFor(s, 0))).toBe('Faltam casas');
-    for (let i = 0; i < 10; i++) addBuilding(s, 0, 'house', { x: 10 + i * 3, y: 10 });
+    for (let i = 0; i < balance.popMax / balance.buildings.house.pop!; i++) addBuilding(s, 0, 'house', { x: 4 + (i % 12) * 3, y: 4 + Math.floor(i / 12) * 3 });
     expect(refusal({ t: 'train', kind: 'villager' }, 'population', viewFor(s, 0))).toBe('Chegaste ao máximo de população');
   });
+  it('sends whoever has every villager to train soldiers', () => { expect(refusal({ t: 'train', kind: 'villager' }, 'villagers', viewFor(arena(), 0))).toBe('Já tens todos os aldeões. Treina tropas.'); });
   it('lets a Castle be built with room for everybody, and no more houses', () => {
     const s = arena(); s.players[0].age = 2; s.players[0].res = { food: 900, wood: 900, gold: 900 };
     for (let i = 0; i < balance.popMax / balance.buildings.house.pop!; i++) addBuilding(s, 0, 'house', { x: 4 + (i % 12) * 3, y: 4 + Math.floor(i / 12) * 3 });

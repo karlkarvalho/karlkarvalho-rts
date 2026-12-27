@@ -189,7 +189,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     toast,
     alarmed() { const r = rang; rang = false; return r; },
     update(dt) {
-      wait -= dt; if (menu && wait <= 0) { menu.update(); wait = EVERY; }
+      wait -= dt; if (menu && wait <= 0) { menu.update(); say(title, menu.title); wait = EVERY; }
       lineLeft -= dt; if (lineLeft <= 0) line.hidden = true;
       quiet -= dt; troubleLeft -= dt; alarm.hidden = troubleLeft <= 0;
       pinLeft -= dt; for (let i = words.length; i--;) if ((words[i].left -= dt) <= 0) { words[i].row.remove(); words.splice(i, 1); }

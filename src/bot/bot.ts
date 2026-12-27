@@ -94,7 +94,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
     if (me.age >= 1 && !all('range') && !all('stable')) build(choice() === 'knight' ? 'stable' : 'range');
     // Striking early means soldiers first, once there are hands enough to pay for them.
     if (plan === 'rush' && villagers >= 11 && (me.age === 0 ? most < way.soldiersBeforeFeudal : soldiers < way.firstWave)) recruit();
-    if (villagers < way.villagers[me.age] + fewer && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
+    if (villagers < Math.min(balance.villagersMax, way.villagers[me.age] + fewer) && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
 
     if (!all('barracks')) { if (villagers >= 7) build('barracks'); }
 
@@ -235,8 +235,8 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       }
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
       const late = now > balance.bot.pressAfter;
-      if (!attacking && now >= peace && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= 24)) {
-        attacking = true; sent = own.length; wave = Math.min(wave + way.waveStep, 24); lastArmyOrder = now;
+      if (!attacking && now >= peace && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= balance.bot.fullWave)) {
+        attacking = true; sent = own.length; wave = Math.min(wave + way.waveStep, balance.bot.fullWave); lastArmyOrder = now;
         strike(own, ids, engines);
         return;
       }

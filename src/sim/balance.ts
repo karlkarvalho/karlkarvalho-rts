@@ -45,7 +45,7 @@ export interface PrizeStats { radius: number; seconds: number; gold: number; poi
 export interface Balance {
   /** Goes up whenever the same orders would make another match, so that those kept on phones are not gone back to. */
   rules: number;
-  tickSeconds: number; popMax: number; queueMax: number;
+  tickSeconds: number; popMax: number; /** Of those, the most who can be villagers: the rest is room only soldiers take. */ villagersMax: number; queueMax: number;
   start: { villagers: number; resources: Record<Resource, number> };
   units: Record<UnitKind, UnitStats>; buildings: Record<BuildingKind, BuildingStats>;
   civs: Record<Civ, CivStats>;
@@ -62,7 +62,7 @@ export interface Balance {
   fortune: { times: [number, number]; /** Seconds between those after the first two. */ again: number; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
   /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. */
-  bot: { levels: BotLevel[]; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  bot: { levels: BotLevel[]; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** Soldiers enough to strike with, whatever the plan. */ fullWave: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

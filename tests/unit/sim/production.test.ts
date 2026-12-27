@@ -131,3 +131,29 @@ describe('a warehouse', () => {
     expect(applyCommand(s, 0, { t: 'trade', give: 'gold' as never })).toBe('invalid');
   });
 });
+
+describe('the most villagers', () => {
+  /** A town with room for all and so many villagers. */
+  const crowd = (n: number) => {
+    const s = arena({ keepBases: true }); s.players[0].res = { food: 9000, wood: 9000, gold: 9000 };
+    for (const [id, u] of s.units) if (u.owner === 0) s.units.delete(id);
+    for (let i = 0; i < 14; i++) addBuilding(s, 0, 'house', { x: 4 + (i % 10) * 3, y: 40 + Math.floor(i / 10) * 3 });
+    addBuilding(s, 0, 'barracks', { x: 30, y: 30 });
+    for (let i = 0; i < n; i++) addUnit(s, 0, 'villager', { x: 5 + i % 10, y: 52 + Math.floor(i / 10) });
+    return s;
+  };
+  it('leaves room for soldiers', () => {
+    const s = crowd(balance.villagersMax); expect(applyCommand(s, 0, { t: 'train', kind: 'villager' })).toBe('villagers'); expect(applyCommand(s, 0, { t: 'train', kind: 'spearman' })).toBeNull();
+    expect(balance.popMax - balance.villagersMax).toBeGreaterThanOrEqual(40);
+  });
+  it('counts those on their way', () => {
+    const s = crowd(balance.villagersMax - 1); expect(applyCommand(s, 0, { t: 'train', kind: 'villager' })).toBeNull(); expect(applyCommand(s, 0, { t: 'train', kind: 'villager' })).toBe('villagers');
+  });
+  it('gives the place back when one dies', () => {
+    const s = crowd(balance.villagersMax); s.units.delete([...s.units.values()].find(u => u.owner === 0)!.id); expect(applyCommand(s, 0, { t: 'train', kind: 'villager' })).toBeNull();
+  });
+  it('is the reason given even with no house free', () => {
+    const s = crowd(balance.villagersMax); for (const [id, b] of s.buildings) if (b.owner === 0 && b.kind === 'house') s.buildings.delete(id);
+    expect(applyCommand(s, 0, { t: 'train', kind: 'villager' })).toBe('villagers');
+  });
+});

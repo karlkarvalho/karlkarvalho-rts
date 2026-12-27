@@ -116,7 +116,7 @@ export interface GameState {
 }
 
 /** Why an order was refused. */
-export type Reason = 'resources' | 'age' | 'requirement' | 'population' | 'queueFull' | 'blocked'
+export type Reason = 'resources' | 'age' | 'requirement' | 'population' | 'villagers' | 'queueFull' | 'blocked'
   | 'limit' | 'notYours' | 'notVisible' | 'alreadyDone' | 'gameOver' | 'invalid';
 
 /** Everything a player can ask for. */

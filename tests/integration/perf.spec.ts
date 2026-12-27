@@ -21,3 +21,18 @@ test('a hundred units fighting stay within what a phone can draw', async ({ page
   expect(calls).toBeLessThan(MOST.calls);
   expect(triangles).toBeLessThan(MOST.triangles);
 });
+
+test('two armies of forty, with three hundred and twenty on the map, stay within what a phone can draw', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?manual=1&seed=1&scene=crowd`);
+  await expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 20_000 }).toBe('match');
+  const watch = () => page.evaluate(() => { let calls = 0, triangles = 0; const from = performance.now(), units = (window.game!.state as PlayerView).units.length;
+    for (let i = 0; i < 12; i++) { window.game!.step(5); calls = Math.max(calls, window.game!.drawn!.calls); triangles = Math.max(triangles, window.game!.drawn!.triangles); }
+    return { calls, triangles, units, ms: Math.round((performance.now() - from) / 12) }; });
+  await page.evaluate(() => window.game!.step(1)); const near = await watch();
+  if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/66-batalha-320.png' });
+  expect(near.units).toBeGreaterThanOrEqual(300); expect(near.calls).toBeLessThan(MOST.calls); expect(near.triangles).toBeLessThan(MOST.triangles);
+  // From as far as one can look there is no limit but that it goes on.
+  await page.mouse.move(422, 195); for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 400);
+  const far = await watch(); console.log(`near ${JSON.stringify(near)}, far ${JSON.stringify(far)}`); expect(errors).toEqual([]);
+});

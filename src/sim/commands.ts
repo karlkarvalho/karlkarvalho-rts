@@ -3,7 +3,7 @@
 
 import { balance } from './balance';
 import { kindFor, trainingTime } from './civs';
-import { canPlace, cancelBuilding, count, crewOf, findFarmSpot, freeHands, placeBuilding, popCap, popUsed, sendBuilders } from './construction';
+import { canPlace, cancelBuilding, count, crewOf, findFarmSpot, freeHands, placeBuilding, popCap, popUsed, villagersOf, sendBuilders } from './construction';
 import { canAfford, pay } from './economy';
 import { isBlocked, middle } from './map';
 import { resign } from './scoring';
@@ -76,6 +76,7 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       const b = shortest(s, p, u.trainedAt);
       if (!b) return 'requirement';
       if (b.queue.length >= balance.queueMax) return 'queueFull';
+      if (c.kind === 'villager' && villagersOf(s, p) >= balance.villagersMax) return 'villagers';
       if (popUsed(s, p) + u.pop > popCap(s, p)) return 'population';
       return price(u.cost);
     }

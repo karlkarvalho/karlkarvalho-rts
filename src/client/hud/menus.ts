@@ -17,7 +17,7 @@ import { button, el, icon, say } from './dom';
 /** What a menu needs from the rest of the interface. */
 export interface MenuHost { s: Session; pics: Pictures; toast(text: string): void; place(kind: BuildingKind): void; close(): void }
 /** An open menu. */
-export interface Menu { title: string; body: HTMLElement; update(): void }
+export interface Menu { readonly title: string; body: HTMLElement; update(): void }
 
 const picture = (src: string): HTMLImageElement => { const i = el('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
 const send = (h: MenuHost, c: Command, name: string): boolean => { const v = h.s.view(), bad = h.s.send(c); if (bad) h.toast(`${name}: ${refusal(c, bad, v)}`); return !bad; };
@@ -96,7 +96,7 @@ export function villagerMenu(h: MenuHost): Menu {
     shares.set(r, { want, now, less, plus }); row.append(box);
   }
   const this_: Menu = {
-    title: T.villagers, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
+    get title() { const v = h.s.view(); return `${T.villagers} ${v.units.filter(u => u.owner === v.me.id && u.kind === 'villager').length + v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => q.kind === 'villager').length : 0), 0)}/${balance.villagersMax}`; }, body: el('div', 'cards', '', more.card.el, el('div', 'priority', '', el('p', '', T.priority.title), row)),
     update() {
       more.update();
       const v = h.s.view(), kinds = new Map(v.nodes.map(n => [n.id, n.kind])), at = { food: 0, wood: 0, gold: 0 }, want = wants(), all = want.food + want.wood + want.gold;

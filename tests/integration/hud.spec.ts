@@ -112,6 +112,13 @@ test('a Castle can be built with every place taken', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`the menu says how many villagers there are of how many there can be at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height }); await open(page, 'village'); await button(page, 'Aldeões').click(); await step(page, 3);
+  const title = page.locator('.sheet h2'), many = async (): Promise<number> => Number(/^Aldeões (\d+)\/40$/.exec((await title.textContent())!)![1]), before = await many();
+  await button(page, /^Aldeão/).click(); await step(page, 3); expect(await many()).toBe(before + 1);
+  expect(await title.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  if (process.env.EVIDENCE) await page.screenshot({ path: `production/qa/evidence/65-aldeoes-limite-${width}.png` });
+});
 for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`villagers are shared out one by one between food, wood and gold at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);

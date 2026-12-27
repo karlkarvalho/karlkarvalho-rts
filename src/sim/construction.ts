@@ -85,6 +85,14 @@ export function popUsed(s: GameState, p: PlayerId): number {
   return n;
 }
 
+/** A player's villagers, those in training included. */
+export function villagersOf(s: GameState, p: PlayerId): number {
+  let n = 0;
+  for (const u of s.units.values()) if (u.owner === p && u.kind === 'villager') n++;
+  for (const b of s.buildings.values()) if (b.owner === p) for (const q of b.queue) if (q.kind === 'villager') n++;
+  return n;
+}
+
 /** The villagers who can get to a building and are not already building or fleeing, the nearest first. */
 export function freeHands(s: GameState, b: Building): Unit[] {
   const g = groundOf(s), ways = partsRound(g, b);

@@ -22,6 +22,16 @@ export const STAGES: Record<string, (s: GameState) => void> = {
       u.order = { t: 'attackMove', to: { x: x + (side ? -5 : 5), y: y + (side ? -5 : 5) } };
     }
   },
+  /** Every place taken on both sides and two more: forty against forty before the first town, all the others at work round the second. */
+  crowd(s) {
+    town(s, 0, 2); town(s, 1, 2);
+    const [near, far] = s.players.map(p => p.base);
+    for (let i = 0; i < 40; i++) for (const side of [0, 1]) {
+      const x = near.x + 7 + (i % 10) * 0.8 + side * 5.5, y = near.y + 7 - (i % 10) * 0.8 + side * 5.5 + Math.floor(i / 10) * (side ? 0.9 : -0.9);
+      addUnit(s, side, kindFor(s.players[side].civ, ARMY[i % ARMY.length]), { x, y }).order = { t: 'attackMove', to: { x: x + (side ? -5 : 5), y: y + (side ? -5 : 5) } };
+    }
+    for (let i = 0; i < 240; i++) addUnit(s, i % 2, 'villager', { x: far.x - 9 + (i % 20) * 0.9, y: far.y - 9 + Math.floor(i / 20) * 1.5 });
+  },
   /** A town that is being brought down: some of it burns, and a house falls within the first second. */
   siege(s) {
     town(s, 0, 2); town(s, 1, 2);
