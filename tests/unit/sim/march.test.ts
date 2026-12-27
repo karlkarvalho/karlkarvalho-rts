@@ -4,7 +4,7 @@ import { roleOf } from '../../../src/sim/civs';
 import { placeBuilding } from '../../../src/sim/construction';
 import { spotOf } from '../../../src/sim/formation';
 import { addUnit } from '../../../src/sim/map';
-import { startMarch } from '../../../src/sim/march';
+import { placeOf, startMarch } from '../../../src/sim/march';
 import { invalidatePaths } from '../../../src/sim/movement';
 import { eliminate } from '../../../src/sim/scoring';
 import { step } from '../../../src/sim/step';
@@ -103,6 +103,7 @@ describe('a march', () => {
     shut(s, [...ring(20, 10), ...ring(2, 10)]); // one on each side, so that the guide starts with the free ones
     const m = startMarch(s, [...us, ...held], { x: 10, y: 50 }, 'stand')!, from = { ...m.guide };
     run(s, 7.8); expect(m.guide).toEqual(from);
+    run(s, 0.5); expect(m.guide).not.toEqual(from);
     run(s, 40); expect(dist(m.guide, { x: 10, y: 50 })).toBeLessThan(0.4); expect(s.marches.size).toBe(0);
     for (const u of us) expect(dist(u.pos, { x: 10, y: 50 })).toBeLessThan(2);
   });
@@ -144,7 +145,19 @@ describe('a march', () => {
       const s = arena(); shut(s, cells);
       const us = army(s, 0, { x: 20, y: 30 }, [...counts]), m = startMarch(s, us, goal, 'stand')!;
       run(s, 120, () => m.arrived); expect(m.arrived).toBe(true); expect(m.goal).toEqual(goal);
-      run(s, 8.3); expect(s.marches.size).toBe(0); expect(allIdle(us)()).toBe(true);
+      run(s, 8.3); expect(s.marches.size).toBe(0);
+      run(s, 30, allIdle(us)); expect(us.map(u => u.order.t).filter(t => t !== 'idle')).toEqual([]);
+    }
+  });
+
+  it('leaves nobody who is still on the way behind', () => {
+    for (const [goal, cells] of [[{ x: 40, y: 30 }, []], [{ x: 40, y: 30 }, Array.from({ length: 64 }, (_, x) => [{ x, y: 28 }, { x, y: 32 }]).flat()]] as const) for (const back of [20, 30]) {
+      const s = arena(); shut(s, [...cells]);
+      const us = [0, 1, 2, 3, 4, 5].map(i => addUnit(s, 0, 'spearman', { x: 34, y: 29.5 + i * 0.3 })), late = addUnit(s, 0, 'spearman', { x: 34 - back, y: 30.5 }); us.push(late);
+      const m = startMarch(s, us, goal, 'stand')!, slot = late.order.t === 'march' ? late.order.slot : goal;
+      run(s, 60, () => !s.marches.size); expect(late.order).toEqual({ t: 'move', to: placeOf(s, m, slot) });
+      run(s, 60, allIdle(us)); expect(allIdle(us)()).toBe(true);
+      expect(dist(late.pos, placeOf(s, m, slot))).toBeLessThanOrEqual(balance.formation.keepWithin);
     }
   });
 

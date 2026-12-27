@@ -53,9 +53,9 @@ function muster(s: GameState, m: March, us: Unit[]): void {
 
 /** Takes the guide one step on, unless too many have fallen behind; they too are waited for only so long. */
 function advance(s: GameState, m: March, us: Unit[]): void {
-  if (m.arrived) { // in a crowd some never get to their place: they stop where they are, or they would march for ever
+  if (m.arrived) {
     m.clock += TICK;
-    if (m.end === 'stand' && waited(m)) for (const u of us) { u.order = { t: 'idle' }; u.guard = { ...u.pos }; }
+    if (m.end === 'stand' && waited(m)) dismiss(s, m, us);
     return;
   }
   if (ready(s, m, us) >= balance.formation.keepReady - 1e-9) m.clock = 0;
@@ -63,6 +63,24 @@ function advance(s: GameState, m: March, us: Unit[]): void {
   const from = { ...m.guide }, speed = Math.min(...us.map(u => balance.units[u.kind].speed)) * balance.formation.pace;
   if (moveToward(s, { pos: m.guide, speed }, m.goal, ARRIVE)) { m.arrived = true; m.clock = 0; return; }
   turn(m, { x: m.guide.x - from.x, y: m.guide.y - from.y });
+}
+
+/**
+ * Ends a march for those still in it. In a crowd some never get to their place, so whoever is near it, or
+ * stands in the crowd round the guide, stops there; the rest are only late, and go the rest of the way alone.
+ */
+function dismiss(s: GameState, m: March, us: Unit[]): void {
+  const { keepWithin, rowGap } = balance.formation, late = new Set(us), crowd: Vec[] = [];
+  const others = [...s.units.values()].filter(u => u.owner === m.owner && u.kind !== 'villager' && (late.has(u) || u.order.t === 'idle'));
+  // The crowd spreads from the guide to whoever is as near as the next line to somebody already in it.
+  let left = others.filter(u => { const near = dist(u.pos, m.guide) <= keepWithin; if (near) crowd.push(u.pos); return !near; });
+  for (let i = 0; i < crowd.length; i++) left = left.filter(u => { const near = dist(u.pos, crowd[i]) <= rowGap; if (near) crowd.push(u.pos); return !near; });
+  const apart = new Set(left);
+  for (const u of us) if (u.order.t === 'march') {
+    const at = placeOf(s, m, u.order.slot); // open ground, or the guide
+    u.order = apart.has(u) && dist(u.pos, at) > keepWithin ? { t: 'move', to: { ...at } } : { t: 'idle' };
+    u.guard = { ...u.pos };
+  }
 }
 
 const waited = (m: March): boolean => m.clock >= balance.formation.musterSeconds - 1e-9;
