@@ -1,6 +1,6 @@
 # Três Eras: curar em casa e Grito de guerra
 
-Estado: **à espera de aprovação** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md`
+Estado: **aprovado** [D] · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md`
 (secções 4, 5 e 6) e assenta em `2026-12-27-ataque-em-formacao-design.md` (o botão "Recuar").
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
