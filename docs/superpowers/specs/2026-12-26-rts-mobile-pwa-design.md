@@ -248,7 +248,7 @@ Uma vez por partida cada, 25 segundos:
 As tropas, as máquinas de cerco e os aldeões recuperam vida em casa [D]; os números e os pormenores são
 [P] ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.1):
 - a 7 casas, ou menos, de um Centro da Vila ou de um Castelo acabado, próprio ou de um parceiro;
-- sem nenhuma tropa inimiga (aldeões não contam) nem edifício inimigo a 9 casas, ou menos;
+- sem nenhuma tropa inimiga (aldeões não contam) nem edifício inimigo já acabado a 9 casas, ou menos;
 - 3% da vida máxima por segundo, de graça e sem ordem nenhuma. Um "+" verde assinala quem está a
   recuperar.
 
@@ -312,8 +312,9 @@ Aliados partilham visão, não se ferem e não partilham recursos.
   cerca de metade das vezes, e nada no ecrã o mostra. A primeira partida é sempre a mais mansa.
   Com amigos usa-se sempre o nível do meio (`bot.usual`). Reagem às tropas que viram do adversário e defendem a base.
 - Curam-se e dão o Grito pelas mesmas ordens [P]: depois de recuar, esperam em casa até a vida média
-  chegar a 80% da máxima, salvo em partida longa ou com o exército cheio; o Grito é dado em luta, e os
-  dois níveis mais fáceis não o usam ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.3).
+  chegar a 80% da máxima, no máximo 60 segundos, salvo em partida longa ou com o exército cheio; o
+  Grito é dado em luta, e os dois níveis mais fáceis não o usam
+  ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.3).
 - Havendo mais pessoas ligadas, quem perde a ligação é substituído por um bot ao fim de 10 segundos. Pode voltar até ao
   fim da partida, no mesmo telemóvel, e retoma o controlo de imediato.
 - Se nenhuma pessoa estiver ligada, a partida fica em pausa até 3 minutos, em vez de passar para

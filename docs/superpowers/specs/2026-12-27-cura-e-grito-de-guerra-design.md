@@ -19,12 +19,19 @@ O que saiu diferente do desenho aprovado. O texto abaixo já está corrigido.
    ninguém vem a caminho de casa. Senão, os recém-treinados em casa acabavam a espera com os feridos
    ainda na estrada (3.3).
 3. **Defender a base não acaba essa espera** [P]: o computador defende como sempre, volta a chamar o
-   exército para casa e continua a curá-lo. A espera acaba com os 80%, com o ataque de partida longa
-   ou com o de exército cheio (ou quando já não sobra exército) (3.3).
+   exército para casa e continua a curá-lo (3.3).
 4. **Sinais** [P]: o Grito é um pequeno galão, na cor do jogador, por cima de cada tropa; a cura é um
    "+" verde, que fica um segundo depois da última subida de vida. A recarregar, o botão mostra os
    segundos inteiros que faltam (3.1 e 3.2).
 5. **Guia** [P]: ganhou uma oitava lição, com a frase do Grito (3.2).
+6. **Obras do inimigo não travam a cura** [P]: um edifício inimigo só conta depois de acabado. O texto
+   aprovado dizia "acabado ou por acabar", mas marcar uma obra custa quase nada (cancelar devolve 75%)
+   e, a 9 casas, os feridos não a veem: bastava uma para ninguém se curar em casa (3.1 e 4.1).
+7. **A espera pela cura tem fim certo** [P]: acaba com os 80%, quando já ninguém vem a caminho de casa;
+   com o ataque de partida longa; com o de exército cheio; quando nenhuma tropa está ao alcance da
+   cura; quando já não sobra exército; ou ao fim de 60 segundos (`mend_seconds`), contados desde o
+   "Recuar" que a começou. Sem este último limite, um inimigo que travasse a cura prendia o exército
+   em casa durante minutos (3.3).
 
 ## 1. Intenção
 
@@ -74,7 +81,8 @@ põe um sinal simples).
 - "Perto do edifício": a 7 casas das paredes dele, ou menos. É o alcance das flechas do Centro da
   Vila, e o sítio para onde o "Recuar" leva o exército fica lá dentro.
 - "Sem inimigos por perto": nenhuma tropa inimiga (aldeões não contam) e nenhum edifício inimigo,
-  acabado ou por acabar, a 9 casas da unidade, ou menos (para os edifícios, contadas até às paredes).
+  já acabado, a 9 casas da unidade, ou menos (para os edifícios, contadas até às paredes). Uma obra
+  por acabar não conta [P]: marcá-la custa quase nada e, a 9 casas, os feridos não a veem.
   Assim ninguém se cura durante um cerco à própria base, nem enquanto é alvejado por catapultas
   (alcance 8), nem junto de um Castelo levantado à porta do inimigo [P].
 - Recupera 3% da vida máxima por segundo: de quase morta a inteira em cerca de meio minuto. A vida
@@ -128,6 +136,10 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
   (`press_after`), exército cheio (`full_wave`) e defesa da base. Sem elas uma partida podia não
   acabar. As duas primeiras são ataques e acabam a espera; a defesa não: defende como sempre, volta a
   chamar o exército para casa e continua a curá-lo. Fora de um recuo, nada muda.
+- **Fim da espera:** o que vier primeiro: a média chega a 80% e já ninguém vem a caminho de casa; o
+  ataque de partida longa; o de exército cheio; nenhuma tropa ao alcance da cura, quando já ninguém
+  vem a caminho; já não sobra exército; ou passaram 60 segundos (`mend_seconds`) desde o "Recuar" que
+  a começou. Voltar a chamar o exército depois de uma defesa não recomeça a contagem.
 - Não muda quando ele decide recuar (hoje: quando lhe resta menos de 35% do que enviou).
 
 ## 4. Regras
@@ -136,6 +148,8 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
 - Corre em cada passo, na ordem fixa do passo, depois do combate: quem morre nesse passo não se cura.
 - Para cada unidade viva com vida abaixo da máxima, de um jogador vivo: se cumpre 3.1, a vida sobe
   `vida máxima × heal.rate × passo`, sem passar da máxima.
+- Dos edifícios só contam os acabados, tanto os que curam como os inimigos que travam a cura [P]: uma
+  obra marca-se por quase nada e não se vê a 9 casas.
 - A regra não guarda memória: decide-se só com as posições desse passo. Não há campo novo na unidade.
 - O sinal verde no cliente decide-se por a vida de uma unidade nossa ter subido entre duas imagens
   seguidas do jogo, e fica um segundo depois da última subida [P]; a subida única da melhoria de vida
@@ -165,7 +179,7 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
 "heal": { "rate": 0.03, "radius": 7, "calm_radius": 9, "at": ["town_center", "castle"] },
 "war_cry": { "seconds": 8, "cooldown": 60, "damage": 0.25, "speed": 0.2 },
 "bot": { "levels": [ { "...": "...", "cry": false }, { "cry": false }, { "cry": true }, "…" ],
-         "cry": { "own": 4, "foes": 3, "within": 8 }, "healed": 0.8 }
+         "cry": { "own": 4, "foes": 3, "within": 8 }, "healed": 0.8, "mend_seconds": 60 }
 ```
 
 Todos são [P] e provisórios: só a simulação de equilíbrio diz se ficam.
@@ -174,12 +188,13 @@ Todos são [P] e provisórios: só a simulação de equilíbrio diz se ficam.
 
 Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `tests/integration`:
 - Cura: sobe perto do Centro da Vila e do Castelo, próprios e de parceiro; não sobe com tropa inimiga
-  a 9 casas, longe de casa, junto a edifício por acabar, nem passa da máxima; aldeões e cerco curam.
+  a 9 casas, junto a edifício inimigo acabado, longe de casa, junto a edifício nosso por acabar, nem
+  passa da máxima; uma obra inimiga por acabar não a trava; aldeões e cerco curam.
 - Grito: dano e velocidade durante 8 s e nem um passo mais; recarga de 60 s; recusas certas; não
   toca em aldeões nem em edifícios; só o próprio vê os seus tempos; o acontecimento só chega a quem vê.
 - Mesmas ordens, mesma partida: a mesma semente com as mesmas ordens dá o mesmo resultado.
 - Computador: dá o Grito em luta e não fora dela; os dois níveis mais fáceis nunca; espera pela cura
-  depois de recuar, exceto nas exceções.
+  depois de recuar, exceto nas exceções, e nunca mais de 60 s.
 - Protocolo: uma página com a versão 7 é recusada; a ordem nova passa a validação.
 - Ecrã: botão com pelo menos 44 px, fora das zonas seguras, com todos os botões da direita visíveis
   num telemóvel pequeno; imagens em `production/qa/evidence/` do botão pronto, a recarregar, e do sinal
@@ -198,11 +213,12 @@ Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `test
   números novos são provisórios.
 - Quando o "Recuar" está escondido, fica um espaço vazio entre o "Grito" e o "Todos".
 - Sobre um exército muito junto, os galões amontoam-se.
-- Se um edifício inimigo junto à base do computador lhe travar a cura e ele tiver menos de 8 tropas
-  (sem contar o cerco), fica em casa à espera de recrutas.
+- Se um edifício inimigo acabado, ou uma tropa inimiga parada a 8 ou 9 casas, travar a cura do
+  computador, ele espera em casa no máximo 60 segundos desde o "Recuar"; depois volta às ordens do
+  costume, ainda ferido.
 - O teste de desempenho no browser "a hundred units fighting" (número de triângulos) falha neste ramo
-  por uma razão anterior a este trabalho. Já está corrigido no ramo `feat/ataque-em-formacao` (commit
-  `22cf72d`), que este ramo não tem.
+  por uma razão anterior a este trabalho. Já está corrigido em `main` (commit `22cf72d`), que este ramo
+  ainda não tem.
 
 ## 7. Fica para quem constrói
 O desenho exato do sinal de cura e do sinal do Grito, o ícone do botão, onde ficam os dois tempos no
