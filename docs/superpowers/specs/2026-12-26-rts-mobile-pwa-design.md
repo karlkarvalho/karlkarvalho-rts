@@ -51,7 +51,7 @@ botões: **Jogar**, em destaque, **Desafio do dia** e **Partida com amigos**. No
 som, perfil e civilização.
 
 O jogo não gera nomes para quem joga: a alcunha pede-se antes de Jogar, criar uma sala, entrar com
-código ou aceitar um convite, e sem uma válida não se avança. Quem já jogava é perguntado uma vez,
+código ou por um link, e sem uma válida não se avança. Quem já jogava é perguntado uma vez,
 mas nunca a meio de voltar a uma partida ou sala. Sem alcunha, o início mostra "Escolher alcunha"
 ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.3).
 
@@ -75,12 +75,9 @@ objetivos estão em `data/progress.json` (`daily`). Sem alcunha, o resumo diz "T
 1. Tocar cria logo a sala, com código de 4 letras e botão **Partilhar link**, que abre a
    partilha do telemóvel (WhatsApp, etc.); no computador, **Copiar link**. O link volta a abrir
    a sala com o mesmo código se ela entretanto tiver fechado. Até 3 convidados, 4 jogadores ao todo.
-2. Quem abre o link vê primeiro o convite, com o código, a alcunha (se faltar) e **Entrar na sala**;
-   na sala só há um botão: **Pronto**. **Agora não** volta ao que estava; uma partida a meio só se dá
-   por perdida ao entrar. Num navegador de telemóvel há também **Copiar código**, para a aplicação
-   instalada. Também se entra pelo código, numa janela com um teclado do próprio jogo e **Colar**, que
-   aceita o código ou o link e reabre uma sala fechada; escrito à mão, um código que não existe é
-   recusado ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.4 e 3.5).
+2. Quem abre o link escolhe a alcunha, se ainda não tiver uma, e cai na sala. Só tem um botão:
+   **Pronto**. Também se entra pelo código. As janelas do código e da alcunha abrem no topo do ecrã,
+   para o teclado do telemóvel não as tapar.
 3. O botão de modo na sala alterna **Todos contra todos** (por omissão) e **Equipas** [D].
    Só o anfitrião o muda [P].
 4. Equipas: 4 pessoas jogam 2 contra 2; 2 pessoas jogam juntas contra 2 bots; com 3
@@ -341,8 +338,7 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 - Ecrã inicial utilizável em 3 segundos em 4G; até 15 MB de modelos e sons para jogar.
 - Chrome no Android e Safari no iPhone, nas duas últimas versões principais.
 - No iPhone a página não consegue forçar a rotação, o som só começa após um toque, e o link
-  de convite abre no browser e não na app instalada; copiar e colar o código cobre esse caso. No
-  Android, o manifesto pede que abra na aplicação, o que depende do navegador e das definições.
+  de convite abre no browser e não na app instalada. O código da sala cobre esse caso.
 - A app instala-se com ícone e guarda os ficheiros para abrir mais depressa. Sem internet,
   mostra uma mensagem.
 
