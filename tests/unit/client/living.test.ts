@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCamera } from '../../../src/client/scene/camera';
-import { wander } from '../../../src/client/scene/living';
+import { createFlight, wander } from '../../../src/client/scene/living';
 
 describe('the small life of the map', () => {
   it('moves each animal without jumps and never far from its home', () => {
@@ -13,6 +13,19 @@ describe('the small life of the map', () => {
         was = at;
       }
     }
+  });
+});
+
+describe('a flock of birds', () => {
+  it('keeps a flock over the ground where it began, wherever the view goes', () => {
+    const of = createFlight(), first = of(3, { center: { x: 10, y: 12 }, wide: 20, high: 9 });
+    expect(of(3, { center: { x: 40, y: 50 }, wide: 30, high: 14 })).toEqual({ center: { x: 10, y: 12 }, wide: 20, high: 9 });
+    expect(first.center).toEqual({ x: 10, y: 12 });
+    expect(of(4, { center: { x: 40, y: 50 }, wide: 30, high: 14 }).center).toEqual({ x: 40, y: 50 });
+  });
+  it('is not moved by a view that changes in place', () => {
+    const of = createFlight(), center = { x: 1, y: 1 }; of(1, { center, wide: 5, high: 5 }); center.x = 9;
+    expect(of(1, { center, wide: 5, high: 5 }).center.x).toBe(1);
   });
 });
 

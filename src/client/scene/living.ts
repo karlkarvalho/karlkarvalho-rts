@@ -41,6 +41,14 @@ export function wander(id: number, seconds: number, reach: number): { at: Vec; f
   return { at: { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part }, face: Math.atan2(b.x - a.x, b.y - a.y), walking: part < 1 };
 }
 
+/** What the view took in when a flock set out: its middle and how far it reached. */
+export interface Sky { center: Vec; wide: number; high: number }
+/** Keeps each flock's sky as it was when its number first came up, so that it flies over the map and not with the view. */
+export function createFlight(): (turn: number, now: Sky) => Sky {
+  let kept: Sky | null = null, of = NaN;
+  return (turn, now) => { if (!kept || turn !== of) { of = turn; kept = { center: { x: now.center.x, y: now.center.y }, wide: now.wide, high: now.high }; } return kept; };
+}
+
 /** Makes the small life. */
 export function createLiving(parent: THREE.Object3D, start: PlayerView, material: THREE.Material): Living {
   const group = new THREE.Group(), sky = SKY[start.theme], n = start.size; parent.add(group);
@@ -74,6 +82,7 @@ export function createLiving(parent: THREE.Object3D, start: PlayerView, material
     if (bases.every(b => Math.hypot(b.x - at.x, b.y - at.y) > 6) && [...homes, ...yards.map(y => y.at)].every(h => Math.hypot(h.x - at.x, h.y - at.y) > 5) && start.nodes.every(o => Math.hypot(o.at.x + 0.5 - at.x, o.at.y + 0.5 - at.y) > 2.2)) yards.push({ at, fled: -Infinity, way: 0 });
   }
   const scared = homes.map(() => ({ x: 0, y: 0 })), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  const flight = createFlight();
   let last = 0;
   for (let i = 0; i < sky.many; i++) fall.setColorAt(i, c.set(sky.css[i % sky.css.length]));
 
@@ -134,10 +143,11 @@ export function createLiving(parent: THREE.Object3D, start: PlayerView, material
       // Birds cross the view now and then, each time by another way, their shadows below them.
       const turn = Math.floor(seconds / EVERY), t = (seconds - turn * EVERY) / CROSS;
       if (t < 1) {
-        const a = speck(turn, 21) * 6.3, wide = cam.camera.right + 6, from = (t - 0.5) * 2 * wide, side = (speck(turn, 22) - 0.5) * cam.camera.top, loose = kind.v ? 0.12 : 0.9;
+        const over = flight(turn, { center: cam.center, wide: cam.camera.right + 6, high: cam.camera.top });
+        const a = speck(turn, 21) * 6.3, from = (t - 0.5) * 2 * over.wide, side = (speck(turn, 22) - 0.5) * over.high, loose = kind.v ? 0.12 : 0.9;
         for (let i = 0; i < FLOCK; i++) {
           const row = Math.ceil(i / 2), lane = (i % 2 ? 1 : -1) * row * 0.95 + side + (speck(turn, i, 23) - 0.5) * loose * 2 + Math.sin(seconds * 0.5 + i * 2) * loose * 0.4, back = from - row * 0.85 + (speck(turn, i, 24) - 0.5) * loose * 2;
-          bird(flock, cam.center.x + Math.sin(a) * back + Math.cos(a) * lane, 5.2 + speck(turn, i, 25) * loose + Math.sin(seconds + i) * 0.15, cam.center.y + Math.cos(a) * back - Math.sin(a) * lane, a, seconds, i);
+          bird(flock, over.center.x + Math.sin(a) * back + Math.cos(a) * lane, 5.2 + speck(turn, i, 25) * loose + Math.sin(seconds + i) * 0.15, over.center.y + Math.cos(a) * back - Math.sin(a) * lane, a, seconds, i);
         }
       }
       for (const b of [flock, pigeons]) { b.body.end(); b.inner.end(); b.outer.end(); }
