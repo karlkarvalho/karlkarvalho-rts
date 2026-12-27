@@ -93,16 +93,22 @@ describe('healing at home', () => {
     expect(u.hp).toBeLessThanOrEqual(70 * 1.2);
   });
 
-  it('heals nobody of a fallen player and nobody beside a fallen player\'s ground', () => {
+  it('heals nobody where a fallen partner\'s Town Centre stood', () => {
     const s = arena({ teams: [0, 0, 1], keepBases: true });
     const spot = byPartner(s);
     eliminate(s, 1, null);
-    const beside = hurt(s, 'spearman', spot);
-    const home = townOf(s, 0).at, gone = hurt(s, 'spearman', { x: home.x + 6, y: home.y + 2 });
-    s.players[0].alive = false;
+    const u = hurt(s, 'spearman', spot);
     second(s);
-    expect(beside.hp).toBe(10);
-    expect(gone.hp).toBe(10);
+    expect(s.players[0].alive).toBe(true);
+    expect(u.hp).toBe(10);
+  });
+
+  it('heals nobody of a fallen player, even beside a standing Town Centre', () => {
+    const s = arena({ keepBases: true });
+    const u = hurt(s);
+    s.players[0].alive = false; // by hand: falling for real takes the unit with it
+    second(s);
+    expect(u.hp).toBe(10);
   });
 
   it('a unit that dies in a step is not brought back by it', () => {
