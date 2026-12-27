@@ -77,7 +77,7 @@ export function createMatch(o: { seed: number; seats: { team: number; bot: boole
           x.seen = n;
           if (!c) { x.refused.push([n, 'invalid']); continue; }
           // Some of the chosen may have fallen since the finger touched the screen.
-          if ('units' in c) { const left = c.units.filter(id => s.units.get(id)?.owner === p); if (left.length) c.units = left; }
+          if ('units' in c && c.units) { const left = c.units.filter(id => s.units.get(id)?.owner === p); if (left.length) c.units = left; }
           orders.push({ player: p, command: c }); given.push({ x, n });
         }
       }

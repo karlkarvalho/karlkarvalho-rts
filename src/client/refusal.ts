@@ -1,0 +1,31 @@
+// Why an order was not taken, with what is missing for it.
+
+import { balance } from '../sim/balance';
+import type { Command, Cost, Reason } from '../sim/types';
+import { RESOURCES } from '../sim/types';
+import type { PlayerView } from '../sim/vision';
+import { T, why } from './strings';
+
+/** What an order costs; for a repair, one of each thing it takes. */
+function costOf(c: Command, v: PlayerView): Cost {
+  switch (c.t) {
+    case 'train': return balance.units[c.kind].cost;
+    case 'build': return balance.buildings[c.kind].cost;
+    case 'buildFarm': return balance.buildings.farm.cost;
+    case 'research': return balance.upgrades[c.up].cost;
+    case 'advanceAge': return balance.ages[v.me.age + 1]?.cost ?? {};
+    case 'repair': {
+      const b = v.buildings.find(x => x.id === c.building), stats = b && balance.buildings[b.kind], bill = stats?.repairCost ?? stats?.cost ?? {};
+      return Object.fromEntries(RESOURCES.filter(r => bill[r]).map(r => [r, 1]));
+    }
+    default: return {};
+  }
+}
+
+/** The reason in the player's words. */
+export function refusal(c: Command, reason: Reason, v: PlayerView): string {
+  if (reason === 'population' && v.popCap >= balance.popMax) return T.popMax;
+  if (c.t === 'repair' && reason === 'requirement') return why(reason, { needs: 'aldeões livres' });
+  if (c.t === 'repair' && reason === 'limit') return T.crewFull;
+  return why(reason, { cost: costOf(c, v), have: v.me.res });
+}

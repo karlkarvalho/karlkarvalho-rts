@@ -25,6 +25,8 @@ export function eliminate(s: GameState, p: PlayerId, by: PlayerId | null): void 
     removeBuilding(s, b);
     s.events.push({ t: 'collapse', at: middle(b), player: p, entity: b.id, kind: b.kind });
   }
+  // The fall is known to all, so nobody goes on remembering what stood there.
+  for (const o of s.players) for (const [id, b] of o.seenBuildings) if (b.owner === p) o.seenBuildings.delete(id);
   if (by !== null) s.players[by].score.military += balance.score.townCenter;
 }
 

@@ -16,6 +16,8 @@ async function open(page: Page, query = 'manual=1&seed=1'): Promise<string[]> {
 }
 const step = (page: Page, n: number): Promise<void> => page.evaluate(k => window.game!.step(k), n);
 const inMatch = (page: Page) => expect.poll(() => page.evaluate(() => window.game!.scene), { timeout: 20_000 }).toBe('match');
+/** A page opened anew in the middle of a match finds its way back to it by itself. */
+const back = (page: Page) => expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 25_000 }).toBe('match');
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const scene = (page: Page): Promise<string> => page.evaluate(() => window.game!.scene);
 /** Lets the search run its course; it may take up to fifteen seconds of the game's clock. */
@@ -125,8 +127,7 @@ test('the first match is guided, one thing at a time, and only the first', async
   await button(page, 'Aldeões').click(); await page.locator('.card[data-kind=villager]').click(); await step(page, 2);
   await expect(tip).toContainText('Passo 2 de 7'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'house');
   await button(page, 'Fechar').click(); await button(page, 'Saltar a explicação').click(); await step(page, 2); await expect(tip).toBeHidden(); await expect(page.locator('.hud')).not.toHaveAttribute('data-hint', /./);
-  await page.reload(); await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
-  await play(page); await expect(tip).toBeHidden(); await expect(page.locator('.aims li')).toHaveCount(3); await page.screenshot({ path: 'production/qa/evidence/31-desafios.png' });
+  await page.reload(); await back(page); await expect(tip).toBeHidden(); await giveUp(page); await button(page, 'Outro adversário').click(); await meet(page); await expect(tip).toBeHidden(); await expect(page.locator('.aims li')).toHaveCount(3); await page.screenshot({ path: 'production/qa/evidence/31-desafios.png' });
   await step(page, 100); await expect(page.locator('.aims')).toBeHidden(); await button(page, 'Menu').click(); await expect(page.locator('dialog .aim-list li')).toHaveCount(3);
 });
 
@@ -172,7 +173,7 @@ test('sound waits for a touch and keeps quiet when told to', async ({ page }) =>
   await button(page, 'Fechar').click(); await button(page, 'Menu').click(); await button(page, 'Som ligado').click();
   await button(page, 'Continuar').click();
   const before = (await heard()).played;
-  await button(page, 'Construir').click(); await button(page, /^Quinta/).click(); await step(page, 5);
+  await button(page, 'Construir').click(); await button(page, /^Quinta/).click(); await step(page, 1); await button(page, 'Construir aqui').click(); await step(page, 5);
   expect((await heard()).played).toBe(before);
 });
 
@@ -195,4 +196,17 @@ test('a phone that cannot read the recordings still hears the game', async ({ pa
   const heard = await countRecorded(page, true); await open(page); await play(page);
   await expect.poll(async () => { await step(page, 5); return (await heard()).played; }, { timeout: 20_000 }).toBeGreaterThan(3);
   expect((await heard()).recorded).toBe(0); expect(errors).toEqual([]);
+});
+
+test('a page opened anew goes back to the same match, against the same opponent', async ({ page }) => {
+  const errors = await open(page, 'manual=1&seed=3'); await play(page);
+  await button(page, 'Aldeões').click(); await button(page, /^Aldeão/).click(); await button(page, 'Fechar').click(); await step(page, 300);
+  const read = () => page.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, res: v.me.res, me: v.me.id, civs: v.others.map(o => o.civ), units: v.units.map(u => [u.id, u.pos]) }; });
+  const before = await read(), aims = async () => { await button(page, 'Menu').click(); const t = await page.locator('dialog[open] .aim-list li').allTextContents(); await button(page, 'Continuar').click(); return t; }, wanted = await aims();
+  await page.reload(); await back(page);
+  expect(await read()).toEqual(before); expect(await aims()).toEqual(wanted);
+  // Once it is over there is nothing to go back to.
+  await giveUp(page); await step(page, 40); await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible();
+  await page.reload(); await expect(button(page, 'Jogar')).toBeVisible();
+  expect(errors).toEqual([]);
 });

@@ -3,7 +3,7 @@
 
 import { balance } from './balance';
 import { kindFor, trainingTime } from './civs';
-import { canPlace, cancelBuilding, count, findFarmSpot, placeBuilding, popCap, popUsed, sendBuilders } from './construction';
+import { canPlace, cancelBuilding, count, crewOf, findFarmSpot, freeHands, placeBuilding, popCap, popUsed, sendBuilders } from './construction';
 import { canAfford, pay } from './economy';
 import { isBlocked, middle } from './map';
 import { resign } from './scoring';
@@ -57,7 +57,16 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       const b = s.buildings.get(c.building);
       if (b?.owner !== p) return 'notYours';
       if (c.t === 'cancelBuild') return b.progress < 1 ? null : 'alreadyDone';
-      return b.progress >= 1 && b.hp < balance.buildings[b.kind].hp ? null : 'alreadyDone';
+      if (c.units) {
+        const bad = ours(s, p, c.units);
+        if (bad) return bad;
+        if (!c.units.every(id => s.units.get(id)!.kind === 'villager')) return 'invalid';
+        if (b.progress < 1) return null;
+      }
+      const { hp, cost, repairCost } = balance.buildings[b.kind];
+      if (b.progress < 1 || b.hp >= hp) return 'alreadyDone';
+      if (RESOURCES.some(r => (repairCost ?? cost)[r] && me.res[r] < 1)) return 'resources';
+      return c.units ? null : crewOf(s, b) >= balance.build.maxBuilders ? 'limit' : freeHands(s, b).length ? null : 'requirement';
     }
     case 'train': {
       const asked = balance.units[c.kind];
@@ -98,7 +107,12 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
   const me = s.players[p];
   switch (c.t) {
     case 'move': march(s, c.units.map(id => s.units.get(id)!), c.to, 'move'); break;
-    case 'attack': for (const id of c.units) s.units.get(id)!.order = { t: 'attack', target: c.target }; break;
+    case 'attack': {
+      // Only remembered, and gone since: they go and see.
+      const ghost = s.units.has(c.target) || s.buildings.has(c.target) ? undefined : me.seenBuildings.get(c.target), to = ghost && middle(ghost);
+      for (const id of c.units) { const u = s.units.get(id)!; u.order = to ? { t: u.kind === 'villager' ? 'move' : 'attackMove', to: { ...to } } : { t: 'attack', target: c.target }; }
+      break;
+    }
     case 'attackNearest': {
       const us = army(s, p), n = us.length;
       const from = { x: us.reduce((a, u) => a + u.pos.x, 0) / n, y: us.reduce((a, u) => a + u.pos.y, 0) / n };
@@ -110,11 +124,21 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       if (to) for (const u of us) u.order = { t: 'attackMove', to };
       break;
     }
-    case 'gather': for (const id of c.units) s.units.get(id)!.order = { t: 'gather', node: c.node, manual: true }; break;
+    case 'gather': {
+      const farm = s.buildings.get(c.node), sent = c.units.map(id => s.units.get(id)!);
+      if (farm) { till(s, farm, sent); break; }
+      for (const u of sent) u.order = { t: 'gather', node: c.node, manual: true };
+      break;
+    }
     case 'build': placeBuilding(s, p, c.kind, c.at); break;
     case 'buildFarm': placeBuilding(s, p, 'farm', findFarmSpot(s, p)!); break;
     case 'cancelBuild': cancelBuilding(s, s.buildings.get(c.building)!); break;
-    case 'repair': sendBuilders(s, s.buildings.get(c.building)!, 'repair', REPAIR_CREW); break;
+    case 'repair': {
+      const b = s.buildings.get(c.building)!;
+      if (c.units) for (const id of c.units) s.units.get(id)!.order = { t: b.progress < 1 ? 'build' : 'repair', building: b.id };
+      else sendBuilders(s, b, 'repair', Math.min(REPAIR_CREW, balance.build.maxBuilders - crewOf(s, b)));
+      break;
+    }
     case 'train': {
       const kind = kindFor(me.civ, c.kind), u = balance.units[kind];
       pay(me, u.cost);
@@ -130,6 +154,15 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
     case 'resign': resign(s, p); break;
   }
   return null;
+}
+
+/** A farm feeds one villager: the nearest of those sent takes it, and whoever was there leaves. */
+function till(s: GameState, farm: Building, sent: Unit[]): void {
+  const at = (u: Unit): boolean => u.order.t === 'gather' && u.order.node === farm.id || u.order.t === 'deliver' && u.order.back === farm.id;
+  const m = middle(farm), far = (u: Unit): number => Math.hypot(u.pos.x - m.x, u.pos.y - m.y);
+  const one = sent.find(at) ?? [...sent].sort((a, b) => far(a) - far(b) || a.id - b.id)[0];
+  for (const u of s.units.values()) if (u !== one && at(u)) u.order = { t: 'idle' };
+  if (at(one)) (one.order as { manual?: boolean }).manual = true; else one.order = { t: 'gather', node: farm.id, manual: true };
 }
 
 /** Sends units to spots side by side round a point, the nearest spots first. */

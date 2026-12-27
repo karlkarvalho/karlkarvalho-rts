@@ -30,7 +30,7 @@ describe('bots against bots', () => {
   });
 
   it('give every civilization about the same share of the wins', async () => {
-    const games = await playAll({ matches: Number(process.env.CIV_MATCHES ?? 432), players: 2, civs: true }), won: Record<string, number> = {}, played: Record<string, number> = {}, versus: Record<string, number> = {};
+    const games = await playAll({ matches: Number(process.env.CIV_MATCHES ?? 1296), players: 2, civs: true }), won: Record<string, number> = {}, played: Record<string, number> = {}, versus: Record<string, number> = {};
     for (const g of games) { for (const c of g.civs) played[c!] = (played[c!] ?? 0) + 1; for (const w of g.result.winners) { won[g.civs[w]!] = (won[g.civs[w]!] ?? 0) + 1; const k = `${g.civs[w]}>${g.civs[1 - w]}`; versus[k] = (versus[k] ?? 0) + 1; } }
     const rates = Object.fromEntries(CIVS.map(c => [c, +((won[c] ?? 0) / played[c]).toFixed(2)]));
     console.log(JSON.stringify({ civs: rates, versus, median: share(games.map(g => g.minutes), 0.5) }));

@@ -51,7 +51,7 @@ export function createGestures(cb: GestureHandlers): Gestures {
       last = { x: start.x, y: start.y, t };
       cb.tap(start.x, start.y);
     },
-    cancel(id) { fingers.delete(id); tapping = false; last = null; },
+    cancel(id) { if (fingers.delete(id)) { tapping = false; last = null; } },
   };
 }
 
@@ -63,6 +63,8 @@ export function listen(el: HTMLElement, cb: GestureHandlers): () => void {
   el.addEventListener('pointermove', e => g.move(...at(e)), o);
   el.addEventListener('pointerup', e => g.up(...at(e)), o);
   el.addEventListener('pointercancel', e => g.cancel(e.pointerId), o);
+  // A phone that goes to a call or to another app may never say that the fingers left.
+  el.addEventListener('lostpointercapture', e => g.cancel(e.pointerId), o);
   el.addEventListener('contextmenu', e => e.preventDefault(), o);
   el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(); cb.pinch(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { ...o, passive: false });
   return () => off.abort();

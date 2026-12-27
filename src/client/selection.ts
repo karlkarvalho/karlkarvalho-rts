@@ -17,6 +17,9 @@ const near = <T>(all: Iterable<T>, where: (t: T) => Vec, at: Vec, reach: number)
   return best;
 };
 
+/** The nearest place on the map, for touches beyond its edge. */
+const inside = (n: number, size: number): number => Math.min(size - 0.5, Math.max(0.5, n));
+
 /** What a touch at a point of the map lands on; `reach` is a finger's width in tiles. */
 export function pick(v: PlayerView, at: Vec, reach = REACH): Pick {
   const u = near(v.units, x => x.pos, at, reach);
@@ -46,10 +49,10 @@ export function orderFor(v: PlayerView, sel: ReadonlySet<EntityId>, at: Vec, rea
   if (p.t === 'building') {
     const b = v.buildings.find(x => x.id === p.id)!;
     if (!friend(b.owner)) return { t: 'attack', units, target: b.id };
-    if (!workers.length || !p.mine || b.progress < 1) return null;
-    if (b.hp < balance.buildings[b.kind].hp) return { t: 'repair', building: b.id };
+    if (!workers.length || !p.mine) return null;
+    if (b.progress < 1 || b.hp < balance.buildings[b.kind].hp) return { t: 'repair', building: b.id, units: workers };
     return b.kind === 'farm' ? { t: 'gather', units: workers, node: b.id } : null;
   }
   const n = workers.length ? near(v.nodes, x => ({ x: x.at.x + 0.5, y: x.at.y + 0.5 }), at, Math.max(reach, 0.75)) : null;
-  return n ? { t: 'gather', units: workers, node: n.id } : { t: 'move', units, to: at };
+  return n ? { t: 'gather', units: workers, node: n.id } : { t: 'move', units, to: { x: inside(at.x, v.size), y: inside(at.y, v.size) } };
 }

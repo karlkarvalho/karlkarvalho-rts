@@ -51,6 +51,11 @@ describe('fingers on the map', () => {
     g.move(2, 205, 100, 0.12);
     expect(pans).toEqual([[5, 0]]);
   });
+  it('word of a finger that is no longer there does not spoil a double tap', () => {
+    const { g, log } = record();
+    g.down(1, 100, 100, 0); g.up(1, 100, 100, 0.1); g.cancel(1); g.down(2, 102, 100, 0.2); g.up(2, 102, 100, 0.25);
+    expect(log).toEqual(['tap 100,100', 'double 102,100']);
+  });
   it('a touch the phone interrupts does nothing', () => {
     const { g, log } = record();
     g.down(1, 100, 100, 0); g.cancel(1); g.up(1, 100, 100, 0.1);

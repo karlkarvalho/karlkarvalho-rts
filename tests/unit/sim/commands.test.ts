@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { balance } from '../../../src/sim/balance';
 import { applyCommand, checkCommand } from '../../../src/sim/commands';
 import { addBuilding, addUnit } from '../../../src/sim/map';
 import type { Command, Reason } from '../../../src/sim/types';
@@ -80,5 +81,48 @@ describe('applyCommand', () => {
     addUnit(s, 0, 'villager', { x: 28, y: 30 });
     expect(applyCommand(s, 0, { t: 'repair', building: h.id })).toBeNull();
     expect(unitsOf(s, 0)[0].order).toEqual({ t: 'repair', building: h.id });
+  });
+
+  it('sends exactly the villagers named to a site or a repair, and nobody else', () => {
+    const s = arena({ keepBases: true }), site = addBuilding(s, 0, 'house', { x: 30, y: 30 }, 0.3), hurt = addBuilding(s, 0, 'house', { x: 36, y: 30 });
+    hurt.hp = 10;
+    const near = addUnit(s, 0, 'villager', { x: 29, y: 30 }), far = addUnit(s, 0, 'villager', { x: 24, y: 30 }), soldier = addUnit(s, 0, 'spearman', { x: 25, y: 30 });
+    expect(applyCommand(s, 0, { t: 'repair', building: site.id, units: [far.id] })).toBeNull();
+    expect([near.order.t, far.order]).toEqual(['idle', { t: 'build', building: site.id }]);
+    expect(applyCommand(s, 0, { t: 'repair', building: hurt.id, units: [far.id] })).toBeNull();
+    expect([near.order.t, far.order]).toEqual(['idle', { t: 'repair', building: hurt.id }]);
+    expect(applyCommand(s, 0, { t: 'repair', building: site.id, units: [soldier.id] })).toBe('invalid');
+    expect(applyCommand(s, 1, { t: 'repair', building: site.id, units: [far.id] })).toBe('notYours');
+    expect(applyCommand(s, 0, { t: 'repair', building: site.id })).toBe('alreadyDone');
+  });
+
+  it('gives a farm to the nearest of the villagers sent, and to nobody else', () => {
+    const s = arena({ keepBases: true }), farm = addBuilding(s, 0, 'farm', { x: 30, y: 30 });
+    const far = addUnit(s, 0, 'villager', { x: 24, y: 30 }), near = addUnit(s, 0, 'villager', { x: 29, y: 31 }), old = addUnit(s, 0, 'villager', { x: 31, y: 31 });
+    old.order = { t: 'gather', node: farm.id };
+    expect(applyCommand(s, 0, { t: 'gather', units: [far.id, near.id], node: farm.id })).toBeNull();
+    expect([far.order.t, near.order, old.order.t]).toEqual(['idle', { t: 'gather', node: farm.id, manual: true }, 'idle']);
+    applyCommand(s, 0, { t: 'gather', units: [far.id, near.id], node: farm.id });
+    expect([far.order.t, near.order.t]).toEqual(['idle', 'gather']);
+  });
+
+  it('refuses a repair that cannot be paid or that nobody can go to, and never takes too many', () => {
+    const s = arena({ keepBases: true }), tower = addBuilding(s, 0, 'tower', { x: 30, y: 30 }); tower.hp = 10;
+    s.players[0].res = { food: 0, wood: 500, gold: 0 };
+    expect(applyCommand(s, 0, { t: 'repair', building: tower.id })).toBe('resources');
+    rich(s, 0);
+    expect(applyCommand(s, 0, { t: 'repair', building: tower.id })).toBe('requirement');
+    for (let i = 0; i < 6; i++) addUnit(s, 0, 'villager', { x: 28, y: 30 + i * 0.3 });
+    const crew = (): number => unitsOf(s, 0).filter(u => u.order.t === 'repair').length;
+    for (let i = 0; i < 2; i++) expect(applyCommand(s, 0, { t: 'repair', building: tower.id })).toBeNull();
+    expect(crew()).toBe(balance.build.maxBuilders);
+    expect(applyCommand(s, 0, { t: 'repair', building: tower.id })).toBe('limit');
+  });
+
+  it('marches to where a building was last seen when it is no longer there', () => {
+    const s = arena({ keepBases: true }), a = addUnit(s, 0, 'spearman', { x: 20, y: 20 }), house = addBuilding(s, 1, 'house', { x: 40, y: 40 });
+    s.players[0].seenBuildings.set(house.id, { ...house }); s.buildings.delete(house.id);
+    expect(applyCommand(s, 0, { t: 'attack', units: [a.id], target: house.id })).toBeNull();
+    expect(a.order).toEqual({ t: 'attackMove', to: { x: 41, y: 41 } });
   });
 });

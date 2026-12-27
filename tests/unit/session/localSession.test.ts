@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { localSession } from '../../../src/session/localSession';
+import type { Session } from '../../../src/session/session';
+import type { Command, GameState, ResourceNode } from '../../../src/sim/types';
 
 describe('localSession', () => {
   it('can seat the player second, as the server does', () => {
@@ -47,5 +49,24 @@ describe('localSession', () => {
     expect(s.takeEvents().some(e => e.t === 'collapse')).toBe(true);
     expect(s.takeEvents()).toEqual([]);
     expect(s.view().result!.winners).toEqual([1]);
+  });
+
+  it('leaves a tree in the dark as it was last seen', () => {
+    let darkest!: ResourceNode, world!: GameState;
+    const changed = localSession(1, g => { darkest = [...g.nodes.values()].find(n => !g.players[0].visible[n.at.y * g.size + n.at.x])!; world = g; });
+    changed.view(); const was = darkest.left; darkest.left = 3; changed.update(0.1);
+    expect(changed.view().nodes.find(n => n.id === darkest.id)!.left).toBe(was);
+    world.nodes.delete(darkest.id); changed.update(0.1);
+    expect(changed.view().nodes.some(n => n.id === darkest.id)).toBe(true);
+  });
+  it('goes on exactly where it was, from the orders given so far', () => {
+    const told: [number, Command][] = [], a = localSession(5, undefined, false, ['lusos', 'norse'], 1, { told: (t, c) => told.push([t, c]) });
+    const run = (s: Session, n: number): void => { for (let i = 0; i < n; i++) s.update(0.1); };
+    a.send({ t: 'train', kind: 'villager' }); run(a, 400); a.send({ t: 'buildFarm' }); a.send({ t: 'priority', value: 'wood' }); run(a, 700);
+    const b = localSession(5, undefined, false, ['lusos', 'norse'], 1, { past: { orders: told, until: a.view().tick } });
+    expect(b.view()).toEqual(a.view());
+    expect(b.takeEvents()).toEqual([]);
+    run(a, 50); run(b, 50);
+    expect(b.view()).toEqual(a.view());
   });
 });

@@ -63,4 +63,14 @@ describe('viewFor', () => {
     expect(v.units[0].pos.x).toBe(10);
     expect(v.me.res.food).toBe(200);
   });
+
+  it('sees next to nothing from a building that is not finished', () => {
+    const s = dark(arena()), site = addBuilding(s, 0, 'house', { x: 20, y: 20 }, 0.1), foe = addUnit(s, 1, 'spearman', { x: 25, y: 21 });
+    updateVision(s);
+    const seen = (): boolean => viewFor(s, 0).units.some(u => u.id === foe.id);
+    expect(seen()).toBe(false);
+    expect(s.players[0].visible[21 * s.size + 21]).toBe(1);
+    site.progress = 1; updateVision(s);
+    expect(seen()).toBe(true);
+  });
 });

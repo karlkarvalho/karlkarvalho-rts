@@ -1,7 +1,8 @@
 // The player's hands on the map: choosing, ordering, and putting a building in its place.
 
 import { balance } from '../sim/balance';
-import type { BuildingKind, EntityId, UnitKind, Vec } from '../sim/types';
+import { middle } from '../sim/map';
+import type { BuildingKind, Command, EntityId, Reason, UnitKind, Vec } from '../sim/types';
 import type { Session } from '../session/session';
 import { listen } from './input';
 import type { Scene } from './scene/scene';
@@ -27,7 +28,7 @@ export interface Controls {
   dispose(): void;
 }
 /** Told of what the hands did, for marks and sounds. */
-export interface HandEvents { ordered(at: Vec, attack: boolean): void; chosen(): void }
+export interface HandEvents { ordered(at: Vec, attack: boolean): void; refused(c: Command, why: Reason): void; chosen(): void }
 
 /** Listens to the map. */
 export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on: HandEvents): Controls {
@@ -47,6 +48,12 @@ export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on
   };
   const choose = (ids: Iterable<EntityId>): void => { sel.clear(); for (const i of ids) sel.add(i); if (sel.size) on.chosen(); };
 
+  /** Where food is taken nearest to the middle of the screen: the place for a farm to start from. */
+  const home = (): Vec => {
+    const v = s.view(), c = cam.toGround(innerWidth / 2, innerHeight / 2);
+    const all = v.buildings.filter(b => b.owner === v.me.id && b.progress >= 1 && (b.kind === 'townCenter' || b.kind === 'warehouse')).map(middle);
+    return all.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0] ?? c;
+  };
   function show(): void {
     if (!placing) { scene.ghost(null); return; }
     const bad = s.check({ t: 'build', kind: placing.kind, at: placing.at });
@@ -64,7 +71,7 @@ export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on
     const v = s.view(), { at, reach } = aim(x, y), p = pick(v, at, reach);
     if (p.t === 'unit' && p.mine) { choose(groupAround(v, v.units.find(u => u.id === p.id)!)); return; }
     const order = orderFor(v, sel, at, reach);
-    if (order) { if (s.send(order) === null) on.ordered(at, order.t === 'attack'); return; }
+    if (order) { const bad = s.send(order); if (bad) on.refused(order, bad); else on.ordered(order.t === 'move' ? order.to : at, order.t === 'attack'); return; }
     if (p.t === 'building' && p.mine) choose([p.id]); else sel.clear();
   } };
   const stop = listen(canvas, {
@@ -82,18 +89,19 @@ export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on
     pinch(f, x, y) { cam.zoom(f, { x, y }); if (placing) { const n = balance.buildings[placing.kind].size / 2; held = cam.toScreen({ x: placing.at.x + n, y: placing.at.y + n }); } },
   });
   // Two fingers always move the map, even while a building is being placed.
-  const off = new AbortController(); let down = 0;
-  const fingers = (n: number): void => { down = Math.max(0, n); dragging = down >= 2 ? 2 : down ? dragging === 2 ? 2 : 0 : 0; };
-  canvas.addEventListener('pointerdown', () => fingers(down + 1), { signal: off.signal, capture: true });
-  for (const t of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(t, () => fingers(down - 1), { signal: off.signal });
+  const off = new AbortController(), touching = new Set<number>(); let down = 0;
+  const count = (): void => { down = touching.size; dragging = down >= 2 ? 2 : down ? dragging === 2 ? 2 : 0 : 0; };
+  canvas.addEventListener('pointerdown', e => { touching.add(e.pointerId); count(); }, { signal: off.signal, capture: true });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(t, e => { if (touching.delete(e.pointerId)) count(); }, { signal: off.signal });
 
   return {
     sel, get placing() { return placing; },
     place(kind) {
       sel.clear();
-      const n = balance.buildings[kind].size, c = cam.toGround(innerWidth / 2, innerHeight / 2), from = { x: Math.round(c.x - n / 2), y: Math.round(c.y - n / 2) };
+      const n = balance.buildings[kind].size, c = kind === 'farm' ? home() : cam.toGround(innerWidth / 2, innerHeight / 2), from = { x: Math.round(c.x - n / 2), y: Math.round(c.y - n / 2) };
       placing = { kind, at: from, ok: false };
-      // Starts on the free spot nearest to the middle of the screen, with a tile to spare round it.
+      // Starts on the free spot nearest to the middle of the screen, or for a farm to where its
+      // food is taken, with a tile to spare round it.
       const around: { at: Vec; d: number }[] = [];
       for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) around.push({ at: { x: from.x + x, y: from.y + y }, d: Math.hypot(x, y) });
       around.sort((a, b) => a.d - b.d);
@@ -101,7 +109,9 @@ export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on
       const roomy = (at: Vec): boolean => !built.some(b => b.x < at.x + n + 1 && b.x + b.n > at.x - 1 && b.y < at.y + n + 1 && b.y + b.n > at.y - 1);
       const fits = (at: Vec): boolean => s.check({ t: 'build', kind, at }) === null;
       placing.at = (around.find(o => roomy(o.at) && fits(o.at)) ?? around.find(o => fits(o.at)))?.at ?? from;
-      held = cam.toScreen({ x: placing.at.x + n / 2, y: placing.at.y + n / 2 });
+      const mid = { x: placing.at.x + n / 2, y: placing.at.y + n / 2 }, p = cam.toScreen(mid);
+      if (p.x < EDGE || p.y < EDGE || p.x > innerWidth - EDGE || p.y > innerHeight - EDGE) cam.centerOn(mid);
+      held = cam.toScreen(mid);
       show();
     },
     confirm() {

@@ -5,10 +5,11 @@ import { canAfford, dropOffs, gapTo, pay, refund } from './economy';
 import { groundOf, partAt, partsRound, wouldShut } from './ground';
 import { addBuilding, footprint, isBlocked, middle, setBlocked } from './map';
 import { ejectUnits, invalidatePaths, moveToward } from './movement';
-import type { Building, BuildingKind, Cost, GameState, PlayerId, Reason, Vec } from './types';
+import type { Building, BuildingKind, Cost, GameState, PlayerId, Reason, Unit, Vec } from './types';
 import { RESOURCES } from './types';
 
 const WORK_REACH = 0.9;
+const RELIC_ROOM = 1; // tiles round the relic that stay open
 
 /** Why a building cannot go somewhere, or null when it can. Says nothing of its price. */
 export function canPlace(s: GameState, p: PlayerId, kind: BuildingKind, at: Vec): Reason | null {
@@ -16,6 +17,8 @@ export function canPlace(s: GameState, p: PlayerId, kind: BuildingKind, at: Vec)
   if (!stats || stats.max === 0 || !Number.isInteger(at?.x) || !Number.isInteger(at?.y)) return 'invalid';
   if (s.players[p].age < stats.age) return 'age';
   if (stats.max && count(s, p, kind) >= stats.max) return 'limit';
+  const { x, y } = s.relic.at;
+  if (x > at.x - RELIC_ROOM && y > at.y - RELIC_ROOM && x < at.x + stats.size + RELIC_ROOM && y < at.y + stats.size + RELIC_ROOM) return 'blocked';
   const cells = footprint({ kind, at });
   for (const c of cells) if (isBlocked(s, c.x, c.y) || !s.players[p].explored[c.y * s.size + c.x]) return 'blocked';
   for (const b of s.buildings.values()) if (b.kind === 'farm') { // fields are walkable, so their tiles are not marked
@@ -82,15 +85,26 @@ export function popUsed(s: GameState, p: PlayerId): number {
   return n;
 }
 
-/** Sends the nearest villagers who can get there and are not already building or fleeing. */
-export function sendBuilders(s: GameState, b: Building, job: 'build' | 'repair', most: number): void {
+/** The villagers who can get to a building and are not already building or fleeing, the nearest first. */
+export function freeHands(s: GameState, b: Building): Unit[] {
   const g = groundOf(s), ways = partsRound(g, b);
-  [...s.units.values()]
+  return [...s.units.values()]
     .filter(u => ways.has(partAt(g, u.pos)) && u.owner === b.owner && u.kind === 'villager' && !['build', 'repair', 'flee'].includes(u.order.t))
     .map(u => ({ u, gap: gapTo(u.pos, b) }))
     .sort((x, y) => x.gap - y.gap || x.u.id - y.u.id)
-    .slice(0, most)
-    .forEach(({ u }) => { u.order = { t: job, building: b.id }; });
+    .map(({ u }) => u);
+}
+
+/** Sends the nearest free villagers. */
+export function sendBuilders(s: GameState, b: Building, job: 'build' | 'repair', most: number): void {
+  for (const u of freeHands(s, b).slice(0, most)) u.order = { t: job, building: b.id };
+}
+
+/** How many are on their way to a building, or at it. */
+export function crewOf(s: GameState, b: Building): number {
+  let n = 0;
+  for (const u of s.units.values()) if ((u.order.t === 'build' || u.order.t === 'repair') && u.order.building === b.id) n++;
+  return n;
 }
 
 /** One step of building and repairing. */
@@ -123,7 +137,10 @@ export function stepConstruction(s: GameState): void {
       const part = Math.min(pace * TICK / (stats.repairTime ?? stats.time), 1 - b.hp / stats.hp);
       const bill: Cost = {};
       for (const r of RESOURCES) bill[r] = ((stats.repairCost ?? stats.cost)[r] ?? 0) * balance.build.repairCost * part;
-      if (!canAfford(s.players[b.owner], bill)) continue;
+      if (!canAfford(s.players[b.owner], bill)) { // nothing to do it with: back to work
+        for (const u of s.units.values()) if (u.order.t === 'repair' && u.order.building === b.id) u.order = { t: 'idle' };
+        continue;
+      }
       pay(s.players[b.owner], bill);
       b.hp = Math.min(stats.hp, b.hp + stats.hp * part);
       if (b.hp > stats.hp - 1e-6) b.hp = stats.hp;

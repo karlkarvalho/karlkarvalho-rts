@@ -38,6 +38,7 @@ export const T = {
   civUnit: { lusos: 'Dispara mais longe e com mais força', norse: 'Mais rápido e forte do que o lanceiro', franks: 'Aguenta mais do que o cavaleiro', moors: 'Dispara a cavalo e foge depressa' } satisfies Record<Civ, string>,
   upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
+  popMax: 'Chegaste ao máximo de população', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
   done: 'Feito', underway: 'Em curso',
   priority: { title: 'O que apanhar primeiro', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro' },
   repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
@@ -50,7 +51,7 @@ export const T = {
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
   tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
-  resume: 'Continuar', resign: 'Desistir', resignSure: 'Desistir da partida?', resignWhy: 'A tua vila cai e o adversário ganha.', keepPlaying: 'Continuar a jogar',
+  resume: 'Continuar', resign: 'Desistir', resignSure: 'Desistir da partida?', resignWhy: { two: 'A tua vila cai e o adversário ganha.', partner: 'O computador fica com a tua vila e o teu parceiro continua.', many: 'A tua vila cai e os outros continuam.' }, keepPlaying: 'Continuar a jogar',
   sound: 'Som', soundOn: 'Som ligado', soundOff: 'Som desligado', musicOn: 'Música ligada', musicOff: 'Música desligada',
   victory: 'Vitória', defeat: 'Derrota', draw: 'Empate',
   ending: {

@@ -6,6 +6,8 @@ import { footprint, middle } from './map';
 import { total } from './scoring';
 import type { Age, Building, Civ, GameEvent, GameState, Player, PlayerId, ResourceNode, Result, Stats, Unit, Vec } from './types';
 
+const SITE = 1; // tiles seen round a building under way: marking one out is no way to spy
+
 /** All a player may know of a match. The client and the bot see nothing else. */
 export interface PlayerView {
   tick: number; timeLeft: number; size: number; theme: GameState['theme'];
@@ -29,7 +31,7 @@ export function updateVision(s: GameState): void {
     }
   };
   for (const u of s.units.values()) light(grids.get(s.players[u.owner].team)!, u.pos, balance.units[u.kind].vision);
-  for (const b of s.buildings.values()) light(grids.get(s.players[b.owner].team)!, middle(b), balance.buildings[b.kind].vision + balance.buildings[b.kind].size / 2);
+  for (const b of s.buildings.values()) light(grids.get(s.players[b.owner].team)!, middle(b), (b.progress < 1 ? SITE : balance.buildings[b.kind].vision) + balance.buildings[b.kind].size / 2);
   // Nothing is hidden from a fallen team, nor from anyone once it is over.
   for (const [team, g] of grids) if (s.result || !s.players.some(p => p.alive && p.team === team)) g.fill(1);
   for (const p of s.players) {

@@ -18,10 +18,10 @@ export interface Challenges {
 
 const GROUPS = ['town', 'war', 'pace'] as const;
 
-/** Picks three with `rng`, none of those in `last`, and follows them. */
-export function createChallenges(rng: () => number, last: readonly ChallengeId[] = []): Challenges {
-  const list: Standing[] = GROUPS.map(g => {
-    const all = data.challenges.filter(c => c.group === g && !last.includes(c.id as ChallengeId)), c = all[Math.floor(rng() * all.length)] as { id: string; goal: number; by?: number };
+/** Picks three with `rng`, none of those in `last`, and follows them; `only` names the three instead. */
+export function createChallenges(rng: () => number, last: readonly ChallengeId[] = [], only: readonly ChallengeId[] = []): Challenges {
+  const list: Standing[] = GROUPS.map((g, i) => {
+    const all = data.challenges.filter(c => c.group === g && !last.includes(c.id as ChallengeId)), c = (data.challenges.find(x => x.id === only[i]) ?? all[Math.floor(rng() * all.length)]) as { id: string; goal: number; by?: number };
     return { id: c.id as ChallengeId, goal: c.goal, by: c.by ?? null, value: 0, done: false, gone: false };
   });
   let held = 0, before = 0;

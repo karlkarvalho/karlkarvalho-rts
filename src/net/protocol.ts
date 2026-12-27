@@ -83,7 +83,12 @@ export function cleanCommand(raw: unknown): Command | null {
     case 'attack': { const units = ids(r.units); return units && isId(r.target) ? { t: 'attack', units, target: r.target } : null; }
     case 'gather': { const units = ids(r.units); return units && isId(r.node) ? { t: 'gather', units, node: r.node } : null; }
     case 'build': { const kind = one(BUILDING_KINDS, r.kind), at = point(r.at); return kind && at && Number.isInteger(at.x) && Number.isInteger(at.y) ? { t: 'build', kind, at } : null; }
-    case 'cancelBuild': case 'repair': return isId(r.building) ? { t: r.t, building: r.building } : null;
+    case 'cancelBuild': return isId(r.building) ? { t: 'cancelBuild', building: r.building } : null;
+    case 'repair': {
+      if (!isId(r.building)) return null;
+      if (r.units === undefined) return { t: 'repair', building: r.building };
+      const units = ids(r.units); return units && { t: 'repair', building: r.building, units };
+    }
     case 'train': { const kind = one(UNIT_KINDS, r.kind); return kind && { t: 'train', kind }; }
     case 'priority': { const value = one(['balanced', ...RESOURCES] as const, r.value); return value && { t: 'priority', value }; }
     case 'research': { const up = one(UPGRADES, r.up); return up && { t: 'research', up }; }

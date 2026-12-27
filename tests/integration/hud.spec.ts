@@ -47,18 +47,47 @@ test('a house is chosen, dragged into place and paid for once', async ({ page })
   await expect(button(page, 'Construir')).toBeVisible();
 });
 
-test('a farm needs a single tap', async ({ page }) => {
+test('a farm starts by the Town Centre and can be dragged like any building', async ({ page }) => {
   await open(page);
+  // Far from home, the view goes back to where food is taken.
+  await page.mouse.move(422, 60); await page.mouse.down(); await page.mouse.move(422, 330, { steps: 6 }); await page.mouse.up();
+  await page.mouse.move(422, 60); await page.mouse.down(); await page.mouse.move(422, 330, { steps: 6 }); await page.mouse.up();
   await button(page, 'Construir').click();
   await button(page, /^Quinta/).click(); await step(page, 1);
-  expect(await count(page, 'farm')).toBe(1);
+  const ok = button(page, 'Construir aqui');
+  await expect(ok).toBeEnabled();
+  expect(await count(page, 'farm')).toBe(0);
+  if (process.env.EVIDENCE) { await page.waitForTimeout(300); await step(page, 2); await page.screenshot({ path: 'production/qa/evidence/41-quinta-posicionar.png' }); }
+  // Tapping elsewhere takes the shadow there; some of these places are free.
+  const free: boolean[] = [];
+  for (const [x, y] of [[422, 290], [600, 130], [330, 120], [250, 120]]) { await page.mouse.click(x, y); await step(page, 1); free.push(await ok.isEnabled()); if (free.at(-1)) break; }
+  expect(free).toContain(true);
+  await ok.click(); await step(page, 1);
   expect(await wood(page)).toBe(140);
+  const far = await page.evaluate(() => { const v = window.game!.state as PlayerView, b = v.buildings.find(x => x.kind === 'farm')!; c = window.game!.camera!; return Math.hypot(b.at.x + 1.5 - c.x, b.at.y + 1.5 - c.y); }); // the view was on the first place
+  expect(far).toBeGreaterThan(2);
+});
+
+test('a finger the phone forgot does not stop the next touches', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const c = document.querySelector('canvas')!, o = { pointerId: 77, clientX: 300, clientY: 150, bubbles: true, pointerType: 'touch' };
+    c.dispatchEvent(new PointerEvent('pointerdown', o)); c.dispatchEvent(new PointerEvent('lostpointercapture', o));
+  });
+  await button(page, 'Construir').click(); await button(page, /^Casa/).click(); await step(page, 1);
+  const ok = button(page, 'Construir aqui');
+  await expect(ok).toBeEnabled();
+  await page.mouse.click(422, 195); await step(page, 1);
+  await expect(ok).toBeDisabled();
 });
 
 test('what cannot be had is dimmed and says what is missing', async ({ page }) => {
   await open(page);
   await button(page, 'Construir').click();
-  for (let i = 0; i < 3; i++) await button(page, /^Quinta/).click();
+  for (let i = 0; i < 3; i++) {
+    await button(page, /Quinta/).click(); await step(page, 1); await button(page, 'Construir aqui').click(); await step(page, 1);
+    await button(page, 'Construir').click();
+  }
   await step(page, 1); await page.waitForTimeout(300); await step(page, 1);
   const house = button(page, /^Casa/);
   await expect(house).toHaveAttribute('aria-disabled', 'true');
@@ -83,6 +112,12 @@ test('a touch on the small map moves the view there', async ({ page }) => {
   const after = await page.evaluate(() => window.game!.camera!);
   expect(Math.hypot(after.x - 32, after.y - 32)).toBeLessThan(3);
   expect(Math.hypot(before.x - 32, before.y - 32)).toBeGreaterThan(10);
+  // Round, with every base inside it and the same way up as the big map; its square's corners are not part of it.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.2); await step(page, 1);
+  const up = await page.evaluate(() => { const v = window.game!.state as PlayerView, c = window.game!.camera!, b = v.others[0].base; return Math.hypot(c.x - b.x, c.y - b.y); });
+  expect(up).toBeLessThan(12);
+  expect(await page.locator('.minimap canvas').evaluate((c: HTMLCanvasElement) => { const g = c.getContext('2d')!, a = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[3]; return [a(3, 3), a(c.width - 4, c.height - 4), a(c.width / 2, c.height / 2)]; })).toEqual([0, 0, 255]);
+  if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/42-minimapa.png' });
 });
 
 test('touching a villager chooses it, and touching the ground sends it there', async ({ page }) => {

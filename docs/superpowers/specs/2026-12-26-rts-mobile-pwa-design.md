@@ -119,8 +119,8 @@ mudam de aspeto com a era.
 Comida (arbustos, depois quintas), madeira (árvores) e ouro (minas). Sem pedra [P]. Um
 aldeão recolhe 1 por segundo (era 0,6; afinado com 200 partidas simuladas), carrega 10 e entrega no ponto mais próximo. Há uma mina
 pequena junto de cada base e minas grandes no centro. Arbustos, árvores e minas esgotam-se;
-quintas não. Cada quinta ocupa um aldeão. Tocar em "Quinta" coloca-a logo num lugar livre
-junto do Centro da Vila ou de um Armazém, sem arrastar. Sem arbustos nem quintas livres, os
+quintas não. Cada quinta ocupa um aldeão. Tocar em "Quinta" mostra-a num lugar livre junto do
+Centro da Vila ou do Armazém mais próximo; arrasta-se e confirma-se como os outros edifícios. Sem arbustos nem quintas livres, os
 aldeões da comida passam para a madeira e o botão Construir assinala que faltam quintas.
 
 **Trabalho automático:** um aldeão sem tarefa vai para o recurso da prioridade escolhida.
@@ -146,7 +146,8 @@ para o Centro da Vila e voltam ao trabalho 5 segundos após o perigo passar.
 | Castelo | 300 madeira + 300 ouro | 2200 | 35 s | Dano/s 20, alcance 8, +10 população; máximo 1 |
 
 Os tempos são para um aldeão; cada ajudante acrescenta 50% de velocidade, até 4 aldeões.
-Os aldeões reparam por metade do custo. Cancelar uma construção devolve 75%. O Centro da
+Os aldeões reparam por metade do custo. Sem recursos ou sem aldeões livres, reparar é recusado e diz
+porquê. Aldeões escolhidos podem ser mandados ajudar numa obra. Uma obra por acabar quase não dá visão. Cancelar uma construção devolve 75%. O Centro da
 Vila não pode ser reconstruído.
 
 ### Tropas
@@ -231,6 +232,8 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 - Se nenhuma pessoa estiver ligada, a partida fica em pausa até 3 minutos, em vez de passar para
   bots. Atender uma chamada contra um bot não faz perder. Depois disso, termina.
 - Quem desiste não pode voltar.
+- Recarregar a página volta à mesma partida, em Jogar também: o telemóvel guarda as ordens dadas
+  e refaz a partida a partir delas. Passados 20 minutos conta como desistência.
 
 ## 7. Aspeto e som
 

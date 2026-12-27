@@ -26,6 +26,15 @@ describe('building', () => {
     expect(unitsOf(s, 0).every(u => u.order.t === 'idle')).toBe(true);
   });
 
+  it('leaves the relic in the open', () => {
+    const s = arena(); rich(s, 0); s.players[0].explored.fill(1);
+    const { x, y } = s.relic.at;
+    for (const kind of ['house', 'farm'] as const) {
+      expect(canPlace(s, 0, kind, { x: Math.floor(x), y: Math.floor(y) })).toBe('blocked');
+      expect(canPlace(s, 0, kind, { x: Math.floor(x) + 3, y: Math.floor(y) + 3 })).toBeNull();
+    }
+  });
+
   it('gains health with progress', () => {
     const { s, b } = site(1);
     for (let i = 0; i < 50; i++) stepConstruction(s);
@@ -67,18 +76,18 @@ describe('population', () => {
 describe('canPlace', () => {
   it('says why a place or a building is refused', () => {
     const s = arena({ keepBases: true }), base = [...s.buildings.values()][0];
-    expect(canPlace(s, 0, 'house', { x: 30, y: 30 })).toBeNull();
+    expect(canPlace(s, 0, 'house', { x: 24, y: 30 })).toBeNull();
     expect(canPlace(s, 0, 'house', base.at)).toBe('blocked');
     expect(canPlace(s, 0, 'house', { x: 63, y: 30 })).toBe('blocked');
     expect(canPlace(s, 0, 'house', { x: -1, y: 30 })).toBe('blocked');
     expect(canPlace(s, 0, 'house', { x: NaN, y: 30 })).toBe('invalid');
-    expect(canPlace(s, 0, 'house', { x: 30.5, y: 30 })).toBe('invalid');
-    expect(canPlace(s, 0, 'range', { x: 30, y: 30 })).toBe('age');
-    expect(canPlace(s, 0, 'townCenter', { x: 30, y: 30 })).toBe('invalid');
+    expect(canPlace(s, 0, 'house', { x: 24.5, y: 30 })).toBe('invalid');
+    expect(canPlace(s, 0, 'range', { x: 24, y: 30 })).toBe('age');
+    expect(canPlace(s, 0, 'townCenter', { x: 24, y: 30 })).toBe('invalid');
     addBuilding(s, 0, 'farm', { x: 40, y: 30 });
     expect(canPlace(s, 0, 'house', { x: 41, y: 31 })).toBe('blocked');
     s.players[0].explored.fill(0);
-    expect(canPlace(s, 0, 'house', { x: 30, y: 30 })).toBe('blocked');
+    expect(canPlace(s, 0, 'house', { x: 24, y: 30 })).toBe('blocked');
   });
   it('allows four towers and one castle', () => {
     const s = arena(); rich(s, 0); s.players[0].age = 2;

@@ -7,6 +7,7 @@ import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Pr
 import type { Session } from '../../session/session';
 import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
 import type { Pictures } from '../pictures';
+import { refusal } from '../refusal';
 import { T, why } from '../strings';
 import { card, type Card } from './card';
 import { button, el, icon, say } from './dom';
@@ -17,7 +18,7 @@ export interface MenuHost { s: Session; pics: Pictures; toast(text: string): voi
 export interface Menu { title: string; body: HTMLElement; update(): void }
 
 const picture = (src: string): HTMLImageElement => { const i = el('img'); i.src = src; i.alt = ''; i.draggable = false; return i; };
-const send = (h: MenuHost, c: Command, name: string): boolean => { const bad = h.s.send(c); if (bad) h.toast(`${name}: ${why(bad)}`); return !bad; };
+const send = (h: MenuHost, c: Command, name: string): boolean => { const v = h.s.view(), bad = h.s.send(c); if (bad) h.toast(`${name}: ${refusal(c, bad, v)}`); return !bad; };
 /** The name of a building with its article, after "Precisas de". */
 const one = (k: BuildingKind): string => `${['house', 'farm', 'tower', 'workshop'].includes(k) ? 'uma' : 'um'} ${T.buildings[k]}`;
 
@@ -28,7 +29,7 @@ export function buildMenu(h: MenuHost): Menu {
   for (const kind of order) {
     const c = card({
       name: T.buildings[kind], pic: picture(h.pics.buildings[kind]), cost: balance.buildings[kind].cost, refused: h.toast,
-      act() { if (kind === 'farm') send(h, { t: 'buildFarm' }, T.buildings.farm); else h.place(kind); },
+      act() { h.place(kind); },
     });
     c.el.dataset.kind = kind; cards.set(kind, c); body.append(c.el);
   }
@@ -39,8 +40,9 @@ export function buildMenu(h: MenuHost): Menu {
       for (const [kind, c] of cards) {
         const b = balance.buildings[kind], n = mine.filter(x => x.kind === kind).length;
         // Away from the map, only age, number and price can stand in the way.
-        const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : kind === 'farm' ? h.s.check({ t: 'buildFarm' }) : null;
-        c.set({ off: bad && (kind === 'farm' && bad === 'blocked' ? 'Sem lugar livre' : why(bad, { cost: b.cost, have: v.me.res, age: b.age })), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
+        const bad = v.me.age < b.age ? 'age' : b.max && n >= b.max ? 'limit' : why('resources', { cost: b.cost, have: v.me.res }) ? 'resources' : null;
+        const full = !bad && !!b.pop && v.popCap >= balance.popMax; // one more would house nobody
+        c.set({ off: full ? T.popMax : bad && why(bad, { cost: b.cost, have: v.me.res, age: b.age }), note: T.buildingUse(kind, v.me.civ), badge: n ? String(n) : undefined });
       }
     },
   };
@@ -54,7 +56,7 @@ function unitCard(h: MenuHost, kind: UnitKind): { card: Card; update(): void } {
     update() {
       const v = h.s.view(), bad = h.s.check({ t: 'train', kind });
       const waiting = v.buildings.reduce((n, b) => n + (b.owner === v.me.id ? b.queue.filter(q => q.kind === kind).length : 0), 0);
-      c.set({ off: bad && why(bad, { cost: u.cost, have: v.me.res, age: u.age, needs: one(u.trainedAt) }), note: T.beats[kind], badge: waiting ? `+${waiting}` : undefined });
+      c.set({ off: bad && (bad === 'population' ? refusal({ t: 'train', kind }, bad, v) : why(bad, { cost: u.cost, have: v.me.res, age: u.age, needs: one(u.trainedAt) })), note: T.beats[kind], badge: waiting ? `+${waiting}` : undefined });
     },
   };
 }
@@ -115,7 +117,7 @@ export function buildingPanel(h: MenuHost, id: number): Menu | null {
       const full = balance.buildings[x.kind].hp, share = x.progress < 1 ? x.progress : x.hp / full;
       life.style.width = `${Math.round(share * 100)}%`; bar.classList.toggle('site', x.progress < 1);
       const q = x.queue[0];
-      say(state, x.progress < 1 ? `${T.building}: ${Math.round(x.progress * 100)}%` : q ? `${T.queue}: ${x.queue.length} (${Math.ceil(q.left)} s)` : `${Math.ceil(x.hp)} / ${full}`);
+      say(state, x.progress < 1 ? `${T.building}: ${Math.round(x.progress * 100)}%` : q ? `${T.queue}: ${x.queue.length} (${x.kind === 'townCenter' && h.s.view().me.ageLeft !== null ? T.waitAge : `${Math.ceil(q.left)} s`})` : `${Math.ceil(x.hp)} / ${full}`);
       for (const p of parts) p();
     },
   };

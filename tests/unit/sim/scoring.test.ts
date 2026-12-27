@@ -82,4 +82,11 @@ describe('the end', () => {
     eliminate(s, 0, 1); eliminate(s, 1, 0); checkEnd(s);
     expect(s.result).toEqual({ winners: [1], reason: 'conquest' });
   });
+
+  it('takes a fallen player off everyone\'s map', () => {
+    const s = arena({ teams: [0, 1, 2], keepBases: true }), theirs = [...s.buildings.values()].filter(b => b.owner !== 0);
+    for (const b of theirs) s.players[0].seenBuildings.set(b.id, { ...b });
+    eliminate(s, 1, 0);
+    expect([...s.players[0].seenBuildings.values()].map(b => b.owner)).toEqual([2]);
+  });
 });

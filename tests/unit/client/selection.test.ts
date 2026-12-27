@@ -48,9 +48,18 @@ describe('ordering with a finger', () => {
     s.nodes.set(500, { id: 500, kind: 'tree', at: { x: 18, y: 22 }, left: 100 });
     house.hp = 10;
     const v = see(s), sel = new Set([a.id]);
-    expect(orderFor(v, sel, { x: 23, y: 23 })).toEqual({ t: 'repair', building: house.id });
+    expect(orderFor(v, sel, { x: 23, y: 23 })).toEqual({ t: 'repair', building: house.id, units: [a.id] });
     expect(orderFor(v, sel, { x: 16, y: 16 })).toEqual({ t: 'gather', units: [a.id], node: farm.id });
     expect(orderFor(v, sel, { x: 18.6, y: 22.4 })).toEqual({ t: 'gather', units: [a.id], node: 500 });
+  });
+  it('sends chosen villagers to help on a building site', () => {
+    const s = arena(), a = addUnit(s, 0, 'villager', { x: 20, y: 20 }), site = addBuilding(s, 0, 'house', { x: 22, y: 22 }, 0.4);
+    expect(orderFor(see(s), new Set([a.id]), { x: 23, y: 23 })).toEqual({ t: 'repair', building: site.id, units: [a.id] });
+  });
+  it('a touch beyond the edge of the map sends them to the edge', () => {
+    const s = arena(), a = addUnit(s, 0, 'spearman', { x: 3, y: 3 }), o = orderFor(see(s), new Set([a.id]), { x: -4, y: s.size + 9 });
+    expect(o?.t).toBe('move');
+    if (o?.t === 'move') { expect(o.to.x).toBeCloseTo(0.5); expect(o.to.y).toBeCloseTo(s.size - 0.5); }
   });
   it('leaves a sound building of one\'s own to be chosen, not ordered', () => {
     const s = arena(), a = addUnit(s, 0, 'spearman', { x: 20, y: 20 });

@@ -116,7 +116,9 @@ export type Command =
   | { t: 'gather'; units: EntityId[]; node: EntityId }
   | { t: 'build'; kind: BuildingKind; at: Vec }
   | { t: 'buildFarm' }
-  | { t: 'cancelBuild' | 'repair'; building: EntityId }
+  | { t: 'cancelBuild'; building: EntityId }
+  /** `units` go themselves, to finish a site or to repair; without them the nearest villagers repair. */
+  | { t: 'repair'; building: EntityId; units?: EntityId[] }
   | { t: 'train'; kind: UnitKind }
   | { t: 'priority'; value: Priority }
   | { t: 'advanceAge' }

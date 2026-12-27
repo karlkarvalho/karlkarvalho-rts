@@ -5,7 +5,7 @@ import { cleanCommand } from '../../../src/net/protocol';
 describe('what comes from outside', () => {
   it('keeps every kind of order as it was given', () => {
     for (const c of [{ t: 'move', units: [1, 2], to: { x: 3.5, y: 4 } }, { t: 'attack', units: [1], target: 9 }, { t: 'gather', units: [4], node: 7 }, { t: 'build', kind: 'house', at: { x: 3, y: 4 } },
-      { t: 'cancelBuild', building: 3 }, { t: 'repair', building: 3 }, { t: 'train', kind: 'knight' }, { t: 'priority', value: 'gold' }, { t: 'research', up: 'attack' }, { t: 'attackNearest' }, { t: 'buildFarm' }, { t: 'advanceAge' }, { t: 'resign' }]) expect(cleanCommand(c)).toEqual(c);
+      { t: 'cancelBuild', building: 3 }, { t: 'repair', building: 3 }, { t: 'repair', building: 3, units: [4, 5] }, { t: 'train', kind: 'knight' }, { t: 'priority', value: 'gold' }, { t: 'research', up: 'attack' }, { t: 'attackNearest' }, { t: 'buildFarm' }, { t: 'advanceAge' }, { t: 'resign' }]) expect(cleanCommand(c)).toEqual(c);
   });
   it('refuses what is not an order', () => {
     for (const c of [null, 3, 'move', [], {}, { t: 'win' }, { t: 'move', units: [], to: { x: 1, y: 1 } }, { t: 'move', units: ['1'], to: { x: 1, y: 1 } }, { t: 'move', units: [1], to: null }, { t: 'move', units: [1], to: { x: NaN, y: 1 } }, { t: 'move', units: Array.from({ length: 5000 }, (_, i) => i), to: { x: 1, y: 1 } },

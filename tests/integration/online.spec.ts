@@ -55,6 +55,7 @@ test('four friends meet by the link, play everyone against everyone, and go back
   // An order is seen at once by whoever gives it.
   await button(b, 'Treinar').click().catch(() => {}); await b.keyboard.press('Escape');
   await giveUp(d); await expect(d.getByText('A tua vila caiu')).toBeVisible(); await button(d, 'Ficar a ver').click(); await expect(d.getByText('Estás a assistir')).toBeVisible(); await expect(d.locator('.bottom')).toBeHidden(); expect((await view(a)).result).toBeNull();
+  await button(d, 'Menu').click(); await expect(d.locator('dialog[open]').getByRole('button', { name: 'Sair' })).toBeVisible(); await expect(d.locator('dialog[open]').getByRole('button', { name: 'Desistir' })).toHaveCount(0); await button(d, 'Continuar').click();
   await giveUp(c); await expect(c.getByText('A tua vila caiu')).toBeVisible(); await giveUp(b);
   for (const p of all) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(8); await expect(a.locator('.end thead th')).toHaveCount(4); await expect(a.locator('.end thead th').first()).toHaveText('Rita'); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });

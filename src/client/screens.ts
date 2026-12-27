@@ -22,7 +22,7 @@ const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -111,9 +111,10 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   // The match goes on behind the menu, as it must against somebody else.
   const resume = (): void => dialog.close();
   const dialog = el('dialog', 'panel'), pages = { menu: el('div', 'page'), sure: el('div', 'page') };
-  const menuAims = el('ul', 'aim-list');
-  pages.menu.append(el('h2', '', T.menu), menuAims, primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), plainButton(T.resign, () => { pages.menu.hidden = true; pages.sure.hidden = false; }));
-  pages.sure.append(el('h2', '', T.resignSure), el('p', '', T.resignWhy), primary(T.keepPlaying, resume), button('secondary danger', T.resign, () => { resume(); act.resign(); }, el('span', '', T.resign)));
+  const menuAims = el('ul', 'aim-list'), resignText = el('span'), resignWhy = el('p');
+  const resignButton = button('secondary', T.resign, () => { if (act.standing() === 'out') { resume(); act.home(); return; } pages.menu.hidden = true; pages.sure.hidden = false; }, resignText);
+  pages.menu.append(el('h2', '', T.menu), menuAims, primary(T.resume, resume), el('div', 'page-row', '', soundButton('secondary'), musicButton), resignButton);
+  pages.sure.append(el('h2', '', T.resignSure), resignWhy, primary(T.keepPlaying, resume), button('secondary danger', T.resign, () => { resume(); act.resign(); }, el('span', '', T.resign)));
   dialog.append(pages.menu, pages.sure);
   dialog.addEventListener('click', e => { if (e.target === dialog) resume(); });
 
@@ -167,7 +168,10 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
       say(againText, label); again2.setAttribute('aria-label', label); again2.disabled = state === 'asked' || state === 'on'; other.hidden = state === 'alone';
       say(asks, state === 'wanted' ? T.rematch.wants(rival) : state === 'alone' ? T.rematch.gone(rival) : '');
     },
-    menu() { listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal(); },
+    menu() {
+      const how = act.standing(), t = how === 'out' ? T.leave : T.resign; say(resignText, t); resignButton.setAttribute('aria-label', t); if (how !== 'out') say(resignWhy, T.resignWhy[how]);
+      listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal();
+    },
     get newcomer() { return !guided; },
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
     aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; if (show) listAims(aimList); },
