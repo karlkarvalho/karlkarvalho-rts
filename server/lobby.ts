@@ -112,7 +112,7 @@ export function createLobby(rng: () => number = Math.random): Lobby {
     const [a, b] = x.two; a.rematch = b.rematch = null; begin([a, b], [a.name, b.name], [0, 1], 'free', null);
   }
   function speak(p: Person, what: unknown, at: unknown): void {
-    const g = p.playing; if (!g?.room || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
+    const g = p.playing; if (!g || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
     p.spoke = now;
     const by = g.who.indexOf(p), team = g.match.state.players[by].team, plan = PLAN.includes(what as Saying), where = POINTING.includes(what as Saying) ? point(at) : null;
     g.who.forEach((o, i) => { if (o && (!plan || g.match.state.players[i].team === team)) tell(o, { t: 'said', by, what: what as Saying, ...(where ? { at: where } : {}) }); });

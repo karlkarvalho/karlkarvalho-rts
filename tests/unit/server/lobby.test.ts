@@ -216,9 +216,14 @@ describe('quick messages', () => {
     for (let i = 0; i < 20; i++) f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(1); wait(l, 2 * SECOND); f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(2);
     wait(l, 2 * SECOND); f[0].say({ t: 'say', what: '<b>' as never }).say({ t: 'say', what: 'help', at: { x: 'a', y: null } as never }); expect(n()).toBe(3); expect(f[1].last('said')).toEqual({ t: 'said', by: 0, what: 'help' });
   });
-  it('do not exist with a stranger', () => {
-    const l = lobby(), a = new Friend(l, token(1), 'Ana').say({ t: 'find' }), b = new Friend(l, token(2), 'Rui').say({ t: 'find' }); a.say({ t: 'loaded' }); b.say({ t: 'loaded' }); wait(l, 2);
-    a.say({ t: 'say', what: 'luck' }); expect(b.last('said')).toBeUndefined();
+  it('carries what is said between two who met by Jogar, until it is over', () => {
+    const l = lobby(), a = new Friend(l, token(1), 'Rita').say({ t: 'find' }), b = new Friend(l, token(2), 'Bruno').say({ t: 'find' });
+    for (const x of [a, b]) x.say({ t: 'loaded' }); wait(l, 1);
+    a.say({ t: 'say', what: 'luck' }); const by = a.last('go')!.me;
+    for (const x of [a, b]) expect(x.last('said')).toEqual({ t: 'said', by, what: 'luck' });
+    wait(l, 2 * SECOND); a.say({ t: 'say', what: 'help' }); expect(b.last('said')!.what).toBe('luck'); // plans are for partners
+    b.say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2 * SECOND);
+    const n = b.heard.filter(m => m.t === 'said').length; a.say({ t: 'say', what: 'game' }); expect(b.heard.filter(m => m.t === 'said')).toHaveLength(n);
   });
 });
 

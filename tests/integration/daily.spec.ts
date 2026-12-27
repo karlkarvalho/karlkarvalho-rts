@@ -36,7 +36,7 @@ for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) test(`the challenge o
 
 test('the same challenge is met again on the same day, on the same map, and keeps the best points', async ({ page }) => {
   const errors = await open(page); await begin(page); const first = await trees(page);
-  await expect(page.locator('.aims')).toContainText('Desafio do dia'); await shoot(page, '45-desafio-partida');
+  await expect(page.locator('.aims')).toContainText('Desafio do dia'); await expect(button(page, 'Mensagens')).toHaveCount(0); await shoot(page, '45-desafio-partida');
   await step(page, 1300); await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').last().click(); await step(page, 5); await step(page, 40);
   if (process.env.EVIDENCE) { await button(page, 'Cartão para partilhar').click(); await expect(page.locator('.shot')).toBeVisible(); await page.locator('.shot').evaluate((i: HTMLImageElement) => i.decode()); await page.locator('.shot').evaluate((i: HTMLImageElement) => { i.style.cssText = 'position:fixed;inset:0;height:390px;z-index:9'; }); await shoot(page, '50-desafio-cartao'); await page.locator('.card-box').getByRole('button', { name: 'Fechar' }).click(); }
   await expect(page.getByText('Desafio por cumprir')).toBeVisible(); await expect(button(page, 'Outro adversário')).toBeHidden(); await shoot(page, '46-desafio-fim');
@@ -50,7 +50,7 @@ test('a page opened anew goes back to the challenge of the day', async ({ page }
   await open(page); await begin(page); await step(page, 300); const first = await trees(page), tick = await view(page, v => v.tick);
   await page.reload(); await expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 25_000 }).toBe('match');
   expect(await trees(page)).toBe(first); expect(await view(page, v => v.tick)).toBeGreaterThanOrEqual(tick - 10);
-  await button(page, 'Menu').click(); await expect(page.locator('dialog .aim-list li')).toHaveCount(1);
+  await expect(button(page, 'Mensagens')).toHaveCount(0); await button(page, 'Menu').click(); await expect(page.locator('dialog .aim-list li')).toHaveCount(1);
 });
 
 test('after a day met, the first screen counts it', async ({ page }) => {

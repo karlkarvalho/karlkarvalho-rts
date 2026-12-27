@@ -26,7 +26,7 @@ import { type Look, PLAIN } from './net/look';
 import { T } from './client/strings';
 import { refusal } from './client/refusal';
 import { createSaved, type Unfinished } from './client/saved';
-import { PLAN, PROTOCOL, SOCKET_PATH, type ToPage, type ToServer } from './net/protocol';
+import { PLAN, PROTOCOL, type Saying, SOCKET_PATH, type ToPage, type ToServer } from './net/protocol';
 import { type News, type RemoteSession, remoteSession } from './session/remoteSession';
 import { clock, install, manual, params, seedFrom } from './hook';
 import { localSession } from './session/localSession';
@@ -34,7 +34,7 @@ import type { Session } from './session/session';
 import type { RoomView } from './net/protocol';
 import { TICK } from './sim/balance';
 import { cleanCiv } from './sim/civs';
-import type { Civ, Vec } from './sim/types';
+import type { Civ, PlayerId, Vec } from './sim/types';
 import { STAGES } from './stage';
 
 const ANSWER = 1.5; // seconds the server has to say that nobody was found
@@ -136,7 +136,7 @@ function hear(m: ToPage): void {
     case 'out': inRoom = false; break;
     case 'no': screens.note(''); if (search && m.why !== 'version') { search.asked = -1; break; } if (!m.back) { inRoom = false; goHome(); } screens.sorry(T.sorry[m.why]); break;
     case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
-    case 'said': if (match && name === 'match') { match.hud.said(m.by, m.what, m.at); if (m.at) match.scene.mark(m.at, m.what === 'attack'); sounds.play('message'); } break;
+    case 'said': heard(m.by, m.what, m.at); break;
     case 'stopped': if (search) search.asked = -1; break;
     case 'go':
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
@@ -154,6 +154,8 @@ function hear(m: ToPage): void {
     case 'moved': inRoom = false; online = null; link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
   }
 }
+/** Shows what somebody said, whether it came from the server or was said in a match played here: the two must look the same. */
+function heard(by: PlayerId, what: Saying, at?: Vec): void { if (!match || name !== 'match') return; match.hud.said(by, what, at); if (at) match.scene.mark(at, what === 'attack'); sounds.play('message'); }
 /** Puts the server's match on the screen once there is something to show and the means to. */
 function arrive(): void {
   if (!online || online.session || !online.news.length || !assets || !pictures || search) return;
@@ -227,7 +229,9 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
+  // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
+  const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (far) link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); else heard(session.me, what); };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? {} : { speak }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';

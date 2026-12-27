@@ -19,7 +19,7 @@ export interface RoomView { code: string; mode: Mode; seats: Seat[]; me: number;
 /** Who plays, by player number. */
 export interface Rival { name: string; team: number; look: Look; civ: Civ | null }
 
-/** What can be said in a match among friends. The first ones are about the plan: only partners hear them, and they may point at a place. */
+/** What can be said in a match, among friends or found by Jogar. The first ones are about the plan: only partners hear them, and they may point at a place. */
 export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game'] as const;
 /** One of the things that can be said. */
 export type Saying = typeof SAYINGS[number];

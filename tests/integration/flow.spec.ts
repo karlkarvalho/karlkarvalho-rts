@@ -132,6 +132,18 @@ test('the first match is guided, one thing at a time, and only the first', async
 });
 
 const giveUp = async (page: Page): Promise<void> => { await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 40); };
+test('what is said shows with the name of who plays, the button rests, and all of it ends with the match', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('tres-eras.alcunha', 'Rita'); localStorage.setItem('tres-eras.dicas', 'vistas'); });
+  const errors = await open(page), talk = button(page, 'Mensagens'); await play(page);
+  await talk.click(); await expect(page.locator('.talk .choice')).toHaveText(['Boa sorte!', 'Boa jogada!', 'Vou atacar‑te!', 'Trégua?', 'Bom jogo!']);
+  await button(page, 'Boa sorte!').click(); const said = Date.now(); await expect(page.locator('.heard .word')).toHaveText(['RitaBoa sorte!']); await expect(talk).toBeDisabled(); await step(page, 1);
+  if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/59-chat-jogar.png' });
+  await expect(talk).toBeEnabled({ timeout: 4000 }); expect(Date.now() - said).toBeGreaterThan(1500); // data/online.json: speak
+  await step(page, 60); await expect(page.locator('.heard .word')).toHaveCount(0); // and nobody answers
+  await page.reload(); await back(page); await expect(talk).toBeVisible();
+  await talk.click(); await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 5);
+  expect(await scene(page)).toBe('match'); await expect(talk).toBeHidden(); await expect(page.locator('.sheet')).toBeHidden(); expect(errors).toEqual([]);
+});
 test('a rematch is one touch away, against the same opponent', async ({ page }) => {
   await open(page); const who = await play(page), first = await trees(page); await giveUp(page);
   const again = page.locator('.end-buttons .primary'); await expect(again).toHaveText(/Desforra|Aceitar/); await again.click(); await expect(again).toHaveText(`À espera de ${who}`);

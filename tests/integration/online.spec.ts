@@ -129,9 +129,12 @@ test('Jogar brings two people together when both are looking', async ({ browser 
 
 test('two strangers can have a rematch, and are told when the other is gone', async ({ browser }) => {
   test.setTimeout(120_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await button(a, 'Jogar').click(); await button(b, 'Jogar').click(); await inMatch(a, b); await expect(button(a, 'Mensagens')).toHaveCount(0);
+  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await button(a, 'Jogar').click(); await button(b, 'Jogar').click(); await inMatch(a, b);
+  for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
+  await button(a, 'Mensagens').click(); for (const plan of ['Ajuda!', 'Ataca aqui!', 'Vou a caminho']) await expect(button(a, plan)).toHaveCount(0);
+  await button(a, 'Boa sorte!').click(); for (const p of [a, b]) await expect(p.locator('.heard')).toContainText('RitaBoa sorte!'); await expect(button(a, 'Mensagens')).toBeDisabled(); await expect(button(a, 'Mensagens')).toBeEnabled({ timeout: 4000 });
   await giveUp(a); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
-  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull();
+  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull(); for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
   await giveUp(b); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await button(b, 'Início').click(); await expect(a.getByText('Bruno saiu')).toBeVisible(); await expect(button(a, 'Jogar outra vez')).toBeVisible();
 });
@@ -139,6 +142,7 @@ test('two strangers can have a rematch, and are told when the other is gone', as
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); await inMatch(a); expect((await view(a)).others).toBe(1);
+  await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');
 });
 
 test('a wrong code says so, a name can be changed, and an insult cannot', async ({ browser }) => {

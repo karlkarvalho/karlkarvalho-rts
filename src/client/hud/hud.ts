@@ -36,7 +36,7 @@ export interface Hud {
 }
 /** What only some matches have. */
 const HUSH = online.speak * 1000 + 300; // milliseconds
-export interface HudExtras { /** Says something to the others, among friends. */ speak?(what: Saying, at: Vec): void }
+export interface HudExtras { /** Says something to the others; not there in the challenge of the day. */ speak?(what: Saying, at: Vec): void }
 
 /** The player's own points. */
 const own = (v: PlayerView): number => Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0));
@@ -73,7 +73,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const { speak } = extras, partner = s.view().others.some(o => o.team === s.view().me.team);
   /** The server lets nobody speak again at once, so the button rests too. */
   const hush = (): void => { if (talkButton) { talkButton.disabled = true; setTimeout(() => { talkButton.disabled = false; }, HUSH); } };
-  const talkButton: HTMLButtonElement | null = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talkMenu(host, partner, w => { speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }); hush(); })); }, icon('talk')) : null;
+  const talkButton: HTMLButtonElement | null = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talk = talkMenu(host, partner, w => { speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }); hush(); })); }, icon('talk')) : null;
   const top = el('div', 'top', '', stock, age, el('span', 'gap'), talkButton, menuButton, corner), heard = el('div', 'heard'); heard.setAttribute('role', 'log');
 
   // Below: the economy under the left thumb, the army under the right.
@@ -110,7 +110,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
   const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
-  let menu: Menu | null = null, panelOf: number | null = null, wait = 0, tick = -1;
+  let menu: Menu | null = null, talk: Menu | null = null, panelOf: number | null = null, wait = 0, tick = -1;
   function show(m: Menu | null): void {
     menu = m; sheet.hidden = !m; bottom.hidden = !!m;
     if (!m) return;
@@ -167,6 +167,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     const only = ui.sel.size === 1 ? v.buildings.find(b => ui.sel.has(b.id))?.id ?? null : null;
     if (only !== null && only !== panelOf) { panelOf = only; show(buildingPanel(host, only)); } else if (only === null && panelOf !== null) { panelOf = null; show(null); }
     if (ui.sel.size && only === null && menu) show(null);
+    // Nothing more is said once it is over.
+    if (talkButton && v.result) { talkButton.hidden = true; if (menu && menu === talk) close(); }
     showChosen();
     const p = ui.placing;
     placing.hidden = !p; if (p) { bottom.hidden = true; say(placeName, T.buildings[p.kind]); say(placeNote, p.ok ? T.drag : T.badPlace); yes.disabled = !p.ok; } else bottom.hidden = !!menu;
