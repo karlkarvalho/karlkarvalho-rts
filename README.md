@@ -33,7 +33,7 @@ Os testes no browser usam o Chrome instalado; outro browser indica-se em `PAGE_S
 
 Publica o que está nesta pasta (a página e o servidor das partidas, num só processo), no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION` e `SERVICE` mudam o destino. As salas vivem na memória: publicar uma versão nova termina as partidas que estiverem a decorrer.
 
-Antes da primeira publicação com a classificação há dois passos à mão, explicados em `deploy.sh`: criar a base de dados Firestore, se o projeto não tiver nenhuma, e dar acesso à conta do serviço.
+Antes da primeira publicação com a classificação há dois passos à mão, explicados em `deploy.sh`: criar a base de dados Firestore, se o projeto não tiver nenhuma, e dar acesso à conta do serviço. Sem os dois, joga-se na mesma, mas nenhuns pontos ficam guardados.
 
 ## O que o servidor guarda
 
@@ -43,6 +43,8 @@ Só o que a classificação precisa, na base de dados Firestore do mesmo projeto
 - **Coleção `ligas-elenco`**: um só documento, `atual`, com os adversários do computador e os pontos deles.
 
 Não guarda email, endereço de rede, localização, aparelho nem as partidas. Quem não joga há 180 dias é apagado quando o servidor arranca. Neste computador (`npm run server`) nada fica guardado: a classificação dura enquanto o servidor estiver ligado. Se a base de dados falhar, joga-se na mesma. Quem entrar durante a falha não ganha nem perde pontos.
+
+O servidor fica acordado alguns minutos depois de sair o último jogador, para que as partidas abandonadas contem como derrota; esse tempo é pago, e desliga-se em `deploy.sh` (`--no-cpu-throttling`).
 
 Para apagar um registo à mão: na consola do Google Cloud, abre Firestore, a coleção `ligas`, filtra por `name` igual à alcunha e apaga o documento. A alcunha pode repetir-se: confirma os pontos antes de apagar. Faz isto com a pessoa fora do jogo há mais de 3 minutos, senão a partida seguinte volta a gravar o registo.
 
