@@ -1,6 +1,6 @@
 # Três Eras: como o combate soa e se sente
 
-Estado: **por aprovar** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` e parte do que
+Estado: **aprovado** [D] · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` e parte do que
 `2026-12-27-ataque-em-formacao-design.md` construiu (a marcha, o encontro com o inimigo, "Recuar").
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
@@ -178,7 +178,9 @@ Só com o que já recebe: a sua `PlayerView` e os acontecimentos da partida. Nad
   pelo que a cena já calcula para cada tropa desenhada (`Drawn.moving`).
 - "A atacar": `attacking`, sobre as ordens das nossas tropas, que a nossa vista já mostra.
 - "Atacar" e "Recuar": a resposta imediata de `session.send` no próprio botão (`src/client/hud/hud.ts`).
-- O ponto de recuo: `rallyOf`, que as regras já exportam.
+- O ponto de recuo: a página calcula-o pela distância de recuo das regras (`formation.rally`), a partir do
+  nosso Centro da Vila na direção do meio do mapa. Não vê o chão fechado, por isso o anel pode ficar a uma
+  ou duas casas do sítio exato.
 - Edifício a arder: a vida do edifício na vista, como as chamas.
 
 ## 6. Ficheiros e fontes
