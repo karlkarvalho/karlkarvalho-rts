@@ -87,8 +87,8 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
     fire: (t, v) => { real('fire', t, v); },
     creak: (t, v) => { real('creak', t, v); },
     wreck: (t, v) => { if (real('wreck', t, v)) return; real('planks', t, v, 0.8); real('thud', t + 0.1, v, 0.7); },
-    attackCall: (t, v) => { feel.calls.attack.forEach((m, i) => horn(t + i * 0.2, called(m), 0.2, 0.13 * v)); },
-    retreatCall: (t, v) => { feel.calls.retreat.forEach((m, i) => horn(t + i * 0.2, called(m), 0.2, 0.13 * v)); },
+    attackCall: (t, v) => { feel.calls.attack.forEach((m, i) => horn(t + i * feel.calls.gap, called(m), feel.calls.note, feel.calls.volume * v)); },
+    retreatCall: (t, v) => { feel.calls.retreat.forEach((m, i) => horn(t + i * feel.calls.gap, called(m), feel.calls.note, feel.calls.volume * v)); },
     death: (t, v) => { if (real('thud', t, v * 0.35, 0.85)) { real('fall', t + 0.12, v * 0.35, 0.9); return; } tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
     built: (t, v) => { if (real('hammer', t, v * 0.7)) { real('hammer', t + 0.16, v * 0.7); real('bell', t + 0.34, v * 0.3); return; } for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
     collapse: (t, v) => { if (real('creak', t, v * 0.7, 0.8)) for (const [k, name] of (['planks', 'thud', 'planks', 'pick', 'planks', 'planks'] as const).entries()) real(name, t + 0.12 + k * 0.13, v * (1 - k * 0.1), 0.72); noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },
@@ -155,12 +155,12 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
           const voice = strike('shot', e.kind); this.play(voice, near);
           if (!e.to) continue;
           const flown = Math.hypot(e.to.x - e.at.x, e.to.y - e.at.y);
-          if (voice === 'bow') this.play('thunk', 0.4 * near, flown / feel.flight.arrow); else this.play('boulder', near, flown / feel.flight.stone);
+          if (voice === 'bow') this.play('thunk', feel.flight.thunk * near, flown / feel.flight.arrow); else this.play('boulder', near, flown / feel.flight.stone);
         } else if (e.t === 'hit') {
           const voice = strike('hit', e.kind); this.play(voice, near);
-          if (voice === 'hit' && near > 0.5 && grunts() && grunting(ctx?.currentTime ?? 0)) this.play('grunt', near);
+          if (voice === 'hit' && near > feel.voices.near && grunts() && grunting(ctx?.currentTime ?? 0)) this.play('grunt', near);
         } else if (e.t === 'death') for (const voice of dying(e.kind as UnitKind | undefined)) {
-          if (voice === 'cry' || voice === 'neigh') { if (near <= 0.5 || !(voice === 'cry' ? crying : neighing)(ctx?.currentTime ?? 0)) continue; }
+          if (voice === 'cry' || voice === 'neigh') { if (near <= feel.voices.near || !(voice === 'cry' ? crying : neighing)(ctx?.currentTime ?? 0)) continue; }
           this.play(voice, near);
         }
         else if (e.t === 'collapse') this.play('collapse', Math.max(near, e.player === me ? 0.5 : 0)); else if (e.t === 'built') { if (e.player === me) this.play('built', Math.max(0.35, near)); }
