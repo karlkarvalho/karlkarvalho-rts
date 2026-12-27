@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import online from '../../../data/online.json' with { type: 'json' };
 import ranking from '../../../data/ranking.json' with { type: 'json' };
 import { type Book, createBook } from '../../../server/book';
@@ -29,6 +29,7 @@ class Friend implements Line {
 const token = (n: number): string => `chave-de-teste-${n}-0000`;
 /** What the lobbies of these tests draw next, before their own luck. */
 const draws: number[] = [];
+beforeEach(() => { draws.length = 0; });
 const lobby = (): Lobby => { const usual = makeRng(3); return createLobby(() => draws.shift() ?? usual()); };
 const wait = (l: Lobby, steps: number): void => { for (let i = 0; i < steps; i++) l.tick(); };
 /** So many friends in one room, the first its host. */
@@ -42,6 +43,18 @@ const seek = (f: Friend): Friend => f.say({ t: 'find' });
 /** Two look for an opponent at once, and find each other. */
 const meet = (l: Lobby, a: Friend, b: Friend): void => { draws.push(0, 0.9); seek(a); seek(b); wait(l, 5.2 * SECOND); expect(a.last('go')!.id).toBe(b.last('go')!.id); };
 const teams = (r: RoomView): string[] => [0, 1].map(t => r.seats.filter(s => s.team === t).map(s => s.bot ? 'bot' : s.name).join('+'));
+const rec = (o: Partial<Rec> = {}): Rec => ({ name: '', look: PLAIN, points: 1000, counted: 20, won: 9, day: 0, met: [], ...o });
+/** A lobby whose first searches last so many seconds, and what it knows of each token. */
+function table(waits: number[], known: (Rec | null | undefined)[]): { l: Lobby; book: Book; f: Friend[] } {
+  const drawn = waits.map(w => (w - 5) / 6), usual = makeRng(3), book = createBook(newCast(0), 0);
+  known.forEach((r, i) => { book.learn(keyFor(token(i)), r); });
+  const l = createLobby(() => draws.shift() ?? drawn.shift() ?? usual(), book);
+  return { l, book, f: known.map((_, i) => new Friend(l, token(i), `Amigo${i}`)) };
+}
+const foe = (f: Friend) => { const { me, players } = f.last('go')!; return players[1 - me]; };
+const member = (book: Book, name: string) => book.cast.members.find(m => m.name === name);
+/** Nothing they were told names what only the server may know of an opponent. */
+const secret = (f: Friend): void => { const all = JSON.stringify(f.heard); for (const key of ['level', 'bot', 'cast']) expect(all).not.toContain(`"${key}":`); expect(all).not.toMatch(/"id":"c/); };
 
 describe('a room of friends', () => {
   it('opens with a code of four letters, and friends join by it in any case', () => {
@@ -182,18 +195,8 @@ describe('looking for an opponent', () => {
 });
 
 describe('the search, by the server alone', () => {
-  const rec = (o: Partial<Rec> = {}): Rec => ({ name: '', look: PLAIN, points: 1000, counted: 20, won: 9, day: 0, met: [], ...o });
-  /** A lobby whose first searches last so many seconds, and what it knows of each token. */
-  function table(waits: number[], known: (Rec | null | undefined)[]): { l: Lobby; book: Book; f: Friend[] } {
-    const drawn = waits.map(w => (w - 5) / 6), usual = makeRng(3), book = createBook(newCast(0), 0);
-    known.forEach((r, i) => { book.learn(keyFor(token(i)), r); });
-    const l = createLobby(() => draws.shift() ?? drawn.shift() ?? usual(), book);
-    return { l, book, f: known.map((_, i) => new Friend(l, token(i), `Amigo${i}`)) };
-  }
   /** Seconds until they have an opponent, from now. */
   const until = (l: Lobby, f: Friend): number => { const n = () => f.heard.filter(m => m.t === 'go').length, had = n(); for (let i = 1; i <= 20 * SECOND; i++) { l.tick(); if (n() > had) return i / SECOND; } return Infinity; };
-  const foe = (f: Friend) => { const { me, players } = f.last('go')!; return players[1 - me]; };
-  const member = (book: Book, name: string) => book.cast.members.find(m => m.name === name);
 
   it('gives one alone an opponent of the cast, who looks like anyone', () => {
     const orders = new Set<number>();
@@ -202,7 +205,7 @@ describe('the search, by the server alone', () => {
       const l = createLobby(makeRng(seed), book), a = seek(new Friend(l, token(0), 'Ana')), took = until(l, a); expect(took).toBeGreaterThanOrEqual(5); expect(took).toBeLessThanOrEqual(11.1);
       const go = a.last('go')!, m = member(book, foe(a).name)!; orders.add(go.me);
       expect(foe(a)).toEqual({ name: m.name, team: 1 - go.me, look: m.look, civ: m.civ, league: leagueOf(m.points) }); expect(Object.keys(go.players[go.me]).sort()).toEqual(Object.keys(foe(a)).sort());
-      expect(go.players[go.me].league).toBe('bronze'); expect(go).toMatchObject({ friends: false, mode: 'free' }); expect(JSON.stringify(a.heard)).not.toMatch(/"(bot|cast|level|id)":(true|false|"c)/);
+      expect(go.players[go.me].league).toBe('bronze'); expect(go).toMatchObject({ friends: false, mode: 'free' }); secret(a);
       expect(Math.abs(m.points - 1000)).toBeLessThan(100); expect(l.size.matches).toBe(1);
     }
     expect([...orders].sort()).toEqual([0, 1]);
@@ -319,6 +322,82 @@ describe('the search, by the server alone', () => {
   it('knows somebody by the token when given no key, and drops them from the book with the rest', () => {
     const book = createBook(newCast(0), 0), l = createLobby(makeRng(3), book), heard: ToPage[] = [], line: Line = { send: m => { heard.push(m); }, close() {} }; book.learn(token(0), rec());
     l.hear(line, { t: 'hi', v: PROTOCOL, token: token(0), name: 'Ana' }); expect(heard[0]).toMatchObject({ t: 'hi', rank: { points: 1000 } }); l.gone(line); wait(l, 200 * SECOND); expect(book.of(token(0))).toBeNull();
+  });
+});
+
+describe('the points of a match', () => {
+  /** What one was told their matches did to their points. */
+  const told = (f: Friend) => f.heard.filter(m => m.t === 'rated');
+  const load = (l: Lobby, ...f: Friend[]): void => { for (const x of f) x.say({ t: 'loaded' }); wait(l, 1); };
+  const finish = (l: Lobby, f: Friend, how: 'resign' | 'leave'): void => { f.say(how === 'leave' ? { t: 'leave' } : { t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2); };
+  const of = (book: Book, f: Friend): Rec => book.of(keyFor(f.token))!;
+  /** Somebody in a match against one of the cast, which has begun. */
+  function solo(known: Rec | null | undefined) {
+    const { l, book, f: [a] } = table([5], [known]); seek(a); wait(l, 5 * SECOND); a.say({ t: 'loaded' }); wait(l, 7 * SECOND); expect(a.last('s')!.d.k).toBeGreaterThan(0);
+    return { l, book, a, foe: member(book, foe(a).name)! };
+  }
+  /** Two in a match, which has begun. */
+  function duo(...known: [Rec | null | undefined, Rec | null | undefined]) { const { l, book, f: [a, b] } = table([], known); meet(l, a, b); load(l, a, b); return { l, book, a, b }; }
+
+  it('move for both when the player resigns against the cast', () => {
+    const { l, book, a, foe: m } = solo(null), was = m.points; book.changed(); wait(l, 300 * SECOND); expect(told(a)).toEqual([]); finish(l, a, 'resign');
+    const [{ before, after, why }] = told(a); expect(told(a)).toHaveLength(1); expect(why).toBeUndefined(); expect(before).toEqual({ points: 1000, league: null, left: 5, next: null });
+    expect(after.points).toBeLessThan(before.points); expect(after.left).toBe(before.left - 1); expect(after).toEqual(standing(of(book, a)));
+    expect(m.points).toBeGreaterThan(was); expect(book.changed()).toMatchObject({ cast: true, recs: [{ rec: { counted: 1, won: 0 } }] }); secret(a);
+  });
+  it('move as much up as down between two people, after the end is on their screens', () => {
+    const { l, book, a, b } = duo(rec(), rec({ points: 1100 })); wait(l, 130 * SECOND); finish(l, a, 'resign');
+    const [x] = told(a), [y] = told(b); for (const f of [a, b]) { expect(told(f)).toHaveLength(1); expect(f.heard.findIndex(m => m.t === 's' && !!m.d.end)).toBeLessThan(f.heard.findIndex(m => m.t === 'rated')); secret(f); }
+    expect(x.after.points).toBeLessThan(1000); expect(y.after.points - 1100).toBe(1000 - x.after.points); expect(of(book, b)).toMatchObject({ points: y.after.points, counted: 21, won: 10 });
+  });
+  it('are not won in a match given up within two minutes, but are lost', () => {
+    const { l, book, a, b } = duo(rec(), rec()); wait(l, 60 * SECOND); finish(l, a, 'resign');
+    expect(told(b)).toEqual([{ t: 'rated', before: standing(rec()), after: standing(rec()), why: 'short' }]); expect(of(book, b).counted).toBe(20);
+    expect(told(a)).toHaveLength(1); expect(told(a)[0].after.points).toBeLessThan(1000); expect(told(a)[0].why).toBeUndefined();
+  });
+  it('stay out of a room of friends, and of its rematch', () => {
+    const { l, f } = party(2); for (let i = 1; i <= 2; i++) { begin(l, f); expect(f[0].heard.filter(m => m.t === 'go')).toHaveLength(i); finish(l, f[0], 'resign'); }
+    for (const x of f) expect(told(x)).toEqual([]);
+  });
+  it('move in three matches a day against the same opponent, and again the next day', () => {
+    const { l, book, a, b } = duo(rec(), rec()); finish(l, a, 'resign');
+    const rematch = (): void => { a.say({ t: 'again' }); b.say({ t: 'again' }); load(l, a, b); finish(l, a, 'resign'); };
+    rematch(); rematch(); expect(told(a).map(m => m.why)).toEqual([undefined, undefined, undefined]); const { points } = of(book, a);
+    rematch(); for (const x of [a, b]) { const m = told(x)[3]; expect(m.why).toBe('same'); expect(m.after).toEqual(m.before); } expect(of(book, a)).toMatchObject({ points, counted: 23 });
+    book.today(1); rematch(); expect(told(a)[4].why).toBeUndefined(); expect(of(book, a).points).toBeLessThan(points); expect(told(a)).toHaveLength(5);
+  });
+  it('are lost, once, by whoever stays away three minutes', () => {
+    const { l, book, a, foe: m } = solo(rec()), was = m.points; book.changed(); l.gone(a); wait(l, 60 * SECOND); expect(l.size.matches).toBe(1); expect(of(book, a).counted).toBe(20);
+    wait(l, 121 * SECOND); expect(l.size).toMatchObject({ matches: 0, people: 0 }); expect(told(a)).toEqual([]); expect(m.points).toBeGreaterThan(was);
+    book.learn(keyFor(a.token), null); const now = { ...of(book, a) }; expect(now).toMatchObject({ counted: 21, won: 9 }); expect(now.points).toBeLessThan(1000);
+    const again = new Friend(l, a.token, 'Amigo0'); expect(again.last('hi')).toMatchObject({ playing: false, rank: standing(now) }); expect(again.last('go')).toBeUndefined();
+    const theirs = m.points; wait(l, 60 * SECOND); expect(of(book, a)).toEqual(now); expect(m.points).toBe(theirs); expect(told(again)).toEqual([]);
+  });
+  it('wait for whoever is back in time', () => {
+    const { l, book, a } = solo(rec()); l.gone(a); wait(l, 100 * SECOND); const again = new Friend(l, a.token, 'Amigo0'); expect(again.last('go')).toEqual(a.last('go'));
+    const k = again.last('s')!.d.k; wait(l, 100 * SECOND); expect(again.last('s')!.d.k).toBe(k + 100 * SECOND); expect(told(again)).toEqual([]); expect(of(book, a)).toMatchObject({ points: 1000, counted: 20 });
+  });
+  it('are lost at once by whoever leaves, against the cast or a person', () => {
+    const { l, book, a } = solo(rec()); a.say({ t: 'leave' }); expect(told(a)).toHaveLength(1); expect(of(book, a).counted).toBe(21); const { points } = of(book, a); expect(points).toBeLessThan(1000);
+    wait(l, 5); expect(l.size.matches).toBe(0); expect(told(a)).toHaveLength(1); expect(of(book, a).points).toBe(points);
+    const two = duo(rec(), rec()); wait(two.l, 130 * SECOND); two.a.say({ t: 'leave' }); expect(told(two.a)).toHaveLength(1); const now = [two.a, two.b].map(f => of(two.book, f).points); expect(now[0]).toBeLessThan(1000); expect(now[1]).toBeGreaterThan(1000);
+    two.b.say({ t: 'leave' }); wait(two.l, 5); for (const f of [two.a, two.b]) expect(told(f)).toHaveLength(1); expect([two.a, two.b].map(f => of(two.book, f).points)).toEqual(now);
+  });
+  it('are not won by whoever was away when the other left or resigned, who hears of it on coming back', () => {
+    for (const how of ['leave', 'resign'] as const) {
+      const { l, book, a, b } = duo(rec(), rec()); wait(l, 130 * SECOND); l.gone(b); wait(l, 20 * SECOND); finish(l, a, how);
+      expect(of(book, a).points).toBeLessThan(1000); expect(of(book, b)).toMatchObject({ points: 1000, counted: 20, won: 9 }); expect(told(b)).toEqual([]);
+      b.back(); wait(l, 2); expect(told(b)).toEqual([]); expect(b.last('hi')!.rank).toEqual(standing(rec()));
+    }
+  });
+  it('are lost by the first to go when both stay away', () => {
+    const { l, book, a, b } = duo(rec(), rec()); l.gone(b); wait(l, 1); l.gone(a); wait(l, 179.5 * SECOND); expect(of(book, b).counted).toBe(20); wait(l, 5 * SECOND);
+    expect(l.size).toMatchObject({ matches: 0, people: 0 }); expect(book.changed().recs.filter(x => x.rec.counted > 20).map(x => x.key)).toEqual([keyFor(b.token)]);
+  });
+  it('stay as they were for both when one of them could not be read', () => {
+    const { l, a, foe: m } = solo(undefined), was = m.points; wait(l, 130 * SECOND); finish(l, a, 'resign');
+    const [x] = told(a); expect(told(a)).toHaveLength(1); expect(x.why).toBe('off'); expect(x.after).toEqual(x.before); expect(m.points).toBe(was);
+    const two = duo(rec(), undefined); finish(two.l, two.b, 'resign'); expect(told(two.a)).toEqual([{ t: 'rated', before: standing(rec()), after: standing(rec()), why: 'off' }]); expect(told(two.b)[0].why).toBe('off'); expect(of(two.book, two.a)).toMatchObject({ points: 1000, counted: 20 });
   });
 });
 

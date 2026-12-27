@@ -6,7 +6,7 @@ import opponents from '../data/opponents.json' with { type: 'json' };
 import ranking from '../data/ranking.json' with { type: 'json' };
 import { cleanName } from '../src/net/names';
 import { cleanLook, type Look, PLAIN } from '../src/net/look';
-import { type League, type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type ToPage } from '../src/net/protocol';
+import { type League, type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type Standing, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
 import { CIVS, cleanCiv } from '../src/sim/civs';
 import type { Civ } from '../src/sim/types';
@@ -33,8 +33,9 @@ interface Person { id: number; token: string; key: string; name: string; line: L
 /** Two who have just played each other, and which of them want another. */
 interface Rematch { two: [Person, Person]; want: Set<Person> }
 /** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
- * `loads`: when one of the cast has the match on its screen; `early`: those who had it before that. */
-interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; loads: number; early: Set<number>; room: Room | null; mode: Mode }
+ * `loads`: when one of the cast has the match on its screen; `early`: those who had it before that.
+ * `scored`: its points are in the book, and nothing that comes later moves them. */
+interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; loads: number; early: Set<number>; room: Room | null; mode: Mode }
 /** One side of a match to come: a person, one of the cast, or a room's own computer. */
 interface Side { who: Person | null; stock?: Stock; name: string; team: number }
 interface Member { who: Person; ready: boolean; team: number }
@@ -99,15 +100,26 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   }
 
   // Matches ----------------------------------------------------------------------------------
+  /** What a match keeps of one side of it. */
+  function seat({ who, stock, name, team }: Side) {
+    const from = who ?? stock, points = stock ?? (who && recordOf(who));
+    return {
+      name, id: who?.key ?? stock?.id ?? '', look: from?.look ?? PLAIN,
+      // Somebody still to be placed shows one too: the cast is always placed, so none at all would mean a person.
+      league: points && leagueOf(points.points),
+      plays: { team, bot: !who, civ: from?.civ ?? CIVS[Math.floor(rng() * CIVS.length)], level: stock?.level },
+    };
+  }
   function begin(sides: Side[], mode: Mode, room: Room | null): boolean {
     const who = sides.map(x => x.who);
     if (matches.size >= data.matches) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
     const rated = !room; // whoever has no room met by Jogar
-    const match = createMatch({ seed: 1 + Math.floor(rng() * 2147483000), rated, seats: sides.map(x => ({ team: x.team, bot: !x.who, civ: (x.who ?? x.stock)?.civ ?? CIVS[Math.floor(rng() * CIVS.length)], level: x.stock?.level })) });
-    // Somebody still to be placed shows one too: the cast is always placed, so none at all would mean a person.
-    const leagues = sides.map(x => { const own = x.stock ?? (x.who && recordOf(x.who)); return own && leagueOf(own.points); });
-    const loads = sides.some(x => x.stock) ? now + soonest + rng() * (latest - soonest) : now;
-    const playing: Playing = { id: ids++, match, who, ids: sides.map(x => x.who?.key ?? x.stock?.id ?? ''), names: sides.map(x => x.name), looks: sides.map(x => (x.who ?? x.stock)?.look ?? PLAIN), leagues, rated, loads, early: new Set(), room, mode };
+    const seed = 1 + Math.floor(rng() * 2147483000), seats = sides.map(seat);
+    const playing: Playing = {
+      id: ids++, match: createMatch({ seed, rated, seats: seats.map(x => x.plays) }), room, mode, rated, scored: false,
+      who, ids: seats.map(x => x.id), names: seats.map(x => x.name), looks: seats.map(x => x.look), leagues: seats.map(x => x.league),
+      loads: sides.some(x => x.stock) ? now + soonest + rng() * (latest - soonest) : now, early: new Set(),
+    };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
     return true;
@@ -121,7 +133,22 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   function news(p: Person): void { const g = p.playing!, n = p.line && g.match.news(g.who.indexOf(p)); if (n) tell(p, { t: 's', ...n }); }
   function quit(p: Person): void {
     const g = p.playing; if (!g) return;
-    const at = g.who.indexOf(p); g.match.quit(at); g.who[at] = null; p.playing = null;
+    const at = g.who.indexOf(p); score(g, at); g.match.quit(at); g.who[at] = null; p.playing = null;
+  }
+  /** Puts a match from Jogar in the book, once, and tells whoever is here; `left`: the place of whoever leaves it for good, if that is what settles it. */
+  function score(g: Playing, left: number | null = null): void {
+    if (!g.rated || g.scored) return;
+    g.scored = true;
+    const { result, tick } = g.match.state, other = (i: number): 0 | 1 => i === 0 ? 1 : 0;
+    const winner = left !== null ? other(left) : result?.winners.length === 1 ? result.winners[0] as 0 | 1 : null;
+    const resigned = winner !== null && (left !== null || result?.reason === 'resign') ? other(winner) : null;
+    // With no result yet, the match cannot say who is away.
+    const away = (i: number): boolean => left === null ? g.match.awayAtEnd(i) : !!g.who[i] && !g.who[i].line;
+    const stand = (): (Standing | null)[] => g.who.map(p => p && standing(recordOf(p)));
+    const before = stand(), [a, b] = g.ids;
+    const moved = book.end(a, b, { winner, resigned, seconds: tick * TICK, awayAtEnd: [away(0), away(1)], day: book.cast.day });
+    const after = stand();
+    g.who.forEach((p, i) => { const { why } = moved[i]; if (p) tell(p, { t: 'rated', before: before[i]!, after: after[i]!, ...(why ? { why } : {}) }); });
   }
   /** No rematch with whoever leaves, and the other is told. */
   function apart(p: Person): void { const x = p.rematch; if (!x) return; for (const o of x.two) { o.rematch = null; if (o !== p) tell(o, { t: 'alone' }); } }
@@ -144,13 +171,16 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (!loading) { for (const at of g.early) g.match.loaded(at); g.early.clear(); }
     // A match starts without whoever is away, but not before the cast has loaded.
     if (!loading || !g.who.some(p => p && !p.line)) g.match.step();
-    const { state } = g.match;
+    const { state } = g.match, awayFor = (p: Person | null): number => g.match.awayFor(g.who.indexOf(p));
     g.who.forEach((p, i) => {
       if (!p) return;
       news(p);
       // Gave up on a partner: the match goes on without them.
       if (!state.result && state.players[i].bot) { g.who[i] = null; p.playing = null; tell(p, { t: 'left' }); }
     });
+    if (state.result) score(g);
+    // Away for too long is gone for good: the one who left first, if both did.
+    else if (g.rated) for (const p of g.who.filter(p => p && awayFor(p) >= ranking.away).sort((a, b) => awayFor(b!) - awayFor(a!))) quit(p!);
     if (!state.result && !g.match.over) return;
     matches.delete(g);
     if (!g.room && state.result) {
