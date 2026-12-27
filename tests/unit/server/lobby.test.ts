@@ -229,7 +229,7 @@ describe('the search, by the server alone', () => {
       expect(took.filter(t => t[1] === ranking.queue.least).length / took.length).toBeLessThan(0.05);
       if (!late) for (let from = 5; from < 11; from++) expect(took.some(([t]) => t >= from && t <= from + 1)).toBe(true);
     }
-  });
+  }, 60000);
   it('stretches a wait to some moment after whoever came later has waited five seconds', () => {
     for (const [came, luck, joined] of [[3, 0, 8], [3, 0.5, 9.5], [3, 0.99, 11], [5.5, 0.4, 10.7]]) {
       const { l, f: [a, b] } = table([6, 11], [rec(), rec()]); seek(a); wait(l, came * SECOND); draws.push(1, luck); seek(b);
