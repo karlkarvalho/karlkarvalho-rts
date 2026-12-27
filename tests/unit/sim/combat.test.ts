@@ -181,6 +181,13 @@ describe('preferred targets', () => {
     stepCombat(s);
     expect(u.pos.x).toBeGreaterThan(30);
   });
+  it('a soldier at rest strikes the enemy beside it, not leaving it for a preferred one past its leash', () => {
+    const s = arena(), u = at(s, 0, 'spearman', 37);
+    u.guard = { x: 30, y: 30 };
+    const archer = at(s, 1, 'archer', 36.5); at(s, 1, 'knight', 39.8);
+    stepCombat(s);
+    expect(struck(s, u)).toEqual([archer.pos]);
+  });
   it('a paladin is preferred by a berserker as a knight is', () => {
     const s = arena(), u = at(s, 0, 'berserker', 30);
     at(s, 1, 'archer', 29); const paladin = at(s, 1, 'paladin', 31);

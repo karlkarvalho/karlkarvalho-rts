@@ -57,8 +57,8 @@ function strike(blows: Blows, id: EntityId, amount: number, by: PlayerId): void 
   if (b) { b.amount += amount; b.by = by; } else blows.set(id, { amount, by });
 }
 
-/** The best thing in sight to attack: soldiers before villagers, people before walls, and of the soldiers those it beats; siege goes for walls first. */
-export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]): Target | null {
+/** The best thing in sight to attack: soldiers before villagers, people before walls, and of the soldiers those it beats; siege goes for walls first. Only what `allowed` lets through competes, so a preference never hides a lesser target that will do. */
+export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[], allowed: (t: Target) => boolean = () => true): Target | null {
   const stats = balance.units[u.kind], siege = stats.vsBuildings !== undefined;
   let best: Target | null = null, near = Infinity;
   for (const e of units) {
@@ -67,14 +67,14 @@ export function look(s: GameState, u: Unit, units: Unit[], buildings: Building[]
     if (d > stats.vision) continue;
     const role = roleOf(e.kind), beats = !siege && ((stats.bonus?.[role] ?? 1) > 1 || !!stats.prefers?.includes(role));
     const cost = d + (e.kind === 'villager' ? 2 : 0) + (siege ? 40 : 0) - (beats ? balance.combat.prefer : 0);
-    if (cost < near) { near = cost; best = { unit: e }; }
+    if (cost < near && allowed({ unit: e })) { near = cost; best = { unit: e }; }
   }
   for (const b of buildings) {
     if (b.hp <= 0 || !hostile(s, u.owner, b.owner)) continue;
     const d = gapTo(u.pos, b);
     if (d > stats.vision) continue;
     const cost = d + (siege ? 0 : 20) + (b.kind === 'farm' ? 15 : 0);
-    if (cost < near) { near = cost; best = { building: b }; }
+    if (cost < near && allowed({ building: b })) { near = cost; best = { building: b }; }
   }
   return best;
 }
@@ -129,8 +129,9 @@ function act(s: GameState, u: Unit, units: Unit[], buildings: Building[], blows:
   }
   if (o.t !== 'idle' || u.kind === 'villager') return;
   if (dist(u.pos, u.guard) > balance.combat.chase) { u.order = { t: 'move', to: { ...u.guard } }; return; }
-  const t = look(s, u, units, buildings), range = balance.units[u.kind].range;
-  if (t && dist(t.unit ? t.unit.pos : middle(t.building), u.guard) <= balance.combat.chase + range + (t.building ? 2 : 0)) engage(s, u, t, units, buildings, blows);
+  const leash = balance.combat.chase + balance.units[u.kind].range;
+  const t = look(s, u, units, buildings, c => dist(c.unit ? c.unit.pos : middle(c.building), u.guard) <= leash + (c.building ? 2 : 0));
+  if (t) engage(s, u, t, units, buildings, blows);
   else if (dist(u.pos, u.guard) > 0.8) moveToward(s, u, u.guard, 0.5);
 }
 
