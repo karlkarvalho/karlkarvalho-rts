@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, type ServerMatch } from '../../../server/match';
 import { unpack } from '../../../src/net/wire';
+import { addUnit } from '../../../src/sim/map';
 import type { PlayerView } from '../../../src/sim/vision';
 
 const SECOND = 10;
@@ -39,6 +40,14 @@ describe('a match on the server', () => {
     const m = begun(), [a, b] = villagers(m, 0); m.state.units.delete(b);
     m.order(0, 1, { t: 'move', units: [a, b], to: { x: 20, y: 20 } }); m.step();
     expect(m.state.units.get(a)!.order.t).toBe('move');
+  });
+  it('a war cry from the page is carried out, and one too soon comes back refused as notReady', () => {
+    const m = begun(), [v] = villagers(m, 0); addUnit(m.state, 0, 'spearman', m.state.units.get(v)!.pos);
+    m.order(0, 1, { t: 'warCry' }); m.step();
+    expect(m.state.players[0].cry.left).toBeGreaterThan(0);
+    expect(m.news(0)!.x).toBeUndefined();
+    m.order(0, 2, { t: 'warCry' }); m.step();
+    expect(m.news(0)!.x).toEqual([[2, 'notReady']]);
   });
   it('spends the money once when two orders come together', () => {
     const m = begun(); m.state.players[0].res = { food: 50, wood: 0, gold: 0 };
