@@ -238,7 +238,9 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
   const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) heard(session.me, what, POINTING.includes(what) ? at : undefined); };
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? {} : { speak }), over: 0, fallen: false };
+  // Task 7: scene.call(at, kind) goes here, beside the horn.
+  const horn = (kind: 'attack' | 'retreat'): void => { sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -277,7 +279,7 @@ function draw(dt: number): void {
   if (backdrop) { sounds.live(null, NOWHERE, dt); backdrop.scene.play(backdrop.session.takeEvents()); backdrop.scene.draw(backdrop.session, NOBODY); return; }
   if (!match) return;
   const { session, scene, hands, hud } = match, events = session.takeEvents(), v = session.view();
-  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center); sounds.live(v, scene.camera.center, dt);
+  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center, v); sounds.live(v, scene.camera.center, dt);
   for (const e of events) if (e.t === 'collapse' && e.kind === 'townCenter') match.fall = e.at; // only falls in sight are told of
   if (hud.alarmed()) sounds.play('alarm');
   if (v.result && name === 'match') {

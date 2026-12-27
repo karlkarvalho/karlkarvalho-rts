@@ -82,6 +82,14 @@ export function freeArmy(v: PlayerView): { units: Unit[]; middle: Vec } | null {
   return units.length ? { units, middle: middleOf(units.map(u => u.pos)) } : null;
 }
 
+/** Gives an army order by `send`, and answers as it does. `called` hears where its horn sounds from: never for one refused, nor for an attack with nobody left to send. */
+export function armyCall<R>(kind: 'attack' | 'retreat', v: PlayerView, send: () => R | null, called?: (kind: 'attack' | 'retreat', at: Vec) => void): R | null {
+  const at = kind === 'attack' ? freeArmy(v)?.middle : rallySeen(v); // looked at before the order changes who is free
+  const bad = send();
+  if (!bad && at) called?.(kind, at);
+  return bad;
+}
+
 /** The first blow of a rider who has just ridden `run` tiles: where it landed. Fed every step. */
 export function createCharges(): (now: number, v: PlayerView, events: readonly GameEvent[]) => Vec[] {
   let riders = new Map<EntityId, { at: Vec; run: number; moved: number }>();

@@ -7,7 +7,7 @@ import { audioContext } from '../hook';
 import { balance } from '../sim/balance';
 import type { EntityId, GameEvent, UnitKind, Vec } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
-import { by, dying, gate, oneIn, strike, tread } from './feel';
+import { by, createEncounter, dying, gate, oneIn, strike, tread } from './feel';
 import { createMusic, type Music } from './music';
 import { createRecordings, type Recordings } from './recordings';
 
@@ -40,7 +40,7 @@ export interface Sounds {
   play(s: Sound, volume?: number, after?: number): void;
   /** Every frame: the music goes on, and the place sounds of what is done in it. `v` null is the first screen. */
   live(v: PlayerView | null, ear: Vec, dt: number): void;
-  hear(events: readonly GameEvent[], me: number, ear: Vec): void;
+  hear(events: readonly GameEvent[], me: number, ear: Vec, v: PlayerView): void;
 }
 
 /** Makes the sounds, silent until woken. `make` and `record` are there for the tests. */
@@ -50,6 +50,7 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
   let tick = -1, here = new Map<EntityId, Vec>(), was = here; // where each unit is in this step of the match, and was the step before
   const due = { hoof: 0, step: 0, creak: 0, fire: 0 }; // seconds until each may be heard again
   const grunts = oneIn(feel.voices.grunt_one_in), grunting = gate(feel.voices.grunt_every), crying = gate(feel.voices.cry_every), neighing = gate(feel.voices.cry_every);
+  let encounter = createEncounter(), heard = 0; // the step last heard of: a match gone back to an earlier one is another match
   try { on = localStorage.getItem(KEY) !== 'nao'; musicOn = localStorage.getItem(MUSIC_KEY) !== 'nao'; } catch { /* private browsing: the sound is simply on */ }
 
   const tone = (t: number, from: number, to: number, time: number, vol: number, type: OscillatorType = 'sine'): void => {
@@ -68,6 +69,8 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
   const real = (name: string, t: number, v: number, rate = 1): boolean => recordings.play(name, t, v, out, { rate: rate * (0.94 + Math.random() * 0.12) });
   // The recorded horn plays an octave down, where a real one is at home.
   const horn = (t: number, f: number, time: number, vol: number): void => { if (recordings.play('horn', t, vol * HORN, out, { midi: 57 + 12 * Math.log2(f / 440), time })) return; tone(t, f, f, time, vol, 'sawtooth'); tone(t, f * 1.005, f, time, vol * 0.6, 'triangle'); };
+  /** The notes of one of the army's calls, the last held longer. */
+  const call = (kind: 'attack' | 'retreat', t: number, v: number): void => { const { gap, note, volume, last } = feel.calls; feel.calls[kind].forEach((m, i, all) => horn(t + i * gap, called(m), i === all.length - 1 ? last[kind] : note, volume * v)); };
   const voices: Record<Sound, (t: number, v: number) => void> = {
     tap: (t, v) => tone(t, 520, 380, 0.06, 0.18 * v, 'triangle'),
     refused: (t, v) => { tone(t, 210, 170, 0.12, 0.2 * v, 'triangle'); },
@@ -89,8 +92,9 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
     fire: (t, v) => { real('fire', t, v); },
     creak: (t, v) => { real('creak', t, v); },
     wreck: (t, v) => { if (real('wreck', t, v)) return; real('planks', t, v, 0.8); real('thud', t + 0.1, v, 0.7); },
-    attackCall: (t, v) => { feel.calls.attack.forEach((m, i) => horn(t + i * feel.calls.gap, called(m), feel.calls.note, feel.calls.volume * v)); },
-    retreatCall: (t, v) => { feel.calls.retreat.forEach((m, i) => horn(t + i * feel.calls.gap, called(m), feel.calls.note, feel.calls.volume * v)); },
+    // The drum under the attack has nothing made in code to stand for it.
+    attackCall: (t, v) => { call('attack', t, v); const { beats, gap, volume } = feel.calls.drum; for (let i = 0; i < beats; i++) recordings.play('drum', t + i * gap, volume * v, out); },
+    retreatCall: (t, v) => { call('retreat', t, v); },
     death: (t, v) => { if (real('thud', t, v * 0.35, 0.85)) { real('fall', t + 0.12, v * 0.35, 0.9); return; } tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
     built: (t, v) => { if (real('hammer', t, v * 0.7)) { real('hammer', t + 0.16, v * 0.7); real('bell', t + 0.34, v * 0.3); return; } for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
     collapse: (t, v) => { if (real('creak', t, v * 0.7, 0.8)) for (const [k, name] of (['planks', 'thud', 'planks', 'pick', 'planks', 'planks'] as const).entries()) real(name, t + 0.12 + k * 0.13, v * (1 - k * 0.1), 0.72); noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },
@@ -165,7 +169,11 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
         if (n.kind === 'tree') this.play('chop', vol); else if (n.kind === 'mine') this.play('pick', vol);
       } else if (o.t === 'build' || o.t === 'repair') { const b = v.buildings.find(x => x.id === o.building), h = b ? balance.buildings[b.kind].size / 2 : 0; if (b && Math.hypot(b.at.x + h - u.pos.x, b.at.y + h - u.pos.y) < h + 1.6) this.play('hammer', vol); }
     },
-    hear(events, me, ear) {
+    hear(events, me, ear, v) {
+      if (v.tick < heard) encounter = createEncounter(); // or the last one's calm would hush the first cry of this one
+      heard = v.tick;
+      // Before the blows, so that they leave it a voice.
+      if (ctx && encounter(ctx.currentTime, events, v)) this.play('shout', feel.encounter.volume);
       for (const e of events) if (e.t === 'hit' || e.t === 'shot' || e.t === 'collapse') heat = Math.min(1, heat + (e.t === 'collapse' ? 0.2 : 0.022) * Math.max(0.25, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR / 1.5));
       for (const e of events) {
         const near = Math.max(0, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR);
