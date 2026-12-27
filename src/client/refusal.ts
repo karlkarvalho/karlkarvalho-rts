@@ -12,6 +12,7 @@ function costOf(c: Command, v: PlayerView): Cost {
     case 'train': return balance.units[c.kind].cost;
     case 'build': return balance.buildings[c.kind].cost;
     case 'buildFarm': return balance.buildings.farm.cost;
+    case 'trade': return { [c.give]: balance.trade.give };
     case 'research': return balance.upgrades[c.up].cost;
     case 'advanceAge': return balance.ages[v.me.age + 1]?.cost ?? {};
     case 'repair': {

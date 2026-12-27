@@ -3,6 +3,7 @@
 // so the orders are all there is to keep.
 
 import type { Look } from '../net/look';
+import { PROTOCOL } from '../net/protocol';
 import type { Civ, Command } from '../sim/types';
 import { balance } from '../sim/balance';
 import type { ChallengeId } from './challenges';
@@ -30,7 +31,7 @@ export function createSaved(store: Pick<Storage, 'getItem' | 'setItem'>, now: ()
   let kept: { setup: Setup; orders: [number, Command][] } | null = null;
   const write = (k: string, v: string): void => { try { store.setItem(k, v); } catch { /* then there is nothing to go back to */ } };
   const beat = (tick: number): void => { if (kept) write(BEAT, `${now()} ${tick}`); };
-  const save = (): void => write(KEY, kept ? JSON.stringify(kept) : '');
+  const save = (): void => write(KEY, kept ? JSON.stringify({ rules: PROTOCOL, ...kept }) : '');
   return {
     beat,
     start(setup) { kept = { setup, orders: [] }; save(); beat(0); },
@@ -39,9 +40,10 @@ export function createSaved(store: Pick<Storage, 'getItem' | 'setItem'>, now: ()
     clear() { kept = null; save(); },
     find() {
       try {
-        const raw = JSON.parse(store.getItem(KEY) || 'null') as typeof kept, [at, tick] = (store.getItem(BEAT) ?? '').split(' ').map(Number);
-        if (!raw || !Number.isFinite(raw.setup.seed) || !balance.bot.levels[raw.setup.level] || !raw.setup.foe.name || !Array.isArray(raw.setup.aims) || !Array.isArray(raw.orders)) return null;
-        return { ...raw, orders: [...raw.orders], until: Math.max(tick || 0, raw.orders.at(-1)?.[0] ?? 0), late: !(now() - at < LATE) };
+        const raw = JSON.parse(store.getItem(KEY) || 'null') as (NonNullable<typeof kept> & { rules?: number }) | null, [at, tick] = (store.getItem(BEAT) ?? '').split(' ').map(Number);
+        // Under other rules the same orders would make another match.
+        if (!raw || raw.rules !== PROTOCOL || !Number.isFinite(raw.setup.seed) || !balance.bot.levels[raw.setup.level] || !raw.setup.foe.name || !Array.isArray(raw.setup.aims) || !Array.isArray(raw.orders)) return null;
+        return { setup: raw.setup, orders: [...raw.orders], until: Math.max(tick || 0, raw.orders.at(-1)?.[0] ?? 0), late: !(now() - at < LATE) };
       } catch { return null; }
     },
   };

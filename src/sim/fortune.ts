@@ -1,6 +1,6 @@
 // What happens in the middle of a match, so that no two go the same way: a cart of gold crosses
-// the map, chests appear, or the relic pays more for a while. Two of the three in each match,
-// told to everyone, and never nearer to one base than to another.
+// the map, chests appear, or the relic pays more for a while. First two of the three, then
+// one more every few minutes for as long as it lasts, told to everyone, and never nearer to one base than to another.
 
 import { balance, TICK } from './balance';
 import { groundOf } from './ground';
@@ -13,17 +13,20 @@ const KINDS: readonly FortuneKind[] = ['cart', 'chest', 'blessing'];
 const SHORE = 0.42, HALFWAY = 0.3; // how far from the middle the cart comes in, and the chests lie, as shares of the map
 const SALT = 5381;
 
-/** What a map holds in store: which two things, and at what second each begins. */
-export function fortunesOf(seed: number): { kind: FortuneKind; at: number }[] {
-  const rng = makeRng(seed ^ SALT), first = Math.floor(rng() * 3), second = (first + 1 + Math.floor(rng() * 2)) % 3, { times, spread } = balance.fortune;
-  return [first, second].map((k, i) => ({ kind: KINDS[k], at: Math.round(times[i] + (rng() * 2 - 1) * spread) }));
+/** What a map holds in store: which things, and at what second each begins. No two alike follow each other. */
+export function fortunesOf(seed: number, many = 2): { kind: FortuneKind; at: number }[] {
+  const rng = makeRng(seed ^ SALT), first = Math.floor(rng() * 3), second = (first + 1 + Math.floor(rng() * 2)) % 3, { times, again, spread } = balance.fortune;
+  const out = [first, second].map((k, i) => ({ kind: KINDS[k], at: Math.round(times[i] + (rng() * 2 - 1) * spread) }));
+  for (let i = 2, k = second; i < many; i++) { k = (k + 1 + Math.floor(rng() * 2)) % 3; out.push({ kind: KINDS[k], at: Math.round(times[1] + (i - 1) * again + (rng() * 2 - 1) * spread) }); }
+  return out;
 }
 
 /** One step of what is going on. */
 export function stepFortune(s: GameState): void {
   const f = s.fortune;
   if (f.blessed > 0) f.blessed = Math.max(0, f.blessed - TICK) < 1e-6 ? 0 : f.blessed - TICK;
-  for (const x of fortunesOf(s.seed)) if (s.tick === Math.round(x.at / TICK)) begin(s, x.kind);
+  const t = s.tick * TICK, { times, again } = balance.fortune;
+  for (const x of fortunesOf(s.seed, 3 + Math.max(0, Math.ceil((t - times[1]) / again)))) if (s.tick === Math.round(x.at / TICK)) begin(s, x.kind);
   for (const p of [...f.prizes]) {
     const { radius, seconds, gold, points, speed } = balance.fortune[p.kind];
     p.left -= TICK;

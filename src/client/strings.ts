@@ -1,5 +1,7 @@
 // Every word the player reads, in European Portuguese.
 
+import type { Plan } from '../bot/bot';
+import type { RealmId } from './realm';
 import { kindFor } from '../sim/civs';
 import type { Saying } from '../net/protocol';
 import type { ChallengeId } from './challenges';
@@ -8,7 +10,7 @@ import type { BuildingKind, Civ, Cost, Reason, Resource, UnitKind, Upgrade } fro
 
 /** What a building is for; one that trains names the player's own soldiers instead. */
 const USE = {
-    townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto', barracks: '', range: '',
+    townCenter: 'Aldeões e eras', house: '+5 população', farm: 'Comida sem fim', warehouse: 'Entrega perto e trocas por ouro', barracks: '', range: '',
     stable: '', smith: 'Melhora tropas', tower: 'Defende', workshop: 'Cerco', castle: 'Defende, +10 população',
   } satisfies Record<BuildingKind, string>;
 const TRAINS: Partial<Record<BuildingKind, UnitKind>> = { barracks: 'spearman', range: 'archer', stable: 'knight' };
@@ -40,11 +42,12 @@ export const T = {
   upgrades: { attack: 'Armas afiadas', health: 'Armaduras', gather1: 'Ferramentas', gather2: 'Ferramentas de aço' } satisfies Record<Upgrade, string>,
   upgradeUse: { attack: '+20% dano', health: '+20% vida', gather1: '+20% recolha', gather2: '+20% recolha' } satisfies Record<Upgrade, string>,
   popMax: 'Chegaste ao máximo de população', crewFull: 'Já lá estão aldeões que cheguem', waitAge: 'à espera da nova era',
+  trade: { food: 'Trocar comida', wood: 'Trocar madeira', gives: (gold: number): string => `Recebes ${gold} de ouro`, hint: 'O ouro acabou. Troca comida ou madeira por ouro no Armazém.' },
   done: 'Feito', underway: 'Em curso',
   priority: { title: 'Quantos aldeões apanham cada coisa', balanced: 'Equilibrado', food: 'Comida', wood: 'Madeira', gold: 'Ouro', more: (what: string): string => `Mais um aldeão: ${what}`, less: (what: string): string => `Menos um aldeão: ${what}`, now: (n: number): string => `agora ${n}` },
   repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
   needFarms: 'Falta comida por perto: constrói quintas', needGold: 'Sem ouro por perto: constrói um Armazém junto a uma mina',
-  underAttack: 'Estás a ser atacado', twoMinutes: 'Faltam 2 minutos: ganha quem tiver mais pontos',
+  underAttack: 'Estás a ser atacado',
   toBattle: 'Ao ataque!', built: (b: string): string => `${b}: pronto`,
   newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
   relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
@@ -53,18 +56,18 @@ export const T = {
     taken: (mine: boolean, foe: string, what: 'cart' | 'chest', gold: number, points: number): string => mine ? `${what === 'cart' ? 'A caravana é tua' : 'A arca é tua'}: +${gold} de ouro, +${points} pontos` : `${foe} ficou com uma ${what === 'cart' ? 'caravana' : 'arca'} de ouro`,
   },
   daily: 'Desafio do dia', dailyState: (met: boolean, run: number): string => met ? `Cumprido, ${run} ${run === 1 ? 'dia' : 'dias'}` : run ? days(run) : 'Novo todos os dias', dailyDate: (d: Date): string => d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
-  dailyRules: 'O mapa, o rival e o objetivo de hoje são iguais para toda a gente.', dailyRival: 'Rival', dailyCiv: 'Jogas com', dailyRun: 'Dias seguidos', dailyBest: 'O teu melhor hoje', dailyGo: 'Começar', dailyAgain: 'Tentar outra vez', dailyMet: 'Desafio cumprido', dailyMissed: 'Desafio por cumprir', dailyRunNow: (n: number): string => `${days(n)} a cumprir o desafio`,
+  dailyRules: 'Hoje, todos os jogadores enfrentam este comandante do jogo, no mesmo mapa.', dailyLevel: 'Dificuldade', dailyLevels: ['Muito fácil', 'Fácil', 'Média', 'Difícil', 'Muito difícil', 'Extrema'],
+  dailyFoe: { lusos: 'Comandante dos Lusos', norse: 'Comandante dos Nórdicos', franks: 'Comandante dos Francos', moors: 'Comandante dos Mouros' } satisfies Record<Civ, string>, dailyWay: { rush: 'Ataca cedo e sem descanso', fastCastle: 'Corre para a Era dos Castelos', boom: 'Enriquece primeiro, ataca em força' } satisfies Record<Plan, string>, dailyCiv: 'Jogas com', dailyRun: 'Dias seguidos', dailyBest: 'O teu melhor hoje', dailyGo: 'Começar', dailyAgain: 'Tentar outra vez', dailyMet: 'Desafio cumprido', dailyMissed: 'Desafio por cumprir', dailyRunNow: (n: number): string => `${days(n)} a cumprir o desafio`,
   dailyShare: (date: string, met: boolean, goal: string, run: number, points: number): string => `Três Eras, desafio de ${date}: ${goal}. ${met ? `Cumpri! ${run > 1 ? `Vou em ${days(run)}. ` : ''}` : 'Ainda não consegui. '}Fiz ${points.toLocaleString('pt-PT')} pontos. E tu?`,
   play: 'Jogar', friends: 'Partida com amigos', haveCode: 'Tenho um código', nickname: 'A tua alcunha', change: 'Mudar', save: 'Guardar', badName: 'Escolhe outra alcunha', loading: 'A preparar o campo de batalha',
   searching: 'À procura de adversário', found: 'Adversário encontrado', cancel: 'Cancelar', versus: 'contra',
-  tagline: 'Recolhe, constrói, conquista. Em 12 minutos.',
+  tagline: 'Recolhe, constrói, conquista.',
   rotate: 'Roda o telemóvel', rotateWhy: 'O jogo joga-se com o telemóvel deitado',
   resume: 'Continuar', resign: 'Desistir', resignSure: 'Desistir da partida?', resignWhy: { two: 'A tua vila cai e o adversário ganha.', partner: 'O computador fica com a tua vila e o teu parceiro continua.', many: 'A tua vila cai e os outros continuam.' }, keepPlaying: 'Continuar a jogar',
   sound: 'Som', soundOn: 'Som ligado', soundOff: 'Som desligado', musicOn: 'Música ligada', musicOff: 'Música desligada',
   victory: 'Vitória', defeat: 'Derrota', draw: 'Empate',
   ending: {
     conquest: { won: 'O Centro da Vila adversário caiu', lost: 'O teu Centro da Vila caiu' },
-    time: { won: 'O tempo acabou e tinhas mais pontos', lost: 'O tempo acabou e o adversário tinha mais pontos' },
     resign: { won: 'O adversário desistiu', lost: 'Desististe da partida' },
   },
   drawWhy: 'Ninguém ficou à frente',
@@ -79,6 +82,7 @@ export const T = {
     relic: 'Toca em Todos e depois na taça dourada, a meio do mapa. Dá ouro e pontos a quem a segurar.', attack: 'Tens tropas? Toca em Atacar. Derruba o Centro da Vila adversário e ganhas.',
   } satisfies Record<Lesson, string | ((civ: Civ | null) => string)>, lessonOf: (n: number, all: number): string => `Passo ${n} de ${all}`, skip: 'Saltar', skipGuide: 'Saltar a explicação',
   rematch: { open: 'Desforra', asked: (n: string): string => `À espera de ${n}`, wanted: 'Aceitar desforra', wants: (n: string): string => `${n} quer a desforra`, gone: (n: string): string => `${n} saiu` }, another: 'Outro adversário',
+  realms: { camp: 'Acampamento', hamlet: 'Aldeia', town: 'Vila', stronghold: 'Fortaleza', city: 'Cidade', county: 'Condado', duchy: 'Ducado', kingdom: 'Reino', empire: 'Império' } satisfies Record<RealmId, string>, realmNext: (name: string, level: number): string => `${name} no nível ${level}`, realmNow: (name: string): string => `O teu povo cresceu: ${name}`,
   profile: 'Perfil', level: (n: number): string => `Nível ${n}`, xp: (n: number): string => `+${n} de experiência`, toNext: (n: number): string => `Faltam ${n} para o próximo nível`,
   record: { played: 'Partidas', won: 'Vitórias', best: 'Melhor pontuação', fastest: 'Vitória mais rápida', run: 'Vitórias seguidas', challenges: 'Desafios cumpridos' }, newRecord: { best: 'Novo recorde de pontos', fastest: 'A tua vitória mais rápida' },
   parts: { color: 'Cor', flag: 'Bandeira', town: 'Vila' }, opensAt: (n: number): string => `Abre no nível ${n}`, opened: 'Desbloqueaste',

@@ -86,6 +86,11 @@ export function checkCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       if (me.age === 0 ? !count(s, p, 'barracks', true) : feudal(s, p) < balance.castleAgeBuildings) return 'requirement';
       return price(balance.ages[me.age + 1].cost);
     }
+    case 'trade': {
+      const { give, at, age } = balance.trade;
+      if (c.give !== 'food' && c.give !== 'wood') return 'invalid';
+      return me.age < age ? 'age' : !count(s, p, at, true) ? 'requirement' : price({ [c.give]: give });
+    }
     case 'research': {
       const up = balance.upgrades[c.up];
       if (!up) return 'invalid';
@@ -154,6 +159,7 @@ export function applyCommand(s: GameState, p: PlayerId, c: Command): Reason | nu
       break;
     case 'advanceAge': pay(me, balance.ages[me.age + 1].cost); me.ageLeft = balance.ages[me.age + 1].time; break;
     case 'research': pay(me, balance.upgrades[c.up].cost); me.researching.push({ up: c.up, left: balance.upgrades[c.up].time }); break;
+    case 'trade': pay(me, { [c.give]: balance.trade.give }); me.res.gold += balance.trade.gold; break;
     case 'resign': resign(s, p); break;
   }
   return null;

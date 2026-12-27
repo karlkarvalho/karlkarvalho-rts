@@ -37,6 +37,7 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
   const breeze = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), undefined, 'crown'), cloth = dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), undefined, 'cloth');
   const flags = Object.fromEntries(FLAG_KINDS.map(k => [k, new Batch(parent, flagShape(k), cloth, { shadow: true })])), strokes = new Map<EntityId, { hp: number; at: number }>();
   let falls: { kind: BuildingKind; at: Vec; owner: number; born: number }[] = [];
+  breeze.shadowSide = THREE.DoubleSide; // the branches are open below, and their shadow must not be
   const trees = [0, 1].map(k => new Batch(parent, a.tree(theme, k as 0 | 1), breeze, { shadow: true })), bush = make(a.bush), mine = make(a.mine);
   const all = [...Object.values(kinds), ...stages.map(s => s.batch), ...trees, bush, mine, ...Object.values(flags)];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(), tilt = new THREE.Euler();

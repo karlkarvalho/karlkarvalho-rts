@@ -2,7 +2,7 @@
 // chosen, so nobody has to open this to play.
 
 import { CIVS, ownKind } from '../sim/civs';
-import { button, el, icon, say } from './hud/dom';
+import { button, el, icon, say, show } from './hud/dom';
 import type { Pictures } from './pictures';
 import type { Profile } from './profile';
 import { T } from './strings';
@@ -24,7 +24,7 @@ export function createCivScreen(root: HTMLElement, p: Profile, chosen: () => voi
     cards.forEach((b, i) => b.setAttribute('aria-pressed', String(CIVS[i] === civ)));
     const src = pics.get(civ)!.src; if (src) { face.src = src; face.hidden = false; }
   }
-  function open(): void { refresh(); if (!box.open) box.showModal(); }
+  function open(): void { refresh(); show(box); }
   refresh();
   return { button: way, open, close() { if (box.open) box.close(); }, pictures(x) { for (const [c, i] of pics) { i.src = x.units[ownKind(c)]; i.hidden = false; } refresh(); } };
 }

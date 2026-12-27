@@ -6,16 +6,17 @@ import * as THREE from 'three';
 import { balance } from '../../sim/balance';
 import type { BuildingKind, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
+import { BIRDS, type BirdKind, flying, hare as hareShape, hen as henShape, PIGEON, standing } from './animals';
 import { Batch } from './batch';
 import { center } from './buildings';
 import type { CameraRig } from './camera';
-import { joined } from './flags';
-import { painted } from './paint';
+import { dress } from './paint';
 import { speck } from './terrain';
 import type { Drawn } from './units';
 
 const HARES = 16, SCARE = 3.2; // how many on a map, and from how near they run
-const FLOCK = 7, EVERY = 26, CROSS = 15; // birds together, seconds between flocks, seconds to cross
+const FLOCK = 7, EVERY = 26, CROSS = 17; // birds together, seconds between flocks, seconds to cross
+const YARDS = 7, PECKING = 5, FLIGHT = 5, BACK = 24; // places where pigeons peck, how many at each, seconds they fly when scared, and before they return
 const PUFFS = 5, RISE = 3.4; // puffs over each chimney, seconds each lasts
 /** Where the smoke comes out, in shares of the building's side, and how high in tiles. */
 const CHIMNEY: Partial<Record<BuildingKind, [number, number, number]>> = { house: [0.12, -0.1, 1.5], townCenter: [-0.22, 0.05, 1.7] };
@@ -27,6 +28,8 @@ const SKY: Record<PlayerView['theme'], Fall> = {
   meadow: { many: 50, css: ['#fff3c4', '#ffd9ec'], size: [0.05, 0.05], speed: 0.22, drift: 1.3 },
 };
 
+/** A flying bird in its three pieces, both wings from the same. */
+interface Aloft { body: Batch; inner: Batch; outer: Batch; wrist: number; kind: BirdKind }
 /** The small life of one match. */
 export interface Living { draw(v: PlayerView, units: readonly Drawn[], seconds: number, cam: CameraRig, onScreen: (p: Vec) => boolean): void; dispose(): void }
 
@@ -45,12 +48,30 @@ export function createLiving(parent: THREE.Object3D, start: PlayerView, material
   const hen = new Batch(group, henShape(), material), hare = new Batch(group, hareShape(start.theme === 'snow' ? '#eef1f4' : '#a07a50'), material, { shadow: true });
   const smoke = make(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.5, depthWrite: false }), 120);
   const fall = make(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }), sky.many); fall.renderOrder = 8;
-  const wing = make(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.1, 0, 0, 0.12, 0.42, 0.05, -0.04], 3)), new THREE.MeshBasicMaterial({ color: '#2b2f38', side: THREE.DoubleSide }), FLOCK * 2);
+  const feathers = dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), kind = BIRDS[start.theme];
+  const aloft = (k: BirdKind): Aloft => { const g = flying(k); return { body: new Batch(group, g.body, feathers, { shadow: true }), inner: new Batch(group, g.inner, feathers, { shadow: true }), outer: new Batch(group, g.outer, feathers, { shadow: true }), wrist: g.wrist, kind: k }; };
+  const flock = aloft(kind), pigeons = aloft(PIGEON), pecking = new Batch(group, standing(PIGEON), feathers, { shadow: true }), root = new THREE.Matrix4(), part = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  /** One bird in the air: its wings beat from the shoulder, and their ends follow a little later. */
+  function bird(b: Aloft, x: number, y: number, z: number, face: number, seconds: number, own: number, hard = false): void {
+    const phase = seconds * b.kind.beat * Math.PI * 2 + own * 1.7, rest = hard ? 0 : THREE.MathUtils.smoothstep(Math.sin(seconds * 0.8 + own * 2.1), 1 - b.kind.glide * 2, 1.2 - b.kind.glide * 2);
+    const lift = Math.sin(phase) * 0.62 * (1 - rest) + 0.1, bend = Math.sin(phase - 1.1) * 0.55 * (1 - rest) - 0.1;
+    root.compose(p.set(x, y - Math.sin(phase) * 0.03 * (1 - rest), z), q.setFromEuler(e.set(0, face, Math.sin(seconds * 0.7 + own) * 0.12, 'YXZ')), one); b.body.add(root);
+    for (const side of [1, -1]) {
+      root.multiply(part.makeScale(side === 1 ? 1 : -1, 1, 1)); // the second time round it turns back what the first did
+      m.copy(root).multiply(part.makeRotationZ(lift)); b.inner.add(m);
+      m.multiply(part.makeTranslation(b.wrist, 0.03 * b.kind.size, 0)).multiply(part.makeRotationZ(bend)); b.outer.add(m);
+    }
+  }
   // Hares live on open ground, away from the bases and from all there is to gather.
   const bases = [start.me.base, ...start.others.map(o => o.base), start.relic.at], homes: Vec[] = [];
   for (let i = 0; i < 400 && homes.length < HARES * n / 64; i++) {
     const at = { x: 3 + speck(i, 11) * (n - 6), y: 3 + speck(i, 12) * (n - 6) };
     if (bases.every(b => Math.hypot(b.x - at.x, b.y - at.y) > 9) && start.nodes.every(o => Math.hypot(o.at.x + 0.5 - at.x, o.at.y + 0.5 - at.y) > 2.2)) homes.push(at);
+  }
+  const yards: { at: Vec; fled: number; way: number }[] = [];
+  for (let i = 0; i < 300 && yards.length < YARDS; i++) {
+    const at = { x: 4 + speck(i, 41) * (n - 8), y: 4 + speck(i, 42) * (n - 8) };
+    if (bases.every(b => Math.hypot(b.x - at.x, b.y - at.y) > 6) && [...homes, ...yards.map(y => y.at)].every(h => Math.hypot(h.x - at.x, h.y - at.y) > 5) && start.nodes.every(o => Math.hypot(o.at.x + 0.5 - at.x, o.at.y + 0.5 - at.y) > 2.2)) yards.push({ at, fled: -Infinity, way: 0 });
   }
   const scared = homes.map(() => ({ x: 0, y: 0 })), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   let last = 0;
@@ -93,16 +114,33 @@ export function createLiving(parent: THREE.Object3D, start: PlayerView, material
       });
       hare.end();
 
-      // Birds cross the view now and then, each time by another way.
-      const turn = Math.floor(seconds / EVERY), t = (seconds - turn * EVERY) / CROSS; let w = 0;
-      if (t < 1) {
-        const a = speck(turn, 21) * 6.3, wide = cam.camera.right + 6, from = (t - 0.5) * 2 * wide, side = (speck(turn, 22) - 0.5) * cam.camera.top, face = Math.atan2(Math.sin(a), Math.cos(a));
-        for (let i = 0; i < FLOCK; i++) {
-          const row = Math.ceil(i / 2), lane = (i % 2 ? 1 : -1) * row * 0.75 + side, back = from - row * 0.7, flap = Math.sin(seconds * 9 + i * 1.3) * 0.6;
-          for (const k2 of [1, -1]) wing.setMatrixAt(w++, m.compose(p.set(cam.center.x + Math.sin(face) * back + Math.cos(face) * lane, 5.5 + Math.sin(seconds + i) * 0.15, cam.center.y + Math.cos(face) * back - Math.sin(face) * lane), q.setFromEuler(e.set(0, face, flap * k2, 'YXZ')), s.set(k2, 1, 1)));
+      // Pigeons peck in the open and take to the air when somebody comes, to return later.
+      pecking.begin(); for (const b of [flock, pigeons]) { b.body.begin(); b.inner.begin(); b.outer.begin(); }
+      for (const [i, y] of yards.entries()) {
+        const gone = seconds - y.fled, near = units.find(u => Math.hypot(u.at.x - y.at.x, u.at.y - y.at.y) < SCARE + 1);
+        if (near && gone > BACK + FLIGHT) { y.fled = seconds; y.way = Math.atan2(y.at.x - near.at.x, y.at.y - near.at.y); }
+        if (!lit(y.at) || v.buildings.some(b => Math.hypot(center(b).x - y.at.x, center(b).y - y.at.y) < balance.buildings[b.kind].size / 2 + 2)) continue;
+        const up = gone < FLIGHT ? gone : gone > BACK && gone < BACK + FLIGHT && !near ? BACK + FLIGHT - gone : -1; // away, or the same way back
+        if (up < 0 && gone < BACK + FLIGHT) continue;
+        for (let k = 0; k < PECKING; k++) {
+          const w = wander(i * 31 + k + 900, seconds * 1.6, 0.35), x = y.at.x + (speck(i, k, 7) - 0.5) * 1.7 + w.at.x, z = y.at.y + (speck(i, k, 8) - 0.5) * 1.7 + w.at.y;
+          if (up < 0) { if (onScreen(y.at)) pecking.add(m.compose(p.set(x, 0, z), q.setFromEuler(e.set(w.walking ? 0 : Math.max(0, Math.sin(seconds * 6 + k * 2)) * 0.7, w.face, 0)), one)); continue; }
+          const t = Math.max(0, up - speck(i, k, 9) * 0.35), way = y.way + (speck(i, k, 10) - 0.5) * 0.9, far = t * (1.6 + t * 0.7);
+          bird(pigeons, x + Math.sin(way) * far, 0.15 + t * 1.25, z + Math.cos(way) * far, gone < FLIGHT ? way : way + Math.PI, seconds, k, t < 2.5);
         }
       }
-      done(wing, w);
+      pecking.end();
+
+      // Birds cross the view now and then, each time by another way, their shadows below them.
+      const turn = Math.floor(seconds / EVERY), t = (seconds - turn * EVERY) / CROSS;
+      if (t < 1) {
+        const a = speck(turn, 21) * 6.3, wide = cam.camera.right + 6, from = (t - 0.5) * 2 * wide, side = (speck(turn, 22) - 0.5) * cam.camera.top, loose = kind.v ? 0.12 : 0.9;
+        for (let i = 0; i < FLOCK; i++) {
+          const row = Math.ceil(i / 2), lane = (i % 2 ? 1 : -1) * row * 0.95 + side + (speck(turn, i, 23) - 0.5) * loose * 2 + Math.sin(seconds * 0.5 + i * 2) * loose * 0.4, back = from - row * 0.85 + (speck(turn, i, 24) - 0.5) * loose * 2;
+          bird(flock, cam.center.x + Math.sin(a) * back + Math.cos(a) * lane, 5.2 + speck(turn, i, 25) * loose + Math.sin(seconds + i) * 0.15, cam.center.y + Math.cos(a) * back - Math.sin(a) * lane, a, seconds, i);
+        }
+      }
+      for (const b of [flock, pigeons]) { b.body.end(); b.inner.end(); b.outer.end(); }
 
       // Falling things fill the view and wrap round its edges, so there is no end to them.
       const wide = Math.hypot(cam.camera.right, cam.camera.top / 0.66) * 2 + 2, deep = wide, wrap = (x: number, by: number): number => ((x % by) + by) % by, top = 6;
@@ -115,15 +153,7 @@ export function createLiving(parent: THREE.Object3D, start: PlayerView, material
       }
       done(fall, sky.many);
     },
-    dispose() { parent.remove(group); hen.dispose(); hare.dispose(); for (const x of [smoke, fall, wing]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); x.dispose(); } },
+    dispose() { parent.remove(group); hen.dispose(); hare.dispose(); pecking.dispose(); for (const b of [flock, pigeons]) { b.body.dispose(); b.inner.dispose(); b.outer.dispose(); } feathers.dispose(); for (const x of [smoke, fall]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); x.dispose(); } },
   };
 }
 function done(x: THREE.InstancedMesh, n: number): void { x.count = n; x.visible = n > 0; x.instanceMatrix.needsUpdate = true; if (x.instanceColor) x.instanceColor.needsUpdate = true; }
-
-const block = (w: number, h: number, d: number, css: string, x: number, y: number, z: number, tilt = 0): THREE.BufferGeometry => painted(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), css);
-function henShape(): THREE.BufferGeometry {
-  return joined([block(0.13, 0.12, 0.2, '#f6efe2', 0, 0.13, 0), block(0.08, 0.13, 0.08, '#f6efe2', 0, 0.23, 0.1), block(0.03, 0.05, 0.07, '#e23b30', 0, 0.31, 0.1), block(0.03, 0.03, 0.05, '#f0a52c', 0, 0.23, 0.16), block(0.05, 0.12, 0.08, '#d8cdb8', 0, 0.2, -0.11, -0.6), block(0.09, 0.07, 0.02, '#f0a52c', 0, 0.035, 0)]);
-}
-function hareShape(css: string): THREE.BufferGeometry {
-  return joined([block(0.17, 0.17, 0.3, css, 0, 0.15, 0), block(0.13, 0.14, 0.15, css, 0, 0.27, 0.17), block(0.035, 0.17, 0.04, css, -0.04, 0.4, 0.13, -0.25), block(0.035, 0.17, 0.04, css, 0.04, 0.4, 0.13, -0.25), block(0.08, 0.08, 0.07, '#fffaf0', 0, 0.2, -0.17), block(0.16, 0.05, 0.1, css, 0, 0.03, -0.06)]);
-}

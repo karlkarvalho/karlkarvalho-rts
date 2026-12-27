@@ -6,6 +6,10 @@ const setup: Setup = { seed: 7, level: 3, aims: ['villagers', 'razed', 'hold'], 
 function phone() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; }
 
 describe('a match to go back to', () => {
+  it('is not gone back to under other rules, which would make another match of the same orders', () => {
+    const store = phone(), a = createSaved(store, () => 1); a.start(setup); a.order(4, { t: 'buildFarm' }); expect(createSaved(store, () => 1).find()).not.toBeNull();
+    const kept = JSON.parse(store.getItem('tres-eras.partida')!); for (const rules of [undefined, 1]) { store.setItem('tres-eras.partida', JSON.stringify({ ...kept, rules })); expect(createSaved(store, () => 1).find()).toBeNull(); }
+  });
   it('is found again with every order, up to where it was', () => {
     const store = phone(); let t = 1000;
     const a = createSaved(store, () => t); a.start(setup); a.order(4, { t: 'buildFarm' }); a.beat(30); t += 60_000;

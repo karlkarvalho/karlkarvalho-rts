@@ -25,6 +25,13 @@ describe('what happens in the middle of a match', () => {
     }
     expect(seen.size).toBe(6);
   });
+  it('goes on for as long as the match does, never the same thing twice running', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const all = fortunesOf(seed, 20); expect(all.slice(0, 2)).toEqual(fortunesOf(seed)); expect(fortunesOf(seed, 9)).toEqual(all.slice(0, 9));
+      for (let i = 1; i < all.length; i++) { expect(all[i].kind).not.toBe(all[i - 1].kind); expect(all[i].at - all[i - 1].at).toBeGreaterThan(120); expect(all[i].at - all[i - 1].at).toBeLessThan(300); }
+    }
+    const s = before('chest'); s.tick = Math.round(3000 / TICK); s.events = []; run(s, 600); expect(s.events.filter(e => e.t === 'fortune').length).toBeGreaterThanOrEqual(2);
+  });
   it('is told to everyone when it begins, and not before', () => {
     const s = before('cart'); expect(s.fortune.prizes).toEqual([]); s.events = []; run(s, 0.2);
     expect(s.events.filter(e => e.t === 'fortune').map(e => e.what)).toEqual(['cart']); expect(viewFor(s, 1).events.some(e => e.t === 'fortune')).toBe(true);

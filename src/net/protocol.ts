@@ -6,7 +6,7 @@ import type { Look } from './look';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
@@ -95,6 +95,7 @@ export function cleanCommand(raw: unknown): Command | null {
       const value = one(['balanced', ...RESOURCES] as const, r.value); return value && { t: 'priority', value };
     }
     case 'research': { const up = one(UPGRADES, r.up); return up && { t: 'research', up }; }
+    case 'trade': { const give = one(['food', 'wood'] as const, r.give); return give && { t: 'trade', give }; }
     case 'attackNearest': case 'buildFarm': case 'advanceAge': case 'resign': return { t: r.t };
     default: return null;
   }

@@ -10,7 +10,7 @@ const SITE = 1; // tiles seen round a building under way: marking one out is no 
 
 /** All a player may know of a match. The client and the bot see nothing else. */
 export interface PlayerView {
-  tick: number; timeLeft: number; size: number; theme: GameState['theme'];
+  tick: number; size: number; theme: GameState['theme'];
   me: Omit<Player, 'bot'>; popCap: number; pop: number;
   others: { id: PlayerId; team: number; civ: Civ | null; age: Age; alive: boolean; score: number; base: Vec }[];
   units: Unit[]; buildings: (Building & { stale: boolean })[]; nodes: ResourceNode[];
@@ -59,7 +59,7 @@ export function viewFor(s: GameState, id: PlayerId): PlayerView {
   for (const b of p.seenBuildings.values()) if (!buildings.some(x => x.id === b.id)) buildings.push({ ...b, stale: true });
   const { bot: _, ...mine } = p; // who plays with whom is nobody's business
   return {
-    tick: s.tick, timeLeft: Math.max(0, balance.matchSeconds - s.tick * TICK), size: n, theme: s.theme,
+    tick: s.tick, size: n, theme: s.theme,
     me: { ...mine, res: { ...p.res }, score: { ...p.score }, stats: { ...p.stats, gathered: { ...p.stats.gathered } }, upgrades: [...p.upgrades], researching: p.researching.map(r => ({ ...r })) },
     popCap: popCap(s, id), pop: popUsed(s, id),
     others: s.players.filter(o => o.id !== id).map(o => ({ id: o.id, team: o.team, civ: o.civ, age: o.age, alive: o.alive, score: Math.round(total(o)), base: o.base })),

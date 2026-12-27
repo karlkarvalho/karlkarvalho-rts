@@ -75,7 +75,7 @@ describe('orders', () => {
   it.each([1, 2, 3, 4, 5])('are never impossible or somebody else\'s, and never more than two a second (match %d)', seed => {
     let refused = 0, given = 0;
     const wrong: unknown[] = [];
-    play([PLANS[seed % 3], PLANS[(seed + 1) % 3]], seed, balance.matchSeconds, (s, orders) => {
+    play([PLANS[seed % 3], PLANS[(seed + 1) % 3]], seed, 720, (s, orders) => {
       for (const p of [0, 1]) if (orders.filter(o => o.player === p).length > balance.bot.levels[balance.bot.usual].orders) wrong.push(orders);
       for (const o of orders) {
         const why = checkCommand(s, o.player, o.command);
@@ -87,6 +87,22 @@ describe('orders', () => {
     expect(refused / given).toBeLessThan(0.1);
   }, 20000);
 
+  it('keep room for rams when every place is taken, for nothing else brings a Town Centre down', () => {
+    const s = arena({ keepBases: true }), me = s.players[0], at = (x: number, y: number) => ({ x: me.base.x + x, y: me.base.y + y }); me.age = 2; me.res = { food: 5000, wood: 5000, gold: 5000 };
+    for (const [i, k] of (['barracks', 'range', 'stable', 'smith', 'workshop', 'warehouse'] as const).entries()) addBuilding(s, 0, k, at(-14 + i * 5, 9));
+    for (let i = 0; i < 9; i++) addBuilding(s, 0, 'house', at(-14 + i * 3, 15));
+    for (let i = 0; i < balance.popMax; i++) addUnit(s, 0, i % 2 ? 'villager' : 'archer', at(3 + i % 10, 3 + Math.floor(i / 10)));
+    const bots = new Map([[0, newBot('rush', 1)]]); let rams = 0;
+    // One soldier falls every other second, as in a war that goes nowhere.
+    for (let i = 0; i < 600; i++) { if (i % 20 === 0) { const u = [...s.units.values()].find(x => x.owner === 0 && x.kind === 'archer'); if (u && i < 200) s.units.delete(u.id); } step(s, botOrders(s, bots)); rams = Math.max(rams, [...s.units.values()].filter(u => u.kind === 'ram').length); }
+    expect(rams).toBeGreaterThanOrEqual(2);
+  });
+  it('sell what piles up for gold once the mines are spent', () => {
+    const s = arena({ keepBases: true }), me = s.players[0]; me.age = 1; me.res = { food: 2000, wood: 900, gold: 10 }; addBuilding(s, 0, 'warehouse', { x: me.base.x + 5, y: me.base.y + 5 }); addUnit(s, 0, 'villager', { x: me.base.x + 4, y: me.base.y + 4 });
+    const bots = new Map([[0, newBot('boom', 1)]]), sold: Command[] = [];
+    for (let i = 0; i < 100; i++) { const o = botOrders(s, bots); sold.push(...o.map(x => x.command).filter(c => c.t === 'trade')); step(s, o); }
+    expect(sold[0]).toEqual({ t: 'trade', give: 'food' }); expect(sold.length).toBeGreaterThan(2);
+  });
   it('are the same again for the same seed', () => {
     const log = (): string => { const out: unknown[] = []; play(['rush', 'boom'], 7, 200, (s, o) => { if (o.length) out.push(s.tick, o); }); return JSON.stringify(out); };
     expect(log()).toBe(log());

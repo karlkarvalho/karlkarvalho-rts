@@ -52,7 +52,7 @@ describe('viewFor', () => {
     const foe = [...s.buildings.values()].find(b => b.owner === 1)!;
     expect(v.others).toMatchObject([{ id: 1, base: { x: foe.at.x + 2, y: foe.at.y + 2 } }]);
     expect(v.buildings).toHaveLength(1);
-    expect(v).toMatchObject({ pop: 5, popCap: 10, timeLeft: 720 });
+    expect(v).toMatchObject({ pop: 5, popCap: 10 });
   });
 
   it('is a copy: a later step does not change an earlier view', () => {

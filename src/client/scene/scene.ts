@@ -7,6 +7,7 @@ import type { Session } from '../../session/session';
 import type { Assets } from '../assets';
 import { type Buildings, createBuildings } from './buildings';
 import { type CameraRig, createCamera } from './camera';
+import { daylight } from './daylight';
 import { createEffects } from './effects';
 import { createFortune } from './fortune';
 import { createLiving } from './living';
@@ -47,8 +48,8 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
 /** Sets a match out on the screen. */
 export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: Session): Scene {
   const v = session.view(), look = LOOKS[v.theme], root = new THREE.Scene(), still = stillMaterial();
-  root.background = new THREE.Color(look.sky);
-  root.add(new THREE.HemisphereLight('#eaf3ff', v.theme === 'snow' ? '#8d9db0' : '#7d7a4e', 1.9));
+  const water = new THREE.Color(look.sky), dome = new THREE.HemisphereLight('#eaf3ff', v.theme === 'snow' ? '#8d9db0' : '#7d7a4e', 1.9);
+  root.background = water.clone(); root.add(dome);
   const sun = new THREE.DirectionalLight('#fff0d2', 2.6);
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW, SHADOW); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
   root.add(sun, sun.target);
@@ -66,13 +67,16 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
   }
   resize();
 
+  // The water has one colour with what lies beyond it, whatever the light.
+  const sea = root.getObjectByName('water'); if (sea) ((sea as THREE.Mesh).material as THREE.MeshBasicMaterial).color = root.background as THREE.Color;
   function light(): void {
+    const day = daylight(seconds); sun.color.copy(day.sun); sun.intensity = day.strength; dome.color.copy(day.sky); dome.intensity = day.fill; (root.background as THREE.Color).copy(water).multiply(day.tint);
     // The sun's shadow covers what the screen shows, moved in whole texels so edges do not crawl.
     const r = Math.max(camera.camera.right, camera.camera.top * 1.6) + 3, texel = r * 2 / SHADOW, c = sun.shadow.camera;
     const x = Math.round(camera.center.x / texel) * texel, z = Math.round(camera.center.y / texel) * texel;
     // From behind the player's left shoulder.
-    const side = camera.yaw + 0.9;
-    sun.target.position.set(x, 0, z); sun.position.set(x + Math.sin(side) * 24, 34, z + Math.cos(side) * 24);
+    const side = camera.yaw + day.side;
+    sun.target.position.set(x, 0, z); sun.position.set(x + Math.sin(side) * 24, day.height, z + Math.cos(side) * 24);
     if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 100; c.updateProjectionMatrix(); }
   }
 

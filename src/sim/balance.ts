@@ -43,7 +43,7 @@ export interface PrizeStats { radius: number; seconds: number; gold: number; poi
 
 /** Every tuning value of the game. */
 export interface Balance {
-  tickSeconds: number; matchSeconds: number; warningSeconds: number; popMax: number; queueMax: number;
+  tickSeconds: number; popMax: number; queueMax: number;
   start: { villagers: number; resources: Record<Resource, number> };
   units: Record<UnitKind, UnitStats>; buildings: Record<BuildingKind, BuildingStats>;
   civs: Record<Civ, CivStats>;
@@ -55,10 +55,12 @@ export interface Balance {
   combat: { vsBuildings: number; chase: number };
   relic: { radius: number; seconds: number; goldPerSecond: number; pointsPerSecond: number };
   /** What happens in the middle of a match: when, and what each kind gives to whoever holds the ground round it for so many seconds. */
-  fortune: { times: [number, number]; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
+  /** What a warehouse gives in gold for so much food or wood: the mines run dry, and a match must not. */
+  trade: { give: number; gold: number; at: BuildingKind; age: Age };
+  fortune: { times: [number, number]; /** Seconds between those after the first two. */ again: number; spread: number; cart: PrizeStats; chest: PrizeStats; blessing: { seconds: number; times: number } };
   score: { perResource: number; perKillCost: number; perBuildingCost: number; perAge: number; townCenter: number };
   /** `levels` go from the gentlest to the strongest; `usual` is the one between friends. */
-  bot: { levels: BotLevel[]; usual: number; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
+  bot: { levels: BotLevel[]; usual: number; pressAfter: number; /** From when even the gentlest grow to their full size. */ growAfter: number; /** When a bot sells: with less gold than this, and what it keeps of the rest. */ trade: { goldUnder: number; keep: number }; plans: Record<'rush' | 'fastCastle' | 'boom', BotPlan> };
 }
 
 const camel = (s: string): string => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

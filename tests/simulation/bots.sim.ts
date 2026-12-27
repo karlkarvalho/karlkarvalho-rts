@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { type Plan, PLANS } from '../../src/bot/bot';
 import { balance } from '../../src/sim/balance';
 import { CIVS } from '../../src/sim/civs';
+import type { Ask } from './match';
 import { at as share, playAll } from './play';
 
+/** Plays them all; every one has to come to an end by itself. */
+async function settled(ask: Ask) { return (await playAll(ask)).map(g => { if (!g.result) throw new Error(`the match on map ${g.seed} never ended`); return { ...g, result: g.result }; }); }
 const MATCHES = Number(process.env.MATCHES ?? 200);
 
 describe('bots against bots', () => {
-  it('play matches of 8 to 12 minutes that no plan dominates', async () => {
-    const games = await playAll({ matches: MATCHES, players: 2 });
+  it('play matches that mostly last 8 to 12 minutes and that no plan dominates', async () => {
+    const games = await settled({ matches: MATCHES, players: 2 });
     expect(games).toHaveLength(MATCHES);
     const lengths = games.map(g => g.minutes), reasons: Record<string, number> = {}, versus: Record<string, number> = {};
     const won: Record<Plan, number> = { rush: 0, fastCastle: 0, boom: 0 }, played = { ...won };
@@ -31,7 +34,7 @@ describe('bots against bots', () => {
   });
 
   it('give every civilization about the same share of the wins', async () => {
-    const games = await playAll({ matches: Number(process.env.CIV_MATCHES ?? 1296), players: 2, civs: true }), won: Record<string, number> = {}, played: Record<string, number> = {}, versus: Record<string, number> = {};
+    const games = await settled({ matches: Number(process.env.CIV_MATCHES ?? 1296), players: 2, civs: true }), won: Record<string, number> = {}, played: Record<string, number> = {}, versus: Record<string, number> = {};
     for (const g of games) { for (const c of g.civs) played[c!] = (played[c!] ?? 0) + 1; for (const w of g.result.winners) { won[g.civs[w]!] = (won[g.civs[w]!] ?? 0) + 1; const k = `${g.civs[w]}>${g.civs[1 - w]}`; versus[k] = (versus[k] ?? 0) + 1; } }
     const rates = Object.fromEntries(CIVS.map(c => [c, +((won[c] ?? 0) / played[c]).toFixed(2)]));
     console.log(JSON.stringify({ civs: rates, versus, median: share(games.map(g => g.minutes), 0.5) }));
@@ -42,7 +45,7 @@ describe('bots against bots', () => {
     const { levels, usual } = balance.bot, rates: number[] = [];
     for (let k = 0; k < levels.length; k++) {
       if (k === usual) { rates.push(0.5); continue; }
-      const games = await playAll({ matches: Number(process.env.LEVEL_MATCHES ?? 180), players: 2, levels: [k, usual] });
+      const games = await settled({ matches: Number(process.env.LEVEL_MATCHES ?? 180), players: 2, levels: [k, usual] });
       rates.push(+(games.filter(g => g.result.winners.some(w => g.levels![w] === k)).length / games.length).toFixed(2));
     }
     console.log(JSON.stringify({ againstTheUsual: rates }));
@@ -52,7 +55,7 @@ describe('bots against bots', () => {
 
   it('give each of three and of four places a fair share of the wins', async () => {
     for (const players of [3, 4]) {
-      const games = await playAll({ matches: Math.round(MATCHES * 0.6), players }), wins = new Array<number>(players).fill(0), gold = new Array<number>(players).fill(0);
+      const games = await settled({ matches: Math.round(MATCHES * 0.6), players }), wins = new Array<number>(players).fill(0), gold = new Array<number>(players).fill(0);
       for (const g of games) { for (const w of g.result.winners) wins[w]++; g.mined.forEach((n, i) => { gold[i] += n / games.length; }); }
       const rates = wins.map(n => +(n / games.length).toFixed(2)), lengths = games.map(g => g.minutes);
       console.log(JSON.stringify({ players, rates, gold: gold.map(Math.round), minutes: { p5: share(lengths, 0.05), median: share(lengths, 0.5) }, conquest: games.filter(g => g.result.reason === 'conquest').length / games.length }));

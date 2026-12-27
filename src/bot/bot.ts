@@ -67,6 +67,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       return ok;
     };
 
+    const late = now > balance.bot.growAfter, fewer = late ? 0 : moreVillagers; // in a long match even the gentlest grow, or nobody could ever end it
     const mine = v.buildings.filter(b => b.owner === me.id), units = v.units.filter(u => u.owner === me.id);
     const all = (k: BuildingKind): number => mine.filter(b => b.kind === k).length;
     const done = (k: BuildingKind): Building[] => mine.filter(b => b.kind === k && b.progress >= 1);
@@ -76,7 +77,14 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
     const soldiers = have('spearman') + have('archer') + have('knight'), siege = have('ram') + have('catapult');
     most = Math.max(most, soldiers); // the early strike is made once: its losses do not hold the next age back
 
+    // How many engines are wanted. Nothing else brings a Town Centre down, so with every place taken the next goes to one of them.
+    const rams = Math.max(way.siege, soldiers >= 8 ? 3 : 0);
+
     command(army, mine);
+
+    // With the mines spent, what piles up is sold for the gold that knights and rams take.
+    const { trade, bot: { trade: habit } } = balance, spare = me.res.food > me.res.wood ? 'food' : 'wood';
+    if (me.age >= trade.age && me.res.gold < habit.goldUnder && me.res[spare] >= habit.keep + trade.give && done(trade.at).length) { out.push({ t: 'trade', give: spare }); purse[spare] -= trade.give; }
 
     // A house before there is no room, more than one at a time later on.
     const building = mine.filter(b => b.progress < 1), room = v.popCap + building.filter(b => b.kind === 'house').length * balance.buildings.house.pop!;
@@ -86,7 +94,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
     if (me.age >= 1 && !all('range') && !all('stable')) build(choice() === 'knight' ? 'stable' : 'range');
     // Striking early means soldiers first, once there are hands enough to pay for them.
     if (plan === 'rush' && villagers >= 11 && (me.age === 0 ? most < way.soldiersBeforeFeudal : soldiers < way.firstWave)) recruit();
-    if (villagers < way.villagers[me.age] + moreVillagers && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
+    if (villagers < way.villagers[me.age] + fewer && me.ageLeft === null && coming('villager') < 1 + (villagers > 12 ? 1 : 0)) train('villager');
 
     if (!all('barracks')) { if (villagers >= 7) build('barracks'); }
 
@@ -124,7 +132,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       else if (!all('smith') && (plan === 'boom' || soldiers >= 10)) build('smith');
       if (me.age === 2) {
         if (!all('workshop')) build('workshop');
-        else if (done('workshop').length && siege < Math.max(way.siege, soldiers >= 8 ? 3 : 0)) train('ram');
+        else if (done('workshop').length && siege < rams) train('ram');
       }
       if (villagers >= 16 && !all('tower') && plan === 'boom') build('tower');
       if (done('smith').length && soldiers >= 8) for (const up of ['attack', 'health'] as const) research(up);
@@ -163,6 +171,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
       const second: UnitKind = best === 'spearman' ? 'archer' : 'spearman';
       if (me.age >= 1 && !done('range').length && !done('stable').length && foes.length === 0) return;
       const queued = mine.filter(b => b.kind !== 'townCenter').reduce((n, b) => n + b.queue.length, 0);
+      if (me.age === 2 && siege < rams && done('workshop').length && v.pop + balance.units.ram.pop >= balance.popMax && !threatened) return;
       if (queued >= 2 * mine.filter(b => ['barracks', 'range', 'stable'].includes(b.kind)).length) return;
       // One in four is of another kind, so one answer never beats the whole army.
       const pick = at(best) && !(have(best) > 3 * (have(second) + 1)) ? best : at(second) ? second : at(best) ? best : 'spearman';
@@ -225,7 +234,7 @@ export function newBot(plan: Plan, seed: number, level = balance.bot.usual): Bot
         return;
       }
       const fighters = own.filter(u => balance.units[u.kind].vsBuildings === undefined).length, engines = own.length - fighters;
-      const late = now > balance.matchSeconds - 150;
+      const late = now > balance.bot.pressAfter;
       if (!attacking && now >= peace && ((fighters >= wave && engines >= way.siege) || (late && fighters >= 8) || fighters >= 24)) {
         attacking = true; sent = own.length; wave = Math.min(wave + way.waveStep, 24); lastArmyOrder = now;
         strike(own, ids, engines);

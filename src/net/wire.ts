@@ -9,7 +9,7 @@ type Bag = Record<string, unknown>;
 interface Change { s?: Bag[]; d?: number[] }
 /** One step's news for one player. */
 export interface Delta {
-  k: number; l: number;
+  k: number;
   /** Only in the first one, or after a return. */
   size?: number; theme?: PlayerView['theme']; seen?: string;
   me?: Bag; pc?: number; pp?: number; o?: PlayerView['others']; u?: Change; b?: Change; n?: Change; r?: PlayerView['relic']; f?: PlayerView['fortune'];
@@ -28,7 +28,7 @@ export function createPacker(): Packer {
   const units = new Map<number, Bag>(), buildings = new Map<number, Bag>(), nodes = new Map<number, Bag>(), blows = new Map<number, { left: number; count: number }>();
 
   function pack(v: PlayerView): Delta {
-    const d: Delta = { k: v.tick, l: round(v.timeLeft, 10) }, team = new Set([v.me.id, ...v.others.filter(o => o.team === v.me.team).map(o => o.id)]);
+    const d: Delta = { k: v.tick }, team = new Set([v.me.id, ...v.others.filter(o => o.team === v.me.team).map(o => o.id)]);
     const known = new Set([...v.units.map(u => u.id), ...v.buildings.map(b => b.id)]);
     if (first) { d.size = v.size; d.theme = v.theme; d.seen = bits(v.me.explored); }
     const { explored: _, visible: __, seenBuildings: ___, ...mine } = v.me;
@@ -111,7 +111,7 @@ export function unpack(prev: PlayerView | null, d: Delta): PlayerView {
   const foe = new Set(others.filter(o => o.team !== ((d.me?.team ?? prev?.me.team) as number)).map(o => o.id));
   const me = { ...prev?.me, ...d.me, explored, visible, seenBuildings: new Map(buildings.filter(b => foe.has(b.owner)).map(b => [b.id, b])) } as PlayerView['me'];
   return {
-    tick: d.k, timeLeft: d.l, size, theme: d.theme ?? prev!.theme, me, popCap: d.pc ?? prev!.popCap, pop: d.pp ?? prev!.pop, others,
+    tick: d.k, size, theme: d.theme ?? prev!.theme, me, popCap: d.pc ?? prev!.popCap, pop: d.pp ?? prev!.pop, others,
     units, buildings, nodes: apply<ResourceNode>(prev?.nodes ?? [], d.n, !!d.size, n => n), relic: d.r ?? prev!.relic, fortune: d.f ?? prev!.fortune, visible, events: d.e ?? [], result: d.end ?? null, stats: d.st ?? null,
   };
 }

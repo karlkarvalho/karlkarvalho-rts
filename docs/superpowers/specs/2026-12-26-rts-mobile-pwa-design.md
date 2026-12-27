@@ -18,7 +18,7 @@ segundos, sem contas nem instruções.
 ### Objetivos
 - Abrir o endereço e estar numa partida com dois toques, no máximo.
 - Um amigo entra na sala só por abrir o link.
-- Partidas de 10–12 minutos [D] com decisões reais: economia, eras, composição do exército.
+- Partidas de cerca de 10 a 12 minutos, sem limite de tempo [D] com decisões reais: economia, eras, composição do exército.
 - Aspeto profissional, divertido, low poly, com animações detalhadas, efeitos e sons [D].
 
 ### Fora desta versão [P]
@@ -225,9 +225,10 @@ Edifícios já vistos ficam marcados [P]. A base adversária está sempre assina
 - **Eliminação:** perder o Centro da Vila elimina o jogador; tudo o que é dele cai. Pode
   ficar a assistir ou sair. Quem for eliminado de uma equipa também assiste.
 - **Vitória:** ser o último jogador ou a última equipa com Centro da Vila.
-- **12 minutos:** ganha quem tiver mais pontos; em equipas soma-se a equipa. Os eliminados
-  mantêm os pontos na soma da equipa, mas em todos contra todos não podem ganhar. Um empate
-  decide-se pela vida do Centro da Vila e, se persistir, é empate. Aviso aos 10 minutos.
+- **Sem limite de tempo:** só a queda do adversário, ou a sua desistência, acaba a partida. Para que
+  ninguém fique sem meios de a acabar quando as minas se esgotam, o Armazém troca comida ou madeira
+  por ouro a partir da Era Feudal. Os acontecimentos do mapa repetem-se enquanto a partida durar.
+  Se os últimos Centros da Vila caírem no mesmo instante, ganha quem tiver mais pontos.
 - **Desistir** está no menu e pede confirmação. Em 1 contra 1 e em todos contra todos, a base
   cai e ninguém recebe pontos por isso. Em equipas, um bot assume o lugar.
 - Dois Centros destruídos no mesmo instante: decidem os pontos.
@@ -333,7 +334,7 @@ computador e testa-se com telemóveis na mesma rede.
   mais o carregamento.
 - Quatro telemóveis entram por link, ficam prontos e acabam uma partida, em ambos os modos.
 - Desligar a rede a um jogador não para os outros, e ele consegue voltar.
-- Em 200 partidas simuladas entre bots: duração mediana entre 8 e 12 minutos, menos de 5% acabam
+- Em 200 partidas simuladas entre bots: duração mediana entre 8 e 12 minutos, todas acabam por si, menos de 5%
   antes dos 5, e nenhum dos três planos ganha mais de 60%.
 - Em testes com 10 principiantes, entre 3 e 7 vencem o bot na segunda partida.
 - Com grupos do mesmo custo, lanceiros vencem cavaleiros, cavaleiros vencem arqueiros e arqueiros

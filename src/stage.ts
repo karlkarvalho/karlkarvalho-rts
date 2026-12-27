@@ -36,6 +36,12 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     s.fortune.blessed = blessing.seconds;
     s.fortune.prizes.push({ id: s.nextId++, kind: 'cart', at: { x: b.x + 9, y: b.y + 6 }, claim: null, left: cart.lasts, way: [{ x: b.x + 9, y: b.y + 30 }] }, { id: s.nextId++, kind: 'chest', at: { x: b.x + 6, y: b.y + 9.5 }, claim: null, left: chest.lasts });
   },
+  /** The other's Town Centre about to fall to three rams, far from where the player is looking. */
+  lastblow(s) {
+    town(s, 0, 2); town(s, 1, 1);
+    const tc = [...s.buildings.values()].find(b => b.owner === 1 && b.kind === 'townCenter')!; tc.hp = 30;
+    for (let i = 0; i < 3; i++) { const u = addUnit(s, 0, 'ram', { x: tc.at.x - 0.7, y: tc.at.y + 0.6 + i }); u.order = { t: 'attack', target: tc.id }; }
+  },
   village(s) { town(s, 0, 0); }, feudal(s) { town(s, 0, 1); }, castles(s) { town(s, 0, 2); },
 };
 

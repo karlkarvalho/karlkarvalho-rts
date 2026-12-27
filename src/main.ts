@@ -34,16 +34,18 @@ import type { Session } from './session/session';
 import type { RoomView } from './net/protocol';
 import { TICK } from './sim/balance';
 import { cleanCiv } from './sim/civs';
-import type { Civ } from './sim/types';
+import type { Civ, Vec } from './sim/types';
 import { STAGES } from './stage';
 
 const ANSWER = 1.5; // seconds the server has to say that nobody was found
-const AFTERMATH = 2.6; // seconds between a match's end and the last screen
+const AFTERMATH = 3.6; // seconds between a match's end and the last screen
+const GLIDE = 2.4; // how fast the view goes to where a match was decided
 const PATIENCE = 120_000; // milliseconds the last screen waits for a rematch
 const AGAIN = 0.15; // seconds a rematch takes to load, as one from the server does
 const SLOW = 1 / 30, SAMPLE = 60, LOWEST = 1, STEP = 0.25; // when the picture gets less sharp, judged over how many frames
 const SHORT = 120; // seconds before a match counts for how good the next opponent is
 const BEAT = 10; // steps between two notes of how far a match has gone
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
@@ -57,7 +59,7 @@ let again: { go(): void; left: number } | null = null; // a match about to begin
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** The challenge of the day being played. */ day: DayChallenge | null };
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -225,7 +227,7 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), friends ? { speak(what, at) { link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) }); } } : {}), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -265,6 +267,7 @@ function draw(dt: number): void {
   if (!match) return;
   const { session, scene, hands, hud } = match, events = session.takeEvents(), v = session.view();
   scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center); sounds.live(v, scene.camera.center, dt);
+  for (const e of events) if (e.t === 'collapse' && e.kind === 'townCenter') match.fall = e.at; // only falls in sight are told of
   if (hud.alarmed()) sounds.play('alarm');
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
@@ -290,7 +293,11 @@ function draw(dt: number): void {
     if (rematch.state === 'on' && foe?.here) { const who = foe; leave(); screens.loading(1); go('loading'); again = { go: () => against(who), left: AGAIN }; return; }
     if (rematch.state === 'alone' && foe && !foe.here && !match.friends && link?.state !== 'off') hangUp();
   }
-  if (v.result) scene.linger(dt);
+  if (v.result) {
+    scene.linger(dt);
+    const { fall } = match, { camera } = scene, near = Math.min(1, dt * GLIDE);
+    if (fall && match.over < AFTERMATH && !still.matches) { camera.centerOn({ x: camera.center.x + (fall.x - camera.center.x) * near, y: camera.center.y + (fall.y - camera.center.y) * near }); camera.zoom(1 + dt * 0.12, { x: innerWidth / 2, y: innerHeight / 2 }); }
+  }
   hands.update(dt); hud.update(dt);
   scene.draw(session, hands.sel);
 }

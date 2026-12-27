@@ -11,7 +11,7 @@ async function open(page: Page, query = 'manual=1&seed=1'): Promise<string[]> {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?${query}`);
-  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step), { timeout: 20_000 }).toBe('function');
   return errors;
 }
 const step = (page: Page, n: number): Promise<void> => page.evaluate(k => window.game!.step(k), n);
@@ -142,7 +142,7 @@ test('a rematch is one touch away, against the same opponent', async ({ page }) 
 test('a match counts for the profile, and levels open looks', async ({ page }) => {
   await page.addInitScript(() => { if (!localStorage.getItem('tres-eras.perfil')) localStorage.setItem('tres-eras.perfil', JSON.stringify({ xp: 99, played: 1, won: 1, best: 50 })); });
   await open(page); await play(page); await step(page, 1300); await giveUp(page);
-  await expect(page.locator('.gain')).toContainText('Nível 2'); await page.screenshot({ path: 'production/qa/evidence/32-fim-nivel.png' });
+  await expect(page.locator('.gain')).toContainText('Aldeia, nível 2'); await expect(page.getByText('O teu povo cresceu: Aldeia!')).toBeVisible(); await page.screenshot({ path: 'production/qa/evidence/32-fim-nivel.png' });
   await page.getByRole('button', { name: /^Desafios/ }).click(); await expect(page.locator('.feats')).toContainText('Roxo'); await page.screenshot({ path: 'production/qa/evidence/33-fim-desafios.png' });
   await button(page, 'Início').click(); await button(page, /^Perfil/).click(); await expect(page.locator('.profile dd').first()).toHaveText('2');
   await button(page, /^Laranja/).dispatchEvent('click'); await expect(button(page, /^Laranja/)).toHaveAttribute('aria-pressed', 'false');
@@ -209,4 +209,14 @@ test('a page opened anew goes back to the same match, against the same opponent'
   await giveUp(page); await step(page, 40); await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible();
   await page.reload(); await expect(button(page, 'Jogar')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('the view goes to the Town Centre whose fall ends the match, before the last screen', async ({ page }) => {
+  const errors = await open(page, 'manual=1&seed=12&scene=lastblow'); await inMatch(page); await step(page, 1);
+  const where = () => page.evaluate(() => window.game!.camera!), foe = await page.evaluate(() => (window.game!.state as PlayerView).others[0].base), far = (p: { x: number; y: number }) => Math.hypot(p.x - foe.x, p.y - foe.y);
+  expect(far(await where())).toBeGreaterThan(20);
+  for (let i = 0; i < 60 && !await page.evaluate(() => !!(window.game!.state as PlayerView).result); i++) await step(page, 1);
+  for (let i = 0; i < 24; i++) await step(page, 1);
+  expect(far(await where())).toBeLessThan(3); await expect(page.locator('.end')).toBeHidden(); if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/55-queda-final.png' });
+  await step(page, 20); await expect(page.getByRole('heading', { name: 'Vitória' })).toBeVisible(); if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/56-fim-povo.png' }); expect(errors).toEqual([]);
 });

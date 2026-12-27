@@ -1,6 +1,6 @@
 // Points, elimination and how a match ends.
 
-import { balance, TICK } from './balance';
+import { balance } from './balance';
 import { removeBuilding } from './construction';
 import { middle } from './map';
 import type { GameState, Player, PlayerId, Result } from './types';
@@ -37,14 +37,13 @@ export function resign(s: GameState, p: PlayerId): void {
   checkEnd(s, 'resign');
 }
 
-/** Sets the result once only one team stands, or time is up. */
+/** Sets the result once only one team stands. There is no time limit: a match lasts until somebody is beaten. */
 export function checkEnd(s: GameState, reason: Result['reason'] = 'conquest'): void {
   if (s.result) return;
   const standing = [...new Set(s.players.filter(p => p.alive).map(p => p.team))];
   const winners = (team: number | null): PlayerId[] => s.players.filter(p => p.team === team).map(p => p.id);
   if (standing.length === 1) s.result = { winners: winners(standing[0]), reason };
   else if (!standing.length) s.result = { winners: winners(best(s, [...new Set(s.players.map(p => p.team))])), reason };
-  else if (s.tick * TICK >= balance.matchSeconds - 1e-6) s.result = { winners: winners(best(s, standing)), reason: 'time' };
 }
 
 /** The team with most points, then the healthiest Town Centres, or null for a draw. */

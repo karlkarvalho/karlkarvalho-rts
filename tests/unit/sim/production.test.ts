@@ -1,3 +1,4 @@
+import { balance } from '../../../src/sim/balance';
 import { describe, expect, it } from 'vitest';
 import { TICK } from '../../../src/sim/balance';
 import { applyCommand } from '../../../src/sim/commands';
@@ -114,5 +115,19 @@ describe('upgrades', () => {
     expect(a.hp).toBeCloseTo(42);
     expect(v.hp).toBe(40);
     expect(addUnit(s, 0, 'spearman', { x: 7, y: 5 }).hp).toBeCloseTo(84);
+  });
+});
+
+describe('a warehouse', () => {
+  it('gives gold for food or wood, for as long as there is some to give', () => {
+    const s = town('warehouse'), p = s.players[0], { give, gold } = balance.trade; p.age = 1; p.res = { food: give * 2, wood: give - 1, gold: 5 };
+    expect(applyCommand(s, 0, { t: 'trade', give: 'food' })).toBeNull(); expect(p.res).toEqual({ food: give, wood: give - 1, gold: 5 + gold });
+    expect(applyCommand(s, 0, { t: 'trade', give: 'wood' })).toBe('resources');
+    applyCommand(s, 0, { t: 'trade', give: 'food' }); expect(applyCommand(s, 0, { t: 'trade', give: 'food' })).toBe('resources'); expect(p.res.gold).toBe(5 + gold * 2);
+  });
+  it('gives none in the first age, without the warehouse, or for gold itself', () => {
+    const s = town('warehouse'); rich(s, 0); expect(applyCommand(s, 0, { t: 'trade', give: 'food' })).toBe('age');
+    const bare = town('smith'); rich(bare, 0); bare.players[0].age = 1; expect(applyCommand(bare, 0, { t: 'trade', give: 'food' })).toBe('requirement');
+    expect(applyCommand(s, 0, { t: 'trade', give: 'gold' as never })).toBe('invalid');
   });
 });

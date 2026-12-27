@@ -132,6 +132,7 @@ export function buildingPanel(h: MenuHost, id: number): Menu | null {
   };
   for (const kind of trainable(h.s.view().me.civ)) if (balance.units[kind].trainedAt === b.kind) { const u = unitCard(h, kind); cards.append(u.card.el); parts.push(() => { u.card.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
   for (const up of UPGRADES) if (balance.upgrades[up].at === b.kind) { const u = upgradeCard(h, up); cards.append(u.el); parts.push(() => { u.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
+  if (b.kind === balance.trade.at) for (const give of ['food', 'wood'] as const) { const u = tradeCard(h, give); cards.append(u.el); parts.push(() => { u.el.hidden = (find()?.progress ?? 0) < 1; u.update(); }); }
   plain(T.repair, 'hammer', { t: 'repair', building: id }, x => x.progress >= 1 && x.hp < balance.buildings[x.kind].hp - 1);
   plain(T.cancelBuild, 'close', { t: 'cancelBuild', building: id }, x => x.progress < 1);
   return {
@@ -158,4 +159,10 @@ function upgradeCard(h: MenuHost, up: Upgrade): { el: HTMLElement; update(): voi
       c.set({ off: now ? `${T.underway}: ${Math.ceil(now.left)} s` : bad && why(bad, { cost: o.cost, have: v.me.res, age: o.age, needs: up === 'gather2' ? T.upgrades.gather1 : undefined }), note: T.upgradeUse[up] });
     },
   };
+}
+
+/** Food or wood for gold. */
+function tradeCard(h: MenuHost, give: 'food' | 'wood'): { el: HTMLElement; update(): void } {
+  const { trade } = balance, cost = { [give]: trade.give }, c = card({ name: T.trade[give], pic: icon('gold'), cost, refused: h.toast, act() { send(h, { t: 'trade', give }, T.trade[give]); } });
+  return { el: c.el, update() { const v = h.s.view(), bad = h.s.check({ t: 'trade', give }); c.set({ off: bad && why(bad, { cost, have: v.me.res, age: trade.age }), note: T.trade.gives(trade.gold) }); } };
 }

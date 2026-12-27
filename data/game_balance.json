@@ -1,7 +1,5 @@
 {
   "tick_seconds": 0.1,
-  "match_seconds": 720,
-  "warning_seconds": 600,
   "pop_max": 50,
   "queue_max": 5,
   "start": { "villagers": 5, "resources": { "food": 200, "wood": 200, "gold": 0 } },
@@ -58,9 +56,10 @@
   "build": { "helper_bonus": 0.5, "max_builders": 4, "cancel_refund": 0.75, "repair_cost": 0.5, "farm_radius": 8, "auto_builders": 2 },
   "nodes": { "bush": 150, "tree": 100, "base_mine": 600, "center_mine": 1500, "side_mine": 900, "bushes_per_base": 6 },
   "combat": { "vs_buildings": 0.25, "chase": 8 },
+  "trade": { "give": 100, "gold": 40, "at": "warehouse", "age": 1 },
   "relic": { "radius": 4, "seconds": 8, "gold_per_second": 1, "points_per_second": 0.5 },
   "fortune": {
-    "times": [360, 540], "spread": 15,
+    "times": [360, 540], "again": 200, "spread": 15,
     "cart": { "radius": 3, "seconds": 4, "gold": 100, "points": 100, "speed": 0.9, "lasts": 150 },
     "chest": { "radius": 2.5, "seconds": 5, "gold": 50, "points": 50, "speed": 0, "lasts": 90 },
     "blessing": { "seconds": 60, "times": 2 }
@@ -75,7 +74,7 @@
       { "reaction": 1, "orders": 5, "every": 1, "peace": 0, "more_first_wave": 4, "more_villagers": 0 },
       { "reaction": 0, "orders": 8, "every": 1, "peace": 0, "more_first_wave": 6, "more_villagers": 2 }
     ],
-    "usual": 3,
+    "usual": 3, "press_after": 570, "grow_after": 900, "trade": { "gold_under": 150, "keep": 500 },
     "plans": {
       "rush": { "villagers": [20, 24, 30], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 20, "first_wave": 8, "wave_step": 6, "siege": 0 },
       "fast_castle": { "villagers": [20, 22, 28], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 0, "first_wave": 10, "wave_step": 6, "siege": 2 },

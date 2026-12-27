@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import commanders from '../../../data/commanders.json' with { type: 'json' };
+import { planOf } from '../../../src/session/localSession';
 import { createDaily, dailyOf, dayOf } from '../../../src/client/daily';
 import { follow } from '../../../src/client/challenges';
 import { startGame } from '../../../src/sim/step';
@@ -12,6 +14,15 @@ describe('the challenge of the day', () => {
     expect(dayOf(new Date(2026, 11, 27, 0, 1))).toBe(day); expect(dayOf(new Date(2026, 11, 27, 23, 59))).toBe(day); expect(dayOf(new Date(2026, 11, 28, 0, 1))).toBe(day + 1);
     expect(dailyOf(day)).toEqual(dailyOf(day));
     for (let d = day; d < day + 60; d++) { const a = dailyOf(d), b = dailyOf(d + 1); expect(a.seed).not.toBe(b.seed); expect(a.goal).not.toEqual(b.goal); expect(a.foe.name).not.toBe(b.foe.name); }
+  });
+  it('is against a commander of the game, never a name that could be a player\'s, and tells truly how they play', () => {
+    const names = new Set(Object.values(commanders).flat()), seen = new Set<string>();
+    for (let d = day; d < day + 60; d++) { const { foe, seed } = dailyOf(d); expect(names).toContain(foe.name); expect(commanders[foe.civ]).toContain(foe.name); expect(foe.name).toMatch(/ /); expect(foe.plan).toBe(planOf(seed)); seen.add(foe.name); }
+    expect(seen.size).toBe(12);
+  });
+  it('gets harder from Monday to Sunday', () => {
+    const monday = dayOf(new Date(2026, 11, 28)), week = Array.from({ length: 7 }, (_, i) => dailyOf(monday + i).level);
+    expect(week).toEqual([...week].sort((a, b) => a - b)); expect(week[6]).toBeGreaterThan(week[0]); expect(dailyOf(monday + 7).level).toBe(week[0]);
   });
   it('counts the days in a row on which it was met, once a day', () => {
     const s = createDaily(store()); expect(s.of(day)).toEqual({ met: false, run: 0, best: 0 });

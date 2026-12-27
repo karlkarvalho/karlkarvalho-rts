@@ -101,7 +101,7 @@ export interface GameEvent {
 }
 
 /** How a match ended; no winners is a draw. */
-export interface Result { winners: PlayerId[]; reason: 'conquest' | 'time' | 'resign' }
+export interface Result { winners: PlayerId[]; reason: 'conquest' | 'resign' }
 
 /** A whole match. */
 export interface GameState {
@@ -134,4 +134,6 @@ export type Command =
   | { t: 'priority'; value: Priority }
   | { t: 'advanceAge' }
   | { t: 'research'; up: Upgrade }
+  /** Gives some food or wood away for gold. */
+  | { t: 'trade'; give: 'food' | 'wood' }
   | { t: 'resign' };

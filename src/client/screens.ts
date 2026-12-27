@@ -3,7 +3,7 @@
 import type { PlayerView } from '../sim/vision';
 import { T } from './strings';
 import { summary } from './summary';
-import { button, el, icon, say } from './hud/dom';
+import { button, el, icon, say, show } from './hud/dom';
 import type { RoomView } from '../net/protocol';
 import { ask, choice, createRoom, type RoomActions } from './room';
 import { PLAYER_COLORS } from './scene/paint';
@@ -16,6 +16,7 @@ import { createDailyScreen } from './dailyscreen';
 import { createCivScreen } from './civscreen';
 import type { Pictures } from './pictures';
 import type { Civ } from '../sim/types';
+import { realmOf } from './realm';
 import { createProfileScreen, levelBar, swatch } from './profilescreen';
 import type { RematchState } from './rematch';
 
@@ -93,7 +94,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const cardBox = ask(root, T.makeCard, [el('div', 'card-row', '', shot, el('div', 'card-side', '', cardSays, send, keep, choice('ok', T.close, 'secondary')))], () => { shot.removeAttribute('src'); if (address) URL.revokeObjectURL(address); address = ''; file = null; });
   cardBox.classList.add('card-box');
   async function openCard(): Promise<void> {
-    say(cardSays, T.making); send.hidden = keep.hidden = true; shot.hidden = true; cardBox.showModal();
+    say(cardSays, T.making); send.hidden = keep.hidden = true; shot.hidden = true; show(cardBox);
     try {
       const made = await act.card(); if (!cardBox.open) return;
       file = made; shot.src = keep.href = address = URL.createObjectURL(made); shot.hidden = false; say(cardSays, '');
@@ -101,7 +102,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     } catch { say(cardSays, T.cardFailed); }
   }
   const other = plainButton(T.another, act.another), asks = el('p', 'asks'); asks.setAttribute('role', 'status');
-  const gainWords = el('b'), gainLevel = el('span'), gainBar = el('div'), gainBox = el('div', 'gain', '', el('div', '', '', gainLevel, gainWords), gainBar);
+  const gainWords = el('b'), gainLevel = el('span'), gainBar = el('div'), gainRealm = el('p', 'grown'), gainBox = el('div', 'gain', '', el('div', '', '', gainLevel, gainWords), gainBar, gainRealm);
   const table = el('table'), feats = el('div', 'feats'), side = el('div', 'end-side'), tabs = (['sum', 'feats'] as const).map(t => button('tab', '', () => tab(t)));
   const tab = (t: 'sum' | 'feats'): void => { table.hidden = t !== 'sum'; feats.hidden = t !== 'feats'; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (t === 'sum')))); };
   side.append(el('div', 'tabs', '', ...tabs), table, feats);
@@ -141,21 +142,21 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   return {
     named, code: room.askCode,
     room(r) { room.show(r); this.showScreen('room'); },
-    sorry(text) { say(news, text); if (!newsBox.open) newsBox.showModal(); },
-    fallen() { if (!out.open) out.showModal(); },
+    sorry(text) { say(news, text); show(newsBox); },
+    fallen() { show(out); },
     note(text) { say(line, text); line.hidden = !text; },
     gaveUp() { words('lost', T.defeat, T.ending.resign.lost); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
     showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') { profile.refresh(); daily.refresh(); } },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
-    pictures: p => civs.pictures(p),
+    pictures(p) { civs.pictures(p); daily.pictures(p); },
     end(v, names, friends, gain, list, gaveUp, run) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[endedBy(r.reason, won, gaveUp)][won ? 'won' : 'lost']);
       const retry = run === undefined ? T.rematch.open : T.dailyAgain; say(againText, retry); again2.setAttribute('aria-label', retry); other.hidden = friends || run !== undefined;
       if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false;
-      say(gainLevel, T.level(gain.to.level)); say(gainWords, T.xp(gain.xp)); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
+      const realm = realmOf(gain.to.level).now, grown = realm.id !== realmOf(gain.from.level).now.id; say(gainLevel, `${T.realms[realm.id]}, ${T.level(gain.to.level).toLowerCase()}`); say(gainWords, T.xp(gain.xp)); say(gainRealm, grown ? `${T.realmNow(T.realms[realm.id])}!` : ''); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
       aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met, aims.length); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
       feats.replaceChildren(aimRows, ...gain.records.map(r => el('p', 'record', '', icon('crown'), el('span', '', T.newRecord[r]))), ...(gain.opened.length ? [el('p', 'record', T.opened), el('div', 'look-row', '', ...gain.opened.map(o => el('div', 'look-choice', '', swatch(o.part, o.id, act.profile.now.look), el('small', '', T.looks[o.part][o.id]))))] : []));
       tab(run === undefined ? 'sum' : 'feats');
@@ -173,7 +174,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     },
     menu() {
       const how = act.standing(), t = how === 'out' ? T.leave : T.resign; say(resignText, t); resignButton.setAttribute('aria-label', t); if (how !== 'out') say(resignWhy, T.resignWhy[how]);
-      listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; dialog.showModal();
+      listAims(menuAims); menuAims.hidden = !aims.length; pages.menu.hidden = false; pages.sure.hidden = true; show(dialog);
     },
     get newcomer() { return !guided; },
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },

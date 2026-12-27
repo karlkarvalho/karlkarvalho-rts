@@ -17,6 +17,20 @@ export function button(cls: string, label: string, act: () => void, ...kids: Nod
   return b;
 }
 
+/** Opens a window in the middle of the screen, with none of its buttons marked as if it had been chosen. */
+export function show(d: HTMLDialogElement): void {
+  if (d.open) return;
+  d.tabIndex = -1; d.showModal(); d.focus({ preventScroll: true });
+  // A phone's keyboard covers half the screen: a window one writes in goes to the middle of what is left.
+  const seen = window.visualViewport; if (!seen || !d.querySelector('input')) return;
+  const move = (): void => {
+    d.style.translate = ''; const r = d.getBoundingClientRect(), top = Math.max(seen.offsetTop + 4, seen.offsetTop + (seen.height - r.height) / 2);
+    if (seen.height < innerHeight - 1) d.style.translate = `0 ${top - r.top}px`;
+  };
+  seen.addEventListener('resize', move); seen.addEventListener('scroll', move);
+  d.addEventListener('close', () => { seen.removeEventListener('resize', move); seen.removeEventListener('scroll', move); d.style.translate = ''; }, { once: true });
+}
+
 /** Changes a text only when it differs, so the page is not laid out again for nothing. */
 export function say(e: HTMLElement, text: string): void { if (e.textContent !== text) e.textContent = text; }
 

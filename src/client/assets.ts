@@ -76,11 +76,24 @@ export function fuse(root: THREE.Object3D): THREE.BufferGeometry {
 function coins(r: number, y: number, z: number): THREE.Mesh[] {
   return [[0, 0, 1], [0.45, 0.3, 0.6], [-0.5, 0.15, 0.62], [0.1, -0.5, 0.55], [-0.1, 0.55, 0.5]].map(([x, d, k]) => shape(new THREE.IcosahedronGeometry(r * k, 0), GOLD, x * r, y, z + d * r));
 }
+/** A rounded lump of so many sides. */
+const lump = (w: number, h: number, l: number): THREE.BufferGeometry => new THREE.SphereGeometry(1, 8, 5).rotateX(Math.PI / 2).scale(w, h, l);
+/** A horse standing, going towards +z, in the pieces that move. */
+function horse(hide: Paint, mane: Paint): { body: THREE.Group; neck: THREE.Group; tail: THREE.Group; legs: THREE.Group[] } {
+  const leg = (x: number, z: number, hind: boolean): THREE.Group => { const l = group('leg', shape(rod(0.09, 0.5, 6, hind ? 0.2 : 0.16), hide, 0, -0.18, hind ? -0.03 : 0, hind ? 0.16 : 0), shape(rod(0.065, 0.42, 5, 0.085), hide, 0, -0.62, hind ? -0.07 : 0), shape(rod(0.12, 0.15, 6, 0.09), mane, 0, -0.89, hind ? -0.07 : 0.01)); l.position.set(x, 1, z); return l; };
+  const legs = [leg(-0.25, 0.72, false), leg(0.25, 0.72, false), leg(-0.25, -0.72, true), leg(0.25, -0.72, true)];
+  const neck = group('neck', shape(rod(0.31, 1.05, 7, 0.17), hide, 0, 0.34, 0.12, 0.5), shape(lump(0.18, 0.21, 0.27), hide, 0, 0.86, 0.42, 0.35), shape(rod(0.17, 0.5, 6, 0.11), hide, 0, 0.74, 0.7, Math.PI / 2 + 0.4), shape(lump(0.12, 0.11, 0.12), mane, 0, 0.64, 0.92, 0.4),
+    shape(box(0.09, 0.95, 0.24), mane, 0, 0.5, -0.1, 0.5), shape(box(0.1, 0.12, 0.26), mane, 0, 1.03, 0.44, 0.4), ...[-0.1, 0.1].flatMap(x => [shape(new THREE.ConeGeometry(0.055, 0.2, 4), hide, x, 1.1, 0.32, -0.1), shape(box(0.04, 0.06, 0.06), { color: '#17120e' }, x * 1.65, 0.9, 0.54)]));
+  neck.position.set(0, 1.55, 0.85);
+  const tail = group('tail', shape(rod(0.05, 0.85, 5, 0.11), mane, 0, -0.38)); tail.position.set(0, 1.6, -1.02);
+  return { body: group('body', shape(lump(0.4, 0.42, 1.05), hide, 0, 1.36), shape(lump(0.38, 0.46, 0.44), hide, 0, 1.38, 0.68), shape(lump(0.41, 0.46, 0.5), hide, 0, 1.42, -0.62), neck, tail), neck, tail, legs };
+}
 /** A cart full of gold behind its horse, going towards +z. */
 function cart(): THREE.BufferGeometry {
-  const horse = [shape(box(0.3, 0.34, 0.72), HIDE, 0, 0.62, 0.85), shape(box(0.17, 0.42, 0.2), HIDE, 0, 0.9, 1.18, 0.45), shape(box(0.17, 0.18, 0.36), HIDE, 0, 1.09, 1.36, 0.25), shape(box(0.06, 0.4, 0.12), MANE, 0, 0.98, 1.05, 0.45), shape(box(0.07, 0.36, 0.08), MANE, 0, 0.52, 0.46, 0.2), ...[[-0.1, 0.6], [0.1, 0.6], [-0.1, 1.1], [0.1, 1.1]].map(([x, z]) => shape(box(0.09, 0.48, 0.1), HIDE, x, 0.24, z))];
+  const h = horse(HIDE, MANE), stride = [0.35, -0.3, -0.3, 0.35]; h.legs.forEach((l, i) => { l.rotation.x = stride[i]; });
+  const beast = group('horse', h.body, ...h.legs); beast.scale.setScalar(0.46); beast.position.set(0, 0.03, 0.88);
   const wheels = [-0.42, 0.42].flatMap(x => [shape(rod(0.3, 0.08, 12), DARK, x, 0.3, -0.35, 0, 0, Math.PI / 2), shape(rod(0.08, 0.1, 8), IRON, x, 0.3, -0.35, 0, 0, Math.PI / 2)]);
-  return fuse(group('cart', ...horse, ...wheels, shape(box(0.72, 0.08, 1), WOOD, 0, 0.42, -0.35), shape(box(0.06, 0.28, 1), WOOD, 0.35, 0.58, -0.35), shape(box(0.06, 0.28, 1), WOOD, -0.35, 0.58, -0.35), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, -0.84), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, 0.14),
+  return fuse(group('cart', beast, ...wheels, shape(box(0.72, 0.08, 1), WOOD, 0, 0.42, -0.35), shape(box(0.06, 0.28, 1), WOOD, 0.35, 0.58, -0.35), shape(box(0.06, 0.28, 1), WOOD, -0.35, 0.58, -0.35), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, -0.84), shape(box(0.72, 0.28, 0.06), DARK, 0, 0.58, 0.14),
     shape(box(0.05, 0.05, 1.1), DARK, 0.2, 0.52, 0.6), shape(box(0.05, 0.05, 1.1), DARK, -0.2, 0.52, 0.6), ...coins(0.32, 0.72, -0.35)));
 }
 /** An open chest of gold. */
@@ -136,7 +149,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
     if (!g) made.set(name, g = fuse(piece(name)));
     return g;
   };
-  const trees = [fit(prop('tree_single_A').clone(), 1), fit(prop('tree_single_B').clone(), 1.05)] as const;
+  const trees = [fit(pine(), 1), fit(oak(), 1.05)] as const;
   const themed = (theme: GameState['theme'], g: THREE.BufferGeometry, which: number): THREE.BufferGeometry => theme === 'meadow' ? g : recolor(g, (c, up) => {
     if (c.g <= c.r) return; // the trunk
     if (theme === 'autumn') c.set(which ? '#d9722b' : '#c9962f').multiplyScalar(0.7 + c.g * 0.6);
@@ -210,14 +223,11 @@ function spearman(g: GLTF): Figure {
 function rider(g: GLTF, { hide: HIDE, mane: MANE, strike, armour = false }: { hide: Paint; mane: Paint; strike: 'slash' | 'attack'; armour?: boolean }): Figure {
   const rider = clone(g.scene), saddle = group('saddle', rider), S = 1.15;
   saddle.position.set(0, 0.95 * S, -0.1);
-  const leg = (x: number, z: number): THREE.Group => { const l = group('leg', shape(box(0.26, 0.85, 0.28), HIDE, 0, -0.4), shape(box(0.28, 0.2, 0.32), MANE, 0, -0.86)); l.position.set(x, 1, z); return l; };
-  const legs = [leg(-0.3, 0.75), leg(0.3, 0.75), leg(-0.3, -0.75), leg(0.3, -0.75)];
-  const neck = group('neck', shape(box(0.36, 0.95, 0.46), HIDE, 0, 0.35, 0.12, 0.45), shape(box(0.34, 0.38, 0.8), HIDE, 0, 0.85, 0.52, 0.25), shape(box(0.12, 0.95, 0.3), MANE, 0, 0.5, -0.12, 0.45), shape(box(0.36, 0.2, 0.3), { color: '#4b2d1a' }, 0, 0.74, 0.85, 0.25));
-  neck.position.set(0, 1.55, 0.85);
-  if (armour) neck.add(shape(box(0.4, 0.44, 0.5), GOLD, 0, 0.93, 0.5, 0.25), shape(new THREE.ConeGeometry(0.1, 0.42, 5), { color: '#fff', team: true }, 0, 1.25, 0.32, -0.2), shape(box(0.42, 0.7, 0.52), { color: '#fff', team: true }, 0, 0.22, 0.12, 0.45));
-  const tail = group('tail', shape(box(0.18, 0.8, 0.18), MANE, 0, -0.35)); tail.position.set(0, 1.6, -1.08);
-  const body = group('body', shape(box(0.85, 0.8, 2.05), HIDE, 0, 1.35), shape(box(0.96, 0.62, 1.1), { color: '#fff', team: true }, 0, 1.36, -0.12), shape(box(0.6, 0.12, 0.7), DARK, 0, 1.78, -0.1), neck, tail, saddle);
-  if (armour) body.add(shape(box(1, 0.95, 2.12), { color: '#fff', team: true }, 0, 1.12, 0), shape(box(1.03, 0.1, 2.15), GOLD, 0, 0.66, 0));
+  const { body, neck, tail, legs } = horse(HIDE, MANE);
+  if (armour) neck.add(shape(lump(0.2, 0.22, 0.29), GOLD, 0, 0.89, 0.44, 0.35), shape(new THREE.ConeGeometry(0.1, 0.42, 5), { color: '#fff', team: true }, 0, 1.25, 0.32, -0.2), shape(rod(0.36, 0.75, 7, 0.26), { color: '#fff', team: true }, 0, 0.22, 0.08, 0.5));
+  body.add(shape(lump(0.47, 0.44, 0.6), { color: '#fff', team: true }, 0, 1.44, -0.1), shape(box(0.6, 0.12, 0.7), DARK, 0, 1.84, -0.1), saddle);
+  const skirt = (r: number, top: number, h: number): THREE.BufferGeometry => rod(r, h, 10, top).scale(1, 1, 2.1);
+  if (armour) body.add(shape(skirt(0.56, 0.47, 0.85), { color: '#fff', team: true }, 0, 1.14, 0), shape(skirt(0.575, 0.565, 0.1), GOLD, 0, 0.7, 0));
   const root = group('knight', body, ...legs); root.scale.setScalar(S);
   const lower = (b: string): boolean => /hips|leg|foot|toes|root/.test(b), clip = (n: string): THREE.AnimationClip => g.animations.find(c => c.name === n)!;
   const sit = clipMove(rider, clip('sit'), true, lower), still = clipMove(rider, clip('idle'), true, b => !lower(b)), slash = clipMove(rider, clip(strike), false, b => !lower(b));
@@ -275,11 +285,47 @@ function catapult(tower: THREE.Object3D): Figure {
   return bake(root, engine(root, wheels, 1.4, f => { pivot.rotation.x = f < 0.12 ? f / 0.12 * 1.2 : 1.2 * (1 - (f - 0.12) / 0.88); }));
 }
 
+/** A repeatable number from 0 to 1. */
+const chance = (i: number, k = 0): number => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+/** A trunk, open at both ends, which are never seen. */
+const trunk = (r: number, h: number, sides: number, top: number): THREE.BufferGeometry => new THREE.CylinderGeometry(top, r, h, sides, 1, true);
+/** A pine: tiers of drooping branches, each with its own ragged edge, lighter towards the top. */
+function pine(): THREE.BufferGeometry {
+  const g = group('pine', shape(trunk(0.075, 0.5, 5, 0.06), { color: '#6b4a30' }, 0, 0.2)), greens = ['#2f6a3c', '#357543', '#3e8149', '#498d4e', '#57994f'], points = [7, 7, 6, 6, 5];
+  greens.forEach((color, i) => {
+    const POINTS = points[i], r = 0.52 * (1 - i * 0.17), low = 0.34 + i * 0.3, tip = low + 0.56 - i * 0.03, at: number[] = [];
+    const edge = (k: number): [number, number, number] => { const s = k % (POINTS * 2), a = (s + i * 0.8) / (POINTS * 2) * Math.PI * 2, out = r * (s % 2 ? 0.66 : 0.92 + chance(s, i) * 0.2); return [Math.sin(a) * out, low + (s % 2 ? 0.07 : -0.02 - chance(s, i + 9) * 0.05), Math.cos(a) * out]; };
+    for (let k = 0; k < POINTS * 2; k++) at.push(0, tip, 0, ...edge(k), ...edge(k + 1));
+    g.add(shape(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)), { color }));
+  });
+  return fuse(g);
+}
+/** A broad tree: a trunk under a crown of uneven clumps of leaves. */
+function oak(): THREE.BufferGeometry {
+  const g = group('oak', shape(trunk(0.095, 0.6, 5, 0.06), { color: '#7a5638' }, 0, 0.3));
+  const clump = (r: number, x: number, y: number, z: number, color: string, i: number): void => {
+    const ball = new THREE.IcosahedronGeometry(r, r > 0.3 ? 1 : 0), p = ball.attributes.position;
+    // The same corner is pushed the same way in every face it belongs to, so the clump stays closed.
+    for (let k = 0; k < p.count; k++) { const w = 0.86 + chance(Math.round(p.getX(k) * 97) + Math.round(p.getY(k) * 89) * 3 + Math.round(p.getZ(k) * 83) * 7, i) * 0.28; p.setXYZ(k, p.getX(k) * w, p.getY(k) * w * 0.86, p.getZ(k) * w); }
+    g.add(shape(ball, { color }, x, y, z, 0, i));
+  };
+  clump(0.36, 0, 1.02, 0, '#5d9440', 1); clump(0.27, 0.29, 0.84, 0.1, '#527f38', 2); clump(0.27, -0.26, 0.86, 0.14, '#578a3b', 3); clump(0.25, 0.02, 0.8, -0.3, '#4d7a36', 4); clump(0.27, -0.02, 1.27, 0, '#6fa549', 5);
+  return fuse(g);
+}
+/** One stalk of wheat, thin below and with its ear on top. */
+function wheat(tall: number): THREE.BufferGeometry {
+  const rings: [number, number][] = [[0.012, 0], [0.014, 0.55], [0.05, 0.68], [0, 1]], at: number[] = [];
+  for (let i = 0; i < 3; i++) for (let s = 0; s < 3; s++) {
+    const p = (ring: number, side: number): number[] => { const [r, y] = rings[ring], a = side * Math.PI * 2 / 3; return [Math.sin(a) * r, y * tall, Math.cos(a) * r]; };
+    at.push(...p(i, s), ...p(i, s + 1), ...p(i + 1, s)); if (i < 2) at.push(...p(i, s + 1), ...p(i + 1, s + 1), ...p(i + 1, s));
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+}
 function farm(): THREE.BufferGeometry {
   const g = group('farm', shape(box(2.8, 0.08, 2.8), { color: '#7d5533' }, 0, 0.04));
   for (let r = 0; r < 5; r++) {
     g.add(shape(box(2.5, 0.1, 0.2), { color: '#65422a' }, 0, 0.1, -1.1 + r * 0.55));
-    for (let i = 0; i < 9; i++) g.add(shape(new THREE.ConeGeometry(0.11, 0.42 + ((i * 7 + r * 3) % 4) * 0.04, 4), { color: (i + r) % 3 ? '#efc04a' : '#d9a236' }, -1.15 + i * 0.29, 0.34, -1.1 + r * 0.55, 0, i));
+    for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) { const a = i * 2.4 + k * 2.09 + r, far = 0.075 + (i * 5 + k * 3 + r) % 3 * 0.02; g.add(shape(wheat(0.5 + ((i * 7 + r * 3 + k * 5) % 5) * 0.035), { color: (i + r + k) % 3 ? '#efc04a' : '#d9a236' }, -1.15 + i * 0.29 + Math.cos(a) * far, 0.12, -1.1 + r * 0.55 + Math.sin(a) * far, Math.sin(a) * 0.2, a, -Math.cos(a) * 0.2)); }
   }
   for (const [x, z] of [[-1.36, -1.36], [1.36, -1.36], [-1.36, 1.36], [1.36, 1.36]]) g.add(shape(box(0.1, 0.5, 0.1), WOOD, x, 0.25, z));
   return fuse(g);

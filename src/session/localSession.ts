@@ -1,6 +1,6 @@
 // A match against the bot, run in the page.
 
-import { botOrders, newBot, PLANS } from '../bot/bot';
+import { botOrders, newBot, type Plan, PLANS } from '../bot/bot';
 import { balance, TICK } from '../sim/balance';
 import { applyCommand, checkCommand } from '../sim/commands';
 import { makeRng } from '../sim/rng';
@@ -20,11 +20,14 @@ export interface Line {
   past?: { orders: readonly (readonly [number, Command])[]; until: number; watch?(v: PlayerView): void };
 }
 
+/** How the bot of a map plays: the same for the same map. */
+export function planOf(seed: number): Plan { return PLANS[Math.floor(makeRng(seed)() * PLANS.length)]; }
+
 /** Starts a match of one person against one bot; `prepare` sets a check's scene before the first step, `level` is how well the bot plays, `civs` are the two sides' civilizations, `me` the person's place, `line` keeps or restores its course. */
 export function localSession(seed: number, prepare?: (s: GameState) => void, level = balance.bot.usual, civs: readonly (Civ | null)[] = [], me: 0 | 1 = 0, line: Line = {}): Session {
   const s = startGame({ seed, players: [0, 1].map(i => ({ team: i, bot: i !== me, civ: civs[i] })) });
   if (prepare) { prepare(s); updateVision(s); }
-  const bots = new Map([[1 - me, newBot(PLANS[Math.floor(makeRng(seed)() * PLANS.length)], seed, level)]]);
+  const bots = new Map([[1 - me, newBot(planOf(seed), seed, level)]]);
   // In the dark a tree or a mine stays as it was last seen, or a shrinking one would tell who is at it.
   const nodes = new Map([...s.nodes.values()].map(n => [n.id, { ...n }]));
   function remember(): void {

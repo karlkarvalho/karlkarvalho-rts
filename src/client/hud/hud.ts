@@ -110,7 +110,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
   const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
-  let menu: Menu | null = null, panelOf: number | null = null, wait = 0, warned = false, tick = -1;
+  let menu: Menu | null = null, panelOf: number | null = null, wait = 0, tick = -1;
   function show(m: Menu | null): void {
     menu = m; sheet.hidden = !m; bottom.hidden = !!m;
     if (!m) return;
@@ -135,8 +135,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     const v = s.view(), next = (v.me.age + 1) as Age;
     for (const r of RESOURCES) say(res[r], String(Math.floor(v.me.res[r] + 1e-6)));
     say(pop, `${v.pop}/${v.popCap}`); pop.classList.toggle('full', v.pop >= v.popCap && v.popCap < balance.popMax);
-    const t = Math.ceil(v.timeLeft - 1e-6);
-    say(clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`); clock.classList.toggle('late', v.timeLeft <= balance.matchSeconds - balance.warningSeconds);
+    const t = Math.floor(v.tick * TICK + 1e-6);
+    say(clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     const { mine, best } = standings(v);
     say(scoreMine, String(mine)); say(scoreTheirs, String(best.points)); scoreMine.style.color = me; scoreTheirs.style.color = PLAYER_COLORS[best.id]; scoreTheirs.title = names[best.id] ?? '';
     for (const { id, row, n } of rows) { const o = v.others.find(x => x.id === id); say(n, String(o ? o.score : own(v))); row.classList.toggle('out', !(o ?? v.me).alive); }
@@ -152,7 +152,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     const v = s.view(), mine = v.buildings.filter(b => b.owner === v.me.id && b.progress >= 1), drops = mine.filter(b => b.kind === 'townCenter' || b.kind === 'warehouse');
     const close = (kind: 'bush' | 'mine'): boolean => v.nodes.some(n => n.kind === kind && drops.some(d => Math.hypot(n.at.x - d.at.x - 1, n.at.y - d.at.y - 1) <= balance.gather.reach[kind]));
     const workers = v.units.filter(u => u.owner === v.me.id && u.kind === 'villager').length, farms = v.buildings.filter(b => b.owner === v.me.id && b.kind === 'farm').length;
-    const now = !close('bush') && farms < Math.max(2, workers * 0.3) ? T.needFarms : v.me.age >= 1 && !close('mine') && v.me.res.gold < 200 ? T.needGold : '';
+    const now = !close('bush') && farms < Math.max(2, workers * 0.3) ? T.needFarms : v.me.age >= 1 && !close('mine') && v.me.res.gold < 200 ? v.nodes.some(n => n.kind === 'mine') || !mine.some(b => b.kind === balance.trade.at) ? T.needGold : T.trade.hint : '';
     mark.hidden = !now;
     if (now && now !== need) toast(now);
     need = now;
@@ -182,7 +182,6 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
       quiet -= dt; troubleLeft -= dt; alarm.hidden = troubleLeft <= 0;
       pinLeft -= dt; for (let i = words.length; i--;) if ((words[i].left -= dt) <= 0) { words[i].row.remove(); words.splice(i, 1); }
       refresh();
-      if (!warned && s.view().tick * TICK >= balance.warningSeconds) { warned = true; toast(T.twoMinutes); }
     },
     hear(events) {
       const v = s.view();

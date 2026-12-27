@@ -25,7 +25,7 @@ test('the main buttons and figures are on the screen', async ({ page }) => {
   for (const n of ['Construir', 'Aldeões', 'Treinar', 'Atacar', 'Todos', /Avançar para a era/]) await expect(button(page, n)).toBeVisible();
   await expect(page.locator('.res-wood')).toHaveText('200');
   await expect(page.locator('.pop')).toHaveText('5/10');
-  await expect(page.locator('.clock')).toHaveText('12:00');
+  await expect(page.locator('.clock')).toHaveText('0:00');
   if (process.env.EVIDENCE) { await step(page, 80); await page.screenshot({ path: 'production/qa/evidence/etapa1-hud.png' }); }
   expect(errors).toEqual([]);
 });
@@ -233,4 +233,14 @@ test('the panel of each building holds its words, even the longest', async ({ pa
     await button(page, 'Fechar').click(); await step(page, 1); await page.waitForTimeout(350);
   }
   expect([...seen]).toEqual(expect.arrayContaining(['townCenter', 'warehouse', 'smith', 'barracks', 'castle']));
+});
+
+test('a warehouse gives gold for food and wood', async ({ page }) => {
+  await page.goto(`${pathToFileURL(resolve('dist-single/index.html')).href}?manual=1&seed=12&scene=feudal`); await expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 20_000 }).toBe('match'); await step(page, 1);
+  const at = await page.evaluate(() => { const v = window.game!.state as PlayerView, b = v.buildings.find(x => x.kind === 'warehouse' && x.owner === v.me.id)!; return window.game!.toScreen!({ x: b.at.x + 1, y: b.at.y + 1 }); });
+  await page.mouse.click(at.x, at.y - 8); await step(page, 3); const before = await page.evaluate(() => (window.game!.state as PlayerView).me.res);
+  await button(page, /Trocar comida/).click(); await step(page, 1); const now = await page.evaluate(() => (window.game!.state as PlayerView).me.res);
+  expect(now.food).toBeLessThan(before.food - 80); expect(now.gold).toBeGreaterThanOrEqual(before.gold + 40);
+  const box = (await button(page, /Trocar madeira/).boundingBox())!; expect(box.height).toBeGreaterThanOrEqual(44); expect(box.x + box.width).toBeLessThanOrEqual(844);
+  if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/57-armazem-trocas.png' });
 });

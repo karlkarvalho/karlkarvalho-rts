@@ -2,7 +2,7 @@
 
 import { LONGEST_NAME } from '../net/names';
 import type { Mode, RoomView, Seat } from '../net/protocol';
-import { button, el, icon, say } from './hud/dom';
+import { button, el, icon, say, show as showWindow } from './hud/dom';
 import { PLAYER_COLORS } from './scene/paint';
 import { T } from './strings';
 
@@ -94,7 +94,7 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
     if (((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'no' || act.rename(name.value)) return;
     e.preventDefault(); say(wrong, T.badName); name.setAttribute('aria-describedby', wrong.id); name.select();
   });
-  function askName(): void { say(wrong, ''); name.value = act.myName(); nameBox.showModal(); name.select(); }
+  function askName(): void { say(wrong, ''); name.value = act.myName(); showWindow(nameBox); name.focus(); name.select(); }
   const digits = field(T.roomCode, 4); digits.classList.add('code-field'); digits.setAttribute('autocapitalize', 'characters'); digits.enterKeyHint = 'go';
   const codeBox = ask(root, T.enterCode, [digits, el('div', 'ask-buttons', '', cancel(), choice('ok', T.join))], c => { if (c === 'ok' && digits.value.trim()) act.enter(digits.value.trim().toUpperCase()); });
   // The Enter key takes the first button of a form, and that is the one that gives up.
@@ -103,7 +103,7 @@ export function createRoom(root: HTMLElement, act: RoomActions): RoomScreen {
 
   return {
     el: main, show, askName,
-    askCode() { digits.value = ''; codeBox.showModal(); digits.focus(); },
+    askCode() { digits.value = ''; showWindow(codeBox); digits.focus(); },
     closeAll() { for (const d of [nameBox, codeBox]) if (d.open) d.close(); },
   };
 }

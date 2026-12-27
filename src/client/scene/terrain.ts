@@ -71,7 +71,7 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
     g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const piece = new THREE.Mesh(g, material); piece.receiveShadow = true; pieces.push(piece);
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(n * 4, n * 4).rotateX(-Math.PI / 2).translate(n / 2, -0.55, n / 2), new THREE.MeshBasicMaterial({ color: look.sky }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(n * 4, n * 4).rotateX(-Math.PI / 2).translate(n / 2, -0.55, n / 2), new THREE.MeshBasicMaterial({ color: look.sky })); water.name = 'water';
   group.add(...pieces, water);
 
   // Tufts, pebbles and flowers where nothing stands, chosen again as the view moves.
