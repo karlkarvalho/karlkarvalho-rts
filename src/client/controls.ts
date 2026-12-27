@@ -91,7 +91,7 @@ export function createControls(canvas: HTMLElement, s: Session, scene: Scene, on
   // Two fingers always move the map, even while a building is being placed.
   const off = new AbortController(), touching = new Set<number>(); let down = 0;
   const count = (): void => { down = touching.size; dragging = down >= 2 ? 2 : down ? dragging === 2 ? 2 : 0 : 0; };
-  canvas.addEventListener('pointerdown', e => { touching.add(e.pointerId); count(); }, { signal: off.signal, capture: true });
+  canvas.addEventListener('pointerdown', e => { if (e.isPrimary) touching.clear(); touching.add(e.pointerId); count(); }, { signal: off.signal, capture: true });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(t, e => { if (touching.delete(e.pointerId)) count(); }, { signal: off.signal });
 
   return {

@@ -13,10 +13,13 @@ export interface GestureHandlers {
 }
 /** Fed by the screen; `t` is in seconds. */
 export interface Gestures {
-  down(id: number, x: number, y: number, t: number): void;
+  /** `first` says no other finger is on the glass, whatever was heard before. */
+  down(id: number, x: number, y: number, t: number, first?: boolean): void;
   move(id: number, x: number, y: number, t: number): void;
   up(id: number, x: number, y: number, t: number): void;
   cancel(id: number): void;
+  /** Forgets every finger: the page was left, and their ends may never be told. */
+  reset(): void;
 }
 
 /** Makes a reader of gestures. A tap is told at once; a second one close by adds a double tap. */
@@ -25,7 +28,9 @@ export function createGestures(cb: GestureHandlers): Gestures {
   let start = { x: 0, y: 0, t: 0 }, tapping = false, dragging = false, last: { x: number; y: number; t: number } | null = null;
   const span = (): { d: number; x: number; y: number } => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   return {
-    down(id, x, y, t) {
+    down(id, x, y, t, first = false) {
+      // A finger whose end was never told would turn every drag after it into a zoom.
+      if (first) fingers.clear();
       fingers.set(id, { x, y });
       if (fingers.size === 1) { start = { x, y, t }; tapping = true; dragging = false; } else { tapping = false; dragging = true; last = null; }
     },
@@ -52,6 +57,7 @@ export function createGestures(cb: GestureHandlers): Gestures {
       cb.tap(start.x, start.y);
     },
     cancel(id) { if (fingers.delete(id)) { tapping = false; last = null; } },
+    reset() { fingers.clear(); tapping = false; dragging = false; last = null; },
   };
 }
 
@@ -59,12 +65,13 @@ export function createGestures(cb: GestureHandlers): Gestures {
 export function listen(el: HTMLElement, cb: GestureHandlers): () => void {
   const g = createGestures(cb), off = new AbortController(), o = { signal: off.signal };
   const at = (e: PointerEvent): [number, number, number, number] => { const r = el.getBoundingClientRect(); return [e.pointerId, e.clientX - r.left, e.clientY - r.top, e.timeStamp / 1000]; };
-  el.addEventListener('pointerdown', e => { if (e.button) return; try { el.setPointerCapture(e.pointerId); } catch { /* a check's pointer is not a real one */ } g.down(...at(e)); }, o);
+  el.addEventListener('pointerdown', e => { if (e.button) return; try { el.setPointerCapture(e.pointerId); } catch { /* a check's pointer is not a real one */ } g.down(...at(e), e.isPrimary); }, o);
   el.addEventListener('pointermove', e => g.move(...at(e)), o);
   el.addEventListener('pointerup', e => g.up(...at(e)), o);
   el.addEventListener('pointercancel', e => g.cancel(e.pointerId), o);
   // A phone that goes to a call or to another app may never say that the fingers left.
   el.addEventListener('lostpointercapture', e => g.cancel(e.pointerId), o);
+  addEventListener('blur', () => g.reset(), o); document.addEventListener('visibilitychange', () => { if (document.hidden) g.reset(); }, o);
   el.addEventListener('contextmenu', e => e.preventDefault(), o);
   el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(); cb.pinch(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { ...o, passive: false });
   return () => off.abort();
