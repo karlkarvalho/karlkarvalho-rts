@@ -7,6 +7,7 @@ import { type EntityId, type GameEvent, type NodeKind, type Unit, UNIT_KINDS, ty
 import type { PlayerView } from '../../sim/vision';
 import { type Assets, PARTS } from '../assets';
 import { Batch } from './batch';
+import type { CameraRig } from './camera';
 import { rowAt } from './figure';
 import { CROWD } from './marks';
 import { dress } from './paint';
@@ -18,6 +19,8 @@ const LIE = 3, SINK = 1.5; // seconds a fallen body stays, then sinks
 const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer: 2.4, knight: 2.6, ram: 1.3, catapult: 1.2, crossbow: 2.4, berserker: 2.5, paladin: 2.6, horseArcher: 2.6 }; // tiles a second the walk was made for
 
 interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number; hp: number; hurt: number }
+/** A figure of this picture, before it is known whether the picture is of a crowd. */
+interface Copy { kind: UnitKind; owner: number; at: Vec; y: number; face: number; row: number; holds: number; glow: number }
 interface Fallen { kind: UnitKind; owner: number; at: Vec; face: number; since: number }
 
 /** Where a unit is drawn, for rings and bars. */
@@ -30,7 +33,7 @@ export interface Units {
 }
 
 /** Makes the figures' batches. */
-export function createUnits(parent: THREE.Object3D, a: Assets): Units {
+export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<CameraRig, 'sees'>): Units {
   const batches = {} as Record<UnitKind, Batch>, materials: THREE.Material[] = [];
   for (const kind of UNIT_KINDS) {
     const f = a.units[kind], material = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), depth = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), f.poses);
@@ -39,10 +42,10 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
   }
   const bodies = new Map<EntityId, Body>(), fallen: Fallen[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(SIZE, SIZE, SIZE);
-  let lastTime = 0, lastTick = -1;
+  let lastTime = 0, lastTick = -1, copies: Copy[] = [];
   const put = (kind: UnitKind, owner: number, at: Vec, y: number, face: number, clip: string, t: number, holds: number, glow = 0): void => {
     const f = a.units[kind], c = f.clips[clip] ?? f.clips.idle;
-    batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, glow, rowAt(c, t), holds);
+    copies.push({ kind, owner, at, y, face, row: rowAt(c, t), holds, glow });
   };
 
   return {
@@ -50,7 +53,7 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
       const dt = Math.max(0, Math.min(0.2, seconds - lastTime)), stepped = now.tick !== lastTick, out: Drawn[] = [];
       lastTime = seconds; lastTick = now.tick;
       const before = new Map(prev.units.map(u => [u.id, u])), nodes = new Map(now.nodes.map(n => [n.id, n])), buildings = new Map(now.buildings.map(b => [b.id, b])), others = new Map(now.units.map(u => [u.id, u]));
-      for (const b of Object.values(batches)) b.begin();
+      copies = [];
       for (const u of now.units) {
         const old = before.get(u.id) ?? u, dx = u.pos.x - old.pos.x, dy = u.pos.y - old.pos.y, speed = Math.hypot(dx, dy) / TICK;
         const at = { x: old.pos.x + dx * alpha, y: old.pos.y + dy * alpha };
@@ -77,7 +80,14 @@ export function createUnits(parent: THREE.Object3D, a: Assets): Units {
         if (t > LIE + SINK) { fallen.splice(i, 1); continue; }
         if (onScreen(f.at)) put(f.kind, f.owner, f.at, -Math.max(0, t - LIE) / SINK * 0.8, f.face, 'death', t, 0);
       }
-      for (const b of Object.values(batches)) { b.end(); b.mesh.castShadow = out.length <= CROWD; }
+      // In a crowd nobody casts a shadow, so a body wholly outside the picture leaves nothing in it.
+      const crowd = out.length > CROWD;
+      for (const b of Object.values(batches)) b.begin();
+      for (const { kind, owner, at, y, face, row, holds, glow } of copies) {
+        const f = a.units[kind];
+        if (!crowd || camera.sees(at, f.reach[row] * SIZE, f.tall[row] * SIZE)) batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, glow, row, holds);
+      }
+      for (const b of Object.values(batches)) { b.end(); b.mesh.castShadow = !crowd; }
       return out;
     },
     play(events, seconds) {

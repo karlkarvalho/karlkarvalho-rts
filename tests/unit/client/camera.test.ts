@@ -44,4 +44,21 @@ describe('the camera', () => {
       expect(c.toScreen(base).y).toBeGreaterThan(c.toScreen({ x: 32, y: 32 }).y);
     }
   });
+
+  it('tells a body that reaches into the screen from one wholly outside it', () => {
+    const c = rig({ x: 32, y: 32 }), at = (x: number, y: number) => c.toGround(x, y), tile = c.scale;
+    expect(c.sees(at(422, 195), 0.5, 1)).toBe(true);
+    // Feet below the bottom edge, head in the picture; the same feet with a low body are out.
+    expect(c.sees(at(422, 390 + tile * 2), 0.5, 2.5)).toBe(true);
+    expect(c.sees(at(422, 390 + tile * 2), 0.5, 0.5)).toBe(false);
+    // Above the top edge nothing but its reach can come down into the picture.
+    expect(c.sees(at(422, -tile * 1.5), 0.5, 3)).toBe(false);
+    expect(c.sees(at(422, -tile * 1.5), 2.5, 3)).toBe(true);
+    for (const x of [-tile * 1.5, 844 + tile * 1.5]) { expect(c.sees(at(x, 195), 0.5, 1)).toBe(false); expect(c.sees(at(x, 195), 1.6, 1)).toBe(true); }
+  });
+
+  it('still sees a body that only a jolt brings into the picture', () => {
+    const c = rig({ x: 32, y: 32 }), at = c.toGround(-c.scale * 0.6, 195);
+    expect(c.sees(at, 0.3, 1)).toBe(true);
+  });
 });

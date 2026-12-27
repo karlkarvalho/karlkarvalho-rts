@@ -8,7 +8,11 @@ const RATE = 30; // poses a second
 /** One animation as rows of the pose table. */
 export interface Clip { row: number; rows: number; seconds: number; loop: boolean }
 /** A model ready to be drawn many times. */
-export interface Figure { geometry: THREE.BufferGeometry; poses: THREE.DataTexture; clips: Record<string, Clip> }
+export interface Figure {
+  geometry: THREE.BufferGeometry; poses: THREE.DataTexture; clips: Record<string, Clip>;
+  /** In each row of the pose table, how far the body reaches from where it stands and how high, in the model's units: never too little. */
+  reach: Float32Array; tall: Float32Array;
+}
 /** How to pose a model at a moment of an animation. */
 export interface Move { seconds: number; loop: boolean; pose(t: number): void }
 
@@ -54,6 +58,10 @@ export function bake(root: THREE.Object3D, moves: Record<string, Move>, parts: R
     else for (let i = 0; i < n; i++) index.push(start + i);
   });
 
+  // The box round what each bone moves, as it was modelled: a posed point is always between the places its bones take it to.
+  const boxes = bones.map(() => new THREE.Box3()), corner = new THREE.Vector3(), reach: number[] = [], tall: number[] = [];
+  weights.forEach((w, k) => { if (w > 0) { const i = (k >> 2) * 3; boxes[ids[k]].expandByPoint(corner.set(position[i], position[i + 1], position[i + 2])); } });
+
   const clips: Record<string, Clip> = {}, rows: number[] = [], m = new THREE.Matrix4();
   for (const [name, move] of Object.entries(moves)) {
     const count = Math.max(1, Math.round(move.seconds * RATE));
@@ -61,10 +69,17 @@ export function bake(root: THREE.Object3D, moves: Record<string, Move>, parts: R
     for (let f = 0; f < count; f++) {
       move.pose(move.loop ? f / count * move.seconds : f / Math.max(1, count - 1) * move.seconds);
       root.updateMatrixWorld(true);
-      for (const b of bones) {
+      let far = 0, high = 0;
+      for (const [i, b] of bones.entries()) {
         const e = m.multiplyMatrices(b.node.matrixWorld, b.inverse).elements;
         rows.push(e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]);
+        const { min, max } = boxes[i];
+        if (!boxes[i].isEmpty()) for (let k = 0; k < 8; k++) {
+          corner.set(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z).applyMatrix4(m);
+          far = Math.max(far, Math.hypot(corner.x, corner.z)); high = Math.max(high, corner.y);
+        }
       }
+      reach.push(far); tall.push(high);
     }
   }
   const poses = new THREE.DataTexture(new Float32Array(rows), bones.length * 3, rows.length / (bones.length * 12), THREE.RGBAFormat, THREE.FloatType);
@@ -73,7 +88,7 @@ export function bake(root: THREE.Object3D, moves: Record<string, Move>, parts: R
   const set = (name: string, data: number[], size: number): void => { geometry.setAttribute(name, new THREE.Float32BufferAttribute(data, size)); };
   set('position', position, 3); set('normal', normal, 3); set('color', color, 4); set('_team', team, 1); set('aPart', part, 1); set('aBones', ids, 4); set('aWeights', weights, 4);
   geometry.setIndex(index);
-  return { geometry, poses, clips };
+  return { geometry, poses, clips, reach: new Float32Array(reach), tall: new Float32Array(tall) };
 }
 
 /** The pose table's row for a clip, `t` seconds in. */

@@ -22,6 +22,8 @@ export interface CameraRig {
   centerOn(v: Vec): void;
   toGround(px: number, py: number): Vec;
   toScreen(v: Vec, height?: number): Vec;
+  /** Whether any of a body could be in the picture, jolted or not: where it stands, how far it reaches to the sides and how tall it is, in tiles. What is under the ground does not count. */
+  sees(at: Vec, reach: number, tall: number): boolean;
   resize(width: number, height: number): void;
   /** Jolts the picture by so many tiles, dying away at once. It never moves where a touch lands. */
   shake(tiles: number): void;
@@ -57,16 +59,22 @@ export function createCamera(o: { size: number; base: Vec; width: number; height
   const toGround = (px: number, py: number): Vec => { const d = offset(px, py); return { x: center.x + d.x, y: center.y + d.y }; };
   place();
 
+  const toScreen = (v: Vec, up3 = 0): Vec => {
+    const dx = v.x - center.x, dy = v.y - center.y;
+    return {
+      x: width / 2 + (dx * right.x + dy * right.y) * scale(),
+      y: height / 2 - ((dx * up.x + dy * up.y) * squash + up3 * Math.cos(TILT)) * scale(),
+    };
+  };
+
   return {
     camera, yaw, center,
     get scale() { return scale(); },
     toGround,
-    toScreen(v, up3 = 0) {
-      const dx = v.x - center.x, dy = v.y - center.y;
-      return {
-        x: width / 2 + (dx * right.x + dy * right.y) * scale(),
-        y: height / 2 - ((dx * up.x + dy * up.y) * squash + up3 * Math.cos(TILT)) * scale(),
-      };
+    toScreen,
+    sees(at, reach, tall) {
+      const feet = toScreen(at), head = toScreen(at, tall), s = scale(), slack = JOLT * Math.SQRT2, wide = (reach + slack) * s, deep = (reach * squash + slack) * s;
+      return feet.x + wide >= 0 && feet.x - wide <= width && feet.y + deep >= 0 && head.y - deep <= height;
     },
     pan(dx, dy) { const a = offset(width / 2 - dx, height / 2 - dy); center.x += a.x; center.y += a.y; place(); },
     zoom(factor, at) {
