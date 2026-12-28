@@ -61,12 +61,12 @@ async function spills(p: Page, width: number, height: number): Promise<string[]>
       if (r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom) bad.push(`outside: ${name(e)}`);
       if (e.tagName === 'BUTTON' && (r.width < 44 || r.height < 44)) bad.push(`small: ${name(e)} ${r.width} by ${r.height}`);
       // A long name may end in dots.
-      if (e.matches('button, h1, p, small, td, tbody th') && e.scrollWidth > e.clientWidth + 1 && !e.querySelector('span')) bad.push(`words cut: ${name(e)}`);
+      if (e.matches('button, h1, p, small, td, tbody th') && [e, ...e.querySelectorAll('span:not(.icon)')].some(x => x.scrollWidth > x.clientWidth + 1)) bad.push(`words cut: ${name(e)}`);
     }
     return bad;
   });
 }
-const fits = async (p: Page): Promise<void> => { for (const [w, h] of [[568, 320], [320, 568], [667, 375], [844, 390]]) expect(await spills(p, w, h), `${w} by ${h}`).toEqual([]); };
+const fits = async (p: Page): Promise<void> => { for (const [w, h] of [[568, 320], [667, 375], [720, 405], [740, 420], [896, 414], [915, 412], [932, 430], [844, 390]]) expect(await spills(p, w, h), `${w} by ${h}`).toEqual([]); };
 async function party(browser: Browser, names: string[]): Promise<Page[]> {
   const host = await phone(browser, names[0]); await button(host, 'Partida com amigos').click();
   const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
@@ -99,6 +99,10 @@ test('four friends meet by the link, play everyone against everyone, and go back
   await giveUp(c); await expect(c.getByText('A tua vila caiu')).toBeVisible(); await giveUp(b);
   for (const p of all) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await expect(a.locator('.end h1')).toHaveText('Vitória'); await expect(b.locator('.end h1')).toHaveText('Derrota'); await expect(a.locator('.end tbody tr')).toHaveCount(8); await expect(a.locator('.end thead th')).toHaveCount(4); await expect(a.locator('.end thead th').first()).toHaveText('Rita'); await a.screenshot({ path: `${SHOTS}/20-fim-quatro.png` });
+  // A match among friends has no line about the league, and fits however high the figures run.
+  await expect(a.locator('.end .league')).toBeHidden();
+  const figures = await a.locator('.end td').allTextContents(); await a.locator('.end tbody td').evaluateAll(all => { for (const td of all) td.textContent = (88_888).toLocaleString('pt-PT'); }); await fits(a);
+  await a.locator('.end td').evaluateAll((all, was) => all.forEach((td, i) => { td.textContent = was[i]; }), figures);
   await saveCard(a, '25-cartao-quatro.png');
   await button(a, 'Desforra').click(); await expect(seats(a)).toHaveCount(4); await button(c, 'Desforra').click(); await expect(a.locator('.is-ready')).toHaveCount(2);
   await button(d, 'Início').click(); await expect(seats(a)).toHaveCount(3);
@@ -232,6 +236,7 @@ test('the league is read whole when the server is late with it and the other wan
   // The longest there is to say, with the village grown besides.
   tell({ before: silver(1132), after: silver(1132), why: 'same' }); await expect(b.locator('.end .league')).toContainText('Já jogaram três vezes hoje'); await b.locator('.grown').evaluate(e => { e.textContent = 'O teu povo cresceu: Acampamento!'; }); await fits(b);
   await b.locator('.grown').evaluate(e => { e.textContent = ''; }); await b.setViewportSize({ width: 568, height: 320 }); await b.screenshot({ path: `${SHOTS}/liga-fim-568.png` });
+  await b.setViewportSize({ width: 932, height: 430 }); await b.waitForTimeout(700); await b.screenshot({ path: `${SHOTS}/liga-fim-932.png` }); await b.setViewportSize({ width: 568, height: 320 });
   await button(b, 'Início').click(); const chip = button(b, 'Classificação: Prata · 1132 pontos'); await clear(b, chip); await b.screenshot({ path: `${SHOTS}/liga-inicio-568.png` });
   await b.setViewportSize({ width: 844, height: 390 }); await clear(b, chip); await b.screenshot({ path: `${SHOTS}/liga-inicio.png` });
 });
@@ -355,7 +360,7 @@ test('with a server that never answers, the match is played on the phone and the
   const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, 'Jogar').click(); await inMatch(a); expect(await league(a)).toEqual({ online: false, rank: null, lastRated: null });
   await giveUp(a); await expect(a.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeVisible({ timeout: 15_000 });
-  await expect(a.locator('.end .league')).toBeHidden(); await fits(a); await a.setViewportSize({ width: 844, height: 390 }); await a.screenshot({ path: `${SHOTS}/liga-fim-sem-ligacao.png` });
+  await expect(a.locator('.end .league')).toBeHidden(); await fits(a); await a.setViewportSize({ width: 844, height: 390 }); await a.waitForTimeout(700); await a.screenshot({ path: `${SHOTS}/liga-fim-sem-ligacao.png` });
 });
 
 test('a full server says so, and the search ends at the first screen', async ({ browser }) => {
