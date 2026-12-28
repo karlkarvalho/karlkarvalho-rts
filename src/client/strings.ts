@@ -3,7 +3,7 @@
 import type { Plan } from '../bot/bot';
 import type { RealmId } from './realm';
 import { kindFor } from '../sim/civs';
-import type { Saying } from '../net/protocol';
+import type { League, Saying, Why } from '../net/protocol';
 import type { ChallengeId } from './challenges';
 import type { Lesson } from './guide';
 import type { BuildingKind, Civ, Cost, Reason, Resource, UnitKind, Upgrade } from '../sim/types';
@@ -75,6 +75,12 @@ export const T = {
   figures: { total: 'Pontos', gathered: 'Recursos recolhidos', villagers: 'Aldeões treinados', soldiers: 'Tropas treinadas', defeated: 'Inimigos derrotados', lost: 'Unidades perdidas', built: 'Edifícios construídos', razed: 'Edifícios destruídos' },
   makeCard: 'Cartão para partilhar', makeCardShort: 'Cartão', card: { won: 'Vitória', wonMany: 'Vitória da equipa', lost: 'Derrota', gathered: 'recursos', defeated: 'inimigos', length: 'duração' },
   share: 'Partilhar', download: 'Descarregar', making: 'A desenhar o cartão', cardFailed: 'Não foi possível criar o cartão. Tenta outra vez.', cardAlt: 'Cartão da partida, com o vencedor e os derrotados',
+  leagueOffline: 'Sem ligação: os teus pontos de liga não mudaram',
+  tableYou: 'Tu', tableLoading: 'A carregar…', tableDown: 'A classificação não está disponível agora. Tenta outra vez mais tarde.', tableOffline: 'Sem ligação. A classificação aparece quando voltares a ter internet.',
+  leaveTable: 'Sair da classificação', leaveSure: 'Apagar os teus pontos de liga? Voltas a começar por classificar.', leaveYes: 'Apagar', leaveDone: 'Saíste da classificação', leaveFailed: 'Não conseguimos confirmar a saída da classificação. Vê se os teus pontos ainda lá estão e, se for preciso, tenta outra vez.',
+  table: 'Classificação', leagues: { iron: 'Ferro', bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', diamond: 'Diamante', legend: 'Lenda' } satisfies Record<League, string>,
+  unplaced: (n: number): string => n === 1 ? 'Por classificar: falta 1 partida' : `Por classificar: faltam ${n} partidas`, leaguePoints: (n: number): string => `${n.toLocaleString('pt-PT')} pontos`, toLeague: (n: number, league: string): string => `faltam ${n.toLocaleString('pt-PT')} para ${league}`, leagueUp: (league: string): string => `Subiste a ${league}!`, leagueDown: (league: string): string => `Desceste a ${league}`,
+  leagueWhy: { short: 'Partida curta de mais: os pontos não mudaram', same: 'Já jogaram três vezes hoje: os pontos não mudaram', away: 'Estavas fora quando acabou: os pontos não mudaram', off: 'Não foi possível guardar: os pontos não mudaram' } satisfies Record<Why, string>,
   again: 'Jogar outra vez', home: 'Início',
   lessons: {
     villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',

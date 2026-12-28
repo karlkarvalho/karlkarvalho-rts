@@ -4,7 +4,8 @@ import type { PlayerView } from '../sim/vision';
 import { T } from './strings';
 import { summary } from './summary';
 import { button, el, icon, say, show } from './hud/dom';
-import type { RoomView } from '../net/protocol';
+import type { League, Row, RoomView, Standing as Rank, ToPage } from '../net/protocol';
+import { emblem, leagueGain, leagueLine } from './league';
 import { ask, choice, createRoom, type RoomActions } from './room';
 import { PLAYER_COLORS } from './scene/paint';
 import type { Standing } from './challenges';
@@ -18,25 +19,36 @@ import type { Pictures } from './pictures';
 import type { Civ } from '../sim/types';
 import { realmOf } from './realm';
 import { createProfileScreen, levelBar, swatch } from './profilescreen';
+import { createTableScreen } from './tablescreen';
 import type { RematchState } from './rematch';
 
+/** What a match from Jogar did to the player's points, as the server told it. */
+type Rated = Extract<ToPage, { t: 'rated' }>;
 const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at the start
 
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; buzz(on: boolean): void; buzzOn(): boolean; /** False where the phone cannot shake. */ buzzAble(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; /** Whether there is a server to talk to. */ readonly server: boolean; /** Opens the table's window by `open`, once the player may see it. */ toTable(open: () => void): void; /** The window wants the table; and no longer. */ askTable(): void; tableClosed(): void; /** Out of the league table. */ forget(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; buzz(on: boolean): void; buzzOn(): boolean; /** False where the phone cannot shake. */ buzzAble(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
   loading(share: number): void;
   failed(): void;
-  /** Shows the search: how long it has gone on, and who was found once someone is. */
-  search(seconds: number, found: string, civ: Civ | null): void;
+  /** How the player stands in the league, for the first screen; null when not known. */
+  rank(s: Rank | null): void;
+  /** The table, as the server gave it, and how the player stands. */
+  table(t: { top: Row[]; near: Row[]; me: number | null }, mine: Rank | null): void;
+  /** No table is to be had. */
+  tableFailed(): void;
+  /** Shows the search: how long it has gone on, and who was found once someone is; `league` null when nobody can tell. */
+  search(seconds: number, found: string, civ: Civ | null, league: League | null): void;
   /** The menus' pictures are ready. */
   pictures(p: Pictures): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
-  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean, /** After a challenge of the day: days in a row. */ run?: number): void;
+  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean, /** After a challenge of the day: days in a row. */ run: number | undefined, /** What it did in the league, once the server has said. */ rated: Rated | null, /** A match from Jogar played without a line: the league knows nothing of it. */ offline: boolean): void;
+  /** The server's word on the league came after the last screen. */
+  rated(m: Rated): void;
   /** How asking `rival` for a rematch stands. */
   rematch(state: RematchState, rival: string): void;
   /** The end for whoever gave up while the others go on. */
@@ -47,6 +59,8 @@ export interface Screens {
   askName(then?: () => void, refused?: boolean): void;
   /** Bad news, with a way back. */
   sorry(text: string): void;
+  /** Something is still being told that way. */
+  readonly telling: boolean;
   /** Out of a match that goes on: stay and watch, or leave. */
   fallen(): void;
   /** A line over everything, while it lasts; '' takes it away. */
@@ -83,11 +97,17 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   paintBuzz();
 
   const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), change = el('span'), who = button('nick', '', () => room.askName(), called, change);
-  const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName()), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
-  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), el('div', 'home-row', '', daily.button, friends)), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound')), civs.button);
+  const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName(), act.server ? act.forget : undefined), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
+  const standings = createTableScreen(root, act.askTable, act.tableClosed);
+  const rankWords = el('b'), rankSign = el('span'), rankChip = button('chip panel rank-way', T.table, () => act.toTable(() => standings.open()), rankSign, el('span', '', '', rankWords));
+  const showRank = (s: Rank | null): void => { const words = s ? leagueLine(s) : T.table; rankSign.replaceChildren(emblem(s?.league ?? null)); say(rankWords, words); rankChip.setAttribute('aria-label', s ? `${T.table}: ${words}` : T.table); };
+  showRank(null);
+  const home = el('main', 'home', '', el('div', 'home-words', '', el('h1', '', T.title), el('p', '', T.tagline), el('div', 'home-buttons', '', primary(T.play, act.play), el('div', 'home-row', '', daily.button, friends)), el('div', 'home-more', '', haveCode, who)), el('div', 'home-corner', '', profile.chip, soundButton('round home-sound'), rankChip), civs.button);
   const fill = el('i'), waitText = el('p', '', T.loading), again = plainButton(T.retry, act.retry); again.hidden = true;
   const wait = el('div', 'wait', '', el('div', 'panel wait-box', '', waitText, el('div', 'wait-bar', '', fill), again));
-  const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), foeCiv = el('p', 'foe-civ'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeName);
+  const lookText = el('h2'), clock = el('p', 'look-clock'), foeName = el('b', 'theirs'), foeCiv = el('p', 'foe-civ'), foeSign = el('span', 'foe-sign'), versus = el('p', 'versus', '', el('b', 'mine', T.you), el('span', '', T.versus), foeSign, foeName);
+  foeSign.setAttribute('role', 'img');
+  let foeLeague: League | null = null;
   const cancel = plainButton(T.cancel, act.home), look = el('div', 'wait', '', el('div', 'panel wait-box', '', lookText, el('div', 'look-dots', '', el('i'), el('i'), el('i')), clock, versus, foeCiv, cancel));
   lookText.setAttribute('role', 'status');
   const againText = el('span', '', T.again), again2 = button('primary', T.again, act.again, againText);
@@ -111,8 +131,16 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const table = el('table'), feats = el('div', 'feats'), side = el('div', 'end-side'), tabs = (['sum', 'feats'] as const).map(t => button('tab', '', () => tab(t)));
   const tab = (t: 'sum' | 'feats'): void => { table.hidden = t !== 'sum'; feats.hidden = t !== 'feats'; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (t === 'sum')))); };
   side.append(el('div', 'tabs', '', ...tabs), table, feats);
-  const result = el('h1'), reason = el('p');
-  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
+  const result = el('h1'), reason = el('p'), unranked = el('p', 'unranked');
+  const leagueSign = el('span'), leagueWords = el('b'), leagueDelta = el('strong'), leagueFill = el('i'), leagueBar = el('span', 'xp-bar', '', leagueFill), leagueNote = el('small');
+  const leagueBox = el('div', 'league', '', leagueSign, el('div', 'league-side', '', el('div', 'league-top', '', leagueWords, leagueDelta), leagueBar, leagueNote));
+  const showRated = (m: Rated | null): void => {
+    leagueBox.hidden = !m; if (!m) return;
+    const g = leagueGain(m);
+    leagueSign.replaceChildren(emblem(m.after.league)); say(leagueWords, g.words); say(leagueDelta, g.delta); say(leagueNote, g.note); leagueFill.style.width = `${Math.round(g.share * 100)}%`;
+    leagueSign.hidden = leagueBar.hidden = !g.words; leagueBox.dataset.moved = g.moved ?? '';
+  };
+  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, unranked, leagueBox, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
   const turn = el('div', 'turn', '', el('div', 'turn-phone'), el('h2', '', T.rotate), el('p', '', T.rotateWhy));
   for (const x of [home, look, wait, end]) x.hidden = true;
 
@@ -147,20 +175,26 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   return {
     named, code: room.askCode, askName: room.askName,
     room(r) { room.show(r); this.showScreen('room'); },
-    sorry(text) { say(news, text); show(newsBox); },
+    sorry(text) { say(news, text); show(newsBox); }, get telling() { return newsBox.open; },
     fallen() { show(out); },
     note(text) { say(line, text); line.hidden = !text; },
-    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
+    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); say(unranked, ''); showRated(null); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
     showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') { profile.refresh(); daily.refresh(); } },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
-    search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
+    rank: showRank, table: standings.show, tableFailed: standings.failed,
+    search(seconds, found, civ, league) {
+      if (league !== foeLeague) { foeLeague = league; foeSign.replaceChildren(...(league ? [emblem(league)] : [])); if (league) foeSign.setAttribute('aria-label', T.leagues[league]); else foeSign.removeAttribute('aria-label'); }
+      foeSign.hidden = !league;
+      say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
     pictures(p) { civs.pictures(p); daily.pictures(p); },
-    end(v, names, friends, gain, list, gaveUp, run) {
+    rated: showRated,
+    end(v, names, friends, gain, list, gaveUp, run, rated, offline) {
+      showRated(rated);
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[endedBy(r.reason, won, gaveUp)][won ? 'won' : 'lost']);
       const retry = run === undefined ? T.rematch.open : T.dailyAgain; say(againText, retry); again2.setAttribute('aria-label', retry); other.hidden = friends || run !== undefined;
-      if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false;
+      if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false; say(unranked, offline ? T.leagueOffline : '');
       const realm = realmOf(gain.to.level).now, grown = realm.id !== realmOf(gain.from.level).now.id; say(gainLevel, `${T.realms[realm.id]}, ${T.level(gain.to.level).toLowerCase()}`); say(gainWords, T.xp(gain.xp)); say(gainRealm, grown ? `${T.realmNow(T.realms[realm.id])}!` : ''); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
       aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met, aims.length); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
       feats.replaceChildren(aimRows, ...gain.records.map(r => el('p', 'record', '', icon('crown'), el('span', '', T.newRecord[r]))), ...(gain.opened.length ? [el('p', 'record', T.opened), el('div', 'look-row', '', ...gain.opened.map(o => el('div', 'look-choice', '', swatch(o.part, o.id, act.profile.now.look), el('small', '', T.looks[o.part][o.id]))))] : []));
@@ -185,6 +219,6 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
     aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; say(aimTitle, list.length > 1 ? T.challengesTitle : T.daily); if (show) listAims(aimList); },
     update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
-    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); civs.close(); daily.close(); tip.hidden = aimBox.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); standings.close(); civs.close(); daily.close(); tip.hidden = aimBox.hidden = true; },
   };
 }

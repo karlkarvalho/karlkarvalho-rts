@@ -8,8 +8,13 @@ import { type WebSocket, WebSocketServer } from 'ws';
 import data from '../data/online.json' with { type: 'json' };
 import { SOCKET_PATH, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
+import { createBook } from './book';
+import { newCast } from './cast';
+import { firestoreStore, metadataToken } from './firestore';
 import { addressOf, createGate, sameSite } from './gate';
+import { createKeeper } from './keeper';
 import { createLobby, type Line } from './lobby';
+import { memoryStore, type Store } from './store';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
@@ -51,7 +56,17 @@ function refused(why: keyof typeof turned, forwarded: string | undefined): void 
 }
 const forwardedOf = (q: IncomingMessage): string | undefined => q.headers['x-forwarded-for']?.toString();
 
-const lobby = createLobby(), sockets = new WebSocketServer({
+/** On Cloud Run the league is kept in Firestore; anywhere else it lasts as long as this process. */
+function database(): Store {
+  if (!process.env.K_SERVICE) return memoryStore();
+  // Without it nothing would ever be kept: better that this version does not start, and the one before stays online.
+  const project = process.env.PROJECT_ID; if (!project) throw new Error('PROJECT_ID is missing: deploy.sh sets it');
+  return firestoreStore({ project, collection: 'ligas', fetch, token: metadataToken(fetch) });
+}
+const day = Math.floor(Date.now() / 86_400_000), book = createBook(newCast(day), day), lobby = createLobby(Math.random, book);
+const keeper = createKeeper({ store: database(), book, lobby, now: Date.now, log: line => console.warn(line) });
+
+const sockets = new WebSocketServer({
   server: http, path: SOCKET_PATH, maxPayload: LARGEST, perMessageDeflate: false,
   verifyClient: ({ req }: { req: IncomingMessage }) => { const ours = sameSite(req.headers.origin, req.headers.host); if (!ours) refused('origin', forwardedOf(req)); return ours; },
 });
@@ -68,15 +83,16 @@ sockets.on('connection', (socket, q) => {
     send(m: ToPage) { if (socket.readyState !== socket.OPEN) return; if (socket.bufferedAmount > BACKLOG) socket.terminate(); else socket.send(JSON.stringify(m)); },
     close() { socket.close(); },
   };
+  const visitor = keeper.meet(line);
   socket.on('pong', () => { state.silent = 0; });
   socket.on('message', (raw, binary) => {
     state.silent = 0;
     if (binary || --state.left < 0) { if (state.left < -200) socket.terminate(); return; }
     let m: unknown; try { m = JSON.parse(String(raw)); } catch { return; }
     if ((m as { t?: unknown } | null)?.t === 'hi') state.known = true;
-    try { lobby.hear(line, m); } catch (e) { console.error('hear', e); }
+    visitor.hear(m);
   });
-  socket.on('close', () => { alive.delete(socket); gate.leave(address); lobby.gone(line); });
+  socket.on('close', () => { alive.delete(socket); gate.leave(address); visitor.gone(); });
 });
 
 // Ten steps a second, counted from the clock so that a late one is made up for.
@@ -86,6 +102,7 @@ setInterval(() => {
   for (; owed >= TICK; owed -= TICK) try { lobby.tick(); } catch (e) { console.error('tick', e); }
 }, 20);
 setInterval(() => {
+  keeper.second();
   for (const [socket, x] of alive) {
     x.left = Math.min(x.left + data.messagesPerSecond, data.messagesPerSecond * 2);
     if (++x.silent > data.silence || (++x.age > data.silence && !x.known)) { socket.terminate(); continue; }
@@ -93,5 +110,11 @@ setInterval(() => {
   }
 }, 1000);
 
+await keeper.wake();
 http.listen(PORT, () => console.log(`Três Eras em http://localhost:${PORT} (${files.size} ficheiros)`));
-for (const end of ['SIGTERM', 'SIGINT'] as const) process.on(end, () => { for (const s of alive.keys()) s.close(1012); http.close(); setTimeout(() => process.exit(0), 500); });
+// Results still to be kept get a few seconds: Cloud Run gives ten before it ends this for good.
+for (const end of ['SIGTERM', 'SIGINT'] as const) process.on(end, () => {
+  for (const s of alive.keys()) s.close(1012);
+  http.close(); setTimeout(() => process.exit(0), 8000);
+  void Promise.all([keeper.flush(), new Promise(done => setTimeout(done, 500))]).then(() => process.exit(0));
+});

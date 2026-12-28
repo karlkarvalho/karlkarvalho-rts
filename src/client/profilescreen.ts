@@ -2,6 +2,7 @@
 
 import { CHOICES, colorsOf, type Look, LOOK_PARTS, PLAIN, tintOf } from '../net/look';
 import { button, el, icon, say, show } from './hud/dom';
+import { ask, choice } from './room';
 import type { Level, Profile } from './profile';
 import { realmOf } from './realm';
 import { flagCells } from './scene/flags';
@@ -23,11 +24,14 @@ export function swatch(part: keyof Look, id: string, look: Look): HTMLElement {
   return s;
 }
 
-/** Builds the window; `name` gives '' until one is chosen, `changed` hears each new look, `rename` opens the window for the name. */
-export function createProfileScreen(root: HTMLElement, p: Profile, name: () => string, changed: () => void, rename: () => void): ProfileScreen {
+/** Builds the window; `name` gives '' until one is chosen, `changed` hears each new look, `rename` opens the window for the name.
+ * `leave` takes the player out of the league table; without it, there is no table to leave. */
+export function createProfileScreen(root: HTMLElement, p: Profile, name: () => string, changed: () => void, rename: () => void, leave?: () => void): ProfileScreen {
   const chipLevel = el('b'), chipNote = el('small'), chipBar = el('span', 'chip-bar'), chip = button('chip panel', '', () => open(), icon('star'), el('span', '', '', el('span', 'chip-words', '', chipLevel, chipNote), chipBar));
   const change = el('span'), rechristen = button('quiet', '', rename, change), who = el('b', 'who-name'), level = el('b'), bar = el('div'), next = el('small'), figures = el('dl'), rows = el('div', 'look-rows');
-  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, rechristen), level, bar, next, figures), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), button('round close', T.close, () => box.close(), icon('close')));
+  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, rechristen), level, bar, next, figures, leave ? button('quiet', T.leaveTable, () => show(sure!), el('span', '', T.leaveTable)) : null), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), button('round close', T.close, () => box.close(), icon('close')));
+  // It wipes what the server has of them: keeping it is the button to the fore.
+  const sure = leave && ask(root, T.leaveTable, [el('p', '', T.leaveSure), el('div', 'ask-buttons', '', choice('no', T.cancel), choice('yes', T.leaveYes, 'secondary danger'))], c => { if (c === 'yes') { box.close(); leave(); } });
   box.setAttribute('aria-label', T.profile); box.addEventListener('click', e => { if (e.target === box) box.close(); }); root.append(box);
   function refresh(): void {
     const { now, level: l } = p;
@@ -48,5 +52,5 @@ export function createProfileScreen(root: HTMLElement, p: Profile, name: () => s
   }
   function open(): void { refresh(); show(box); }
   refresh();
-  return { chip, refresh, open, close() { if (box.open) box.close(); } };
+  return { chip, refresh, open, close() { for (const d of [sure, box]) if (d?.open) d.close(); } };
 }

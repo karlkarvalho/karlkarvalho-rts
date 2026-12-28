@@ -4,8 +4,8 @@ Estado: **aprovado** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.m
 e resolve o ponto "formações" que a secção 11 deixava a quem constrói.
 
 **Emendado a 2026-12-27, depois de construído:** o texto descreve o que ficou feito (secções 3 a 6) e os limites
-conhecidos (secção 8). A simulação de equilíbrio (`npm run sim`) ainda não foi corrida para estas regras
-(versão 6): está em falta antes de publicar.
+conhecidos (secção 8). A simulação de equilíbrio foi corrida a 2026-12-28, já com a cura e o
+Grito (versão 7), e passou: `production/qa/sim-depois-cura-e-grito.txt`.
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
 
@@ -238,7 +238,7 @@ Testes primeiro, em `tests/unit/sim/`:
 
 Depois:
 
-(A simulação ainda não foi corrida para a versão 6 das regras. É o que falta fazer, antes de publicar.)
+(A simulação foi corrida a 2026-12-28, já com a versão 7 das regras, e passou: `production/qa/sim-depois-cura-e-grito.txt`.)
 
 - `npm run sim`: os critérios da secção 10 do desenho do jogo mantêm-se (duração mediana de 8 a 12
   minutos, nenhum plano acima de 60%, cada civilização entre 42% e 58%, todas as partidas acabam).

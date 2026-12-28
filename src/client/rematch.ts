@@ -1,7 +1,7 @@
 // Whether there will be another match against the same opponent, told by the server or, when
 // the opponent is the computer, played out as people do: some ask, some take a moment, some leave.
 
-import data from '../../data/progress.json' with { type: 'json' };
+import { asked, unasked } from '../net/rematch';
 
 /** Nobody has asked; I have; they have; they are gone; it begins. */
 export type RematchState = 'open' | 'asked' | 'wanted' | 'alone' | 'on';
@@ -15,15 +15,12 @@ export interface Rematch {
   update(dt: number): void;
 }
 
-const D = data.rematch;
 /** `played` true when the other side is to be played here. */
 export function createRematch(played: boolean, rng: () => number = Math.random): Rematch {
-  let state: RematchState = 'open', answer = Infinity;
-  const between = ([a, b]: number[]): number => a + rng() * (b - a), kind = rng();
-  let asks = played && kind < D.asks_first ? between(D.asks_after) : Infinity, leaves = played && kind >= 1 - D.leaves ? between(D.leaves_after) : Infinity;
+  let state: RematchState = 'open', answer = Infinity, { asks, leaves } = played ? unasked(rng) : { asks: Infinity, leaves: Infinity };
   return {
     get state() { return state; },
-    ask() { if (state === 'wanted') state = 'on'; else if (state === 'open') { state = 'asked'; if (played) { if (rng() < D.refuses) leaves = between(D.answer); else { answer = between(D.answer); leaves = Infinity; } } } },
+    ask() { if (state === 'wanted') state = 'on'; else if (state === 'open') { state = 'asked'; if (played) ({ agrees: answer, leaves } = asked(rng)); } },
     hear(what) { if (state === 'on') return; if (what === 'alone') state = 'alone'; else state = state === 'asked' ? 'on' : 'wanted'; },
     update(dt) {
       answer -= dt; asks -= dt; leaves -= dt;

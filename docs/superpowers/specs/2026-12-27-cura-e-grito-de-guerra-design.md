@@ -170,7 +170,7 @@ Usa as mesmas ordens e sabe o mesmo que um jogador (`PlayerView`).
   quem chega a meio ou volta a ligar-se vê o sinal.
 - Acontecimento novo `cry`, com o jogador e o sítio (a tropa dele mais próxima do meio das suas
   tropas), que segue a regra de vista dos outros acontecimentos. Serve só para som e efeito.
-- Mudam as mensagens (ordem, motivo, acontecimento, campos do jogador): `PROTOCOL` sobe de 7 para 8.
+- Mudam as mensagens (ordem, motivo, acontecimento, campos do jogador): `PROTOCOL` sobe de 7 para 8 (9 depois de juntar a classificação).
   O servidor valida a ordem como as outras.
 
 ### 4.3 Números (em `data/game_balance.json`; `rules` sobe de 6 para 7)
@@ -201,7 +201,7 @@ Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `test
   de cura.
 - `npm run sim` **não** se corre sem ordem do dono [D]. Quando correr, olha-se para: duração das
   partidas (não pode crescer além dos limites de hoje), partidas por acabar, equilíbrio entre planos
-  e entre civilizações. A simulação das regras da versão 6 também está por correr.
+  e entre civilizações. Foi corrida a 2026-12-28 (secção 6).
 
 ## 6. Limites conhecidos e riscos
 - A cura favorece quem defende. O travão é o "sem inimigos a 9 casas"; se as partidas ficarem mais
@@ -209,8 +209,8 @@ Testes primeiro, em `tests/unit/sim`, `tests/unit/bot`, `tests/unit/net` e `test
 - O Grito vale para todas as tropas, mesmo as que ficaram em casa: é a regra mais simples de explicar.
 - Gravações de partidas das regras antigas deixam de se poder rever, como em qualquer subida de `rules`.
 - Os níveis do computador podem precisar de novo acerto, porque quatro deles ganham uma arma.
-- `npm run sim` **não** foi corrido para as regras 6 nem 7: está em falta antes de publicar, e todos os
-  números novos são provisórios.
+- A simulação de equilíbrio passou a 2026-12-28: `production/qa/sim-depois-cura-e-grito.txt`. As partidas de quatro ficaram
+  mais longas (mediana de 14,8 para 17,5 minutos) e, com três, o segundo lugar só ganha 23% das vezes.
 - Quando o "Recuar" está escondido, fica um espaço vazio entre o "Grito" e o "Todos".
 - Sobre um exército muito junto, os galões amontoam-se.
 - Se um edifício inimigo acabado, ou uma tropa inimiga parada a 8 ou 9 casas, travar a cura do

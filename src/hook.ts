@@ -14,6 +14,8 @@
 // starts after the page loads (Phaser, PixiJS) sets it then, and until then window.game is the
 // canvas (an element's id is a window property), so a check waits for window.game.step.
 
+import type { Standing, ToPage } from './net/protocol';
+
 /** The hook the checks call, as window.game. */
 export interface GameHook {
   readonly scene: string;
@@ -30,6 +32,12 @@ export interface GameHook {
   readonly drawn?: { calls: number; triangles: number };
   /** The point of the map in the middle of the screen. */
   readonly camera?: { x: number; y: number };
+  /** Whether the match on the screen runs on the server. */
+  readonly online?: boolean;
+  /** How the player stands in the league, as last told; null when never told, or not known. */
+  readonly rank?: Standing | null;
+  /** What the match being played, or just over, did to that. */
+  readonly lastRated?: Extract<ToPage, { t: 'rated' }> | null;
   /** Where a point of the map is on the screen, in CSS pixels. */
   toScreen?(at: { x: number; y: number }): { x: number; y: number };
 }
