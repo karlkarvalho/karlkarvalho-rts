@@ -272,3 +272,28 @@ partir `sound.ts` se crescer demais (por exemplo, um ficheiro para "o que soa a 
 - Um exército inimigo fora da vista não se ouve, de propósito.
 - **Modelos:** trocar o cavalo, o aríete e a catapulta por modelos CC0 fica para um projeto à parte, quando
   o limite de desenho tiver folga.
+
+## Emendado depois de construído (2026-12-27)
+
+O que ficou diferente do que está escrito acima.
+
+**Som**
+- Os dois ficheiros de som somam 743 161 bytes (cerca de 726 KB, o limite é 1 MB): `effects.m4a` 339 537 e
+  `instruments.m4a` 403 624.
+- O relincho (`neigh`) ficou de fora: não há gravação com fonte aprovada. O código pede-o na morte de um
+  cavaleiro e na carga, e nesses momentos fica calado.
+- As gravações foram escolhidas por medição, sem serem ouvidas. O dono ouviu depois o jogo, a 2026-12-27, e
+  aceitou o som como está.
+- Para `thunk`, `ram` e `shout` usaram-se fontes sem conta, que estão em `assets/provenance.yaml`. O `shout`
+  são duas vozes sobrepostas em cada gravação, e não uma multidão.
+- Vozes, cascos, passos, fogo e o grito não têm som feito em código no seu lugar: sem a gravação ficam
+  calados.
+
+**Efeitos**
+- Os arqueiros montados nunca fazem carga: disparam, e a carga é o primeiro golpe.
+- O caminho de um cavaleiro só conta para a carga se não tiver estado parado mais de 1 s (`charge.still`).
+- Depois das primeiras imagens, o pó da marcha e o da carga ficaram maiores (e o da marcha dura mais). Os
+  valores estão em `data/sound_feel.json`. O pó da marcha continua discreto: não se nota de relance.
+
+**Vibração**
+- No iPhone não faz nada: o Safari não a permite, e o botão não aparece.
