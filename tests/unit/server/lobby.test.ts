@@ -253,9 +253,20 @@ describe('the search, by the server alone', () => {
     const far = table([15, 16], [rec(), rec({ points: 1400 })]); seek(far.f[0]); seek(far.f[1]); expect(until(far.l, far.f[0])).toBe(15); expect(foe(far.f[0]).name).toBe('Amigo1');
     const { l, f } = table([13, 14, 14], [rec(), rec({ points: 1100 }), rec({ points: 1050 })]); for (const x of f) seek(x); expect(until(l, f[0])).toBe(13); expect(foe(f[0]).name).toBe('Amigo2'); expect(f[1].last('go')).toBeUndefined();
   });
-  it('gives the first match ever to the weakest of the cast, even with somebody waiting', () => {
-    const { l, book, f: [a, b] } = table([12, 12], [null, rec()]); seek(a); seek(b); wait(l, 19 * SECOND);
-    expect(member(book, foe(a).name)!.level).toBe(0); expect(member(book, foe(b).name)).toBeDefined(); expect(a.last('go')!.players[a.last('go')!.me].league).toBe('bronze');
+  it('brings two people together even in the first match ever of one, or of both', () => {
+    for (const recs of [[null, rec()], [rec(), null], [null, null]]) {
+      const { l, f: [a, b] } = table([12, 12], recs); seek(a); wait(l, 3 * SECOND); seek(b); wait(l, 19 * SECOND);
+      expect(foe(a).name).toBe('Amigo1'); expect(foe(b).name).toBe('Amigo0'); expect(l.size.matches).toBe(1);
+    }
+  });
+  it('gives the first match ever to the weakest of the cast when nobody else is looking', () => {
+    const { l, book, f: [a] } = table([12], [null]); seek(a); wait(l, 19 * SECOND);
+    expect(member(book, foe(a).name)!.level).toBe(0); expect(a.last('go')!.players[a.last('go')!.me].league).toBe('bronze');
+  });
+  it('gives somebody else of the cast in every match, even to whoever has no record', () => {
+    const { l, f: [a] } = table([], [undefined]), met: string[] = [];
+    for (let i = 0; i < 12; i++) { seek(a); wait(l, 19 * SECOND); met.push(foe(a).name); a.say({ t: 'leave' }); wait(l, 1); }
+    expect(new Set(met).size).toBe(12);
   });
   it('shows a league for a person still to be placed, as for anyone', () => {
     const { l, f: [a, b] } = table([], [rec(), rec({ counted: 2, points: 1060 })]); expect(b.last('hi')!.rank!.league).toBeNull(); meet(l, a, b); expect(foe(a).league).toBe('silver'); expect(foe(b).league).toBe('bronze');
@@ -300,7 +311,7 @@ describe('the search, by the server alone', () => {
     for (const x of [again, b]) x.say({ t: 'loaded' }); wait(l, 19 * SECOND); expect(b.last('s')!.d.end).toBeUndefined(); expect(again.heard.filter(m => m.t === 'go')).toHaveLength(1);
   });
   it('says no when the server is full, and leaves them with no match', () => {
-    const n = online.duels + 1, { l, f } = table([], Array.from({ length: n }, () => null)); for (const x of f) seek(x); wait(l, 19 * SECOND);
+    const n = online.duels * 2 + 1, { l, f } = table([], Array.from({ length: n }, () => null)); for (const x of f) seek(x); wait(l, 19 * SECOND);
     const out = f.filter(x => !x.last('go')); expect(l.size.matches).toBe(online.duels); expect(out).toHaveLength(1); expect(out[0].heard.filter(m => m.t === 'no')).toEqual([{ t: 'no', why: 'busy', back: false }]);
     f.find(x => x.last('go'))!.say({ t: 'leave' }); wait(l, 19 * SECOND); expect(out[0].last('go')).toBeUndefined();
   });
@@ -310,7 +321,7 @@ describe('the search, by the server alone', () => {
     const full = lobby(), all = Array.from({ length: online.matches + 1 }, (_, n) => friends(full, n)[0]);
     expect(full.size.matches).toBe(online.matches); expect(all.at(-1)!.last('go')).toBeUndefined(); expect(all.at(-1)!.last('no')).toMatchObject({ why: 'busy', back: true });
     // Three quarters of the room are taken by friends: a quarter is left for Jogar, and then nothing for anybody.
-    const rooms = online.matches * 3 / 4, left = online.duels / 4, { l, f } = table([], Array.from({ length: left + 1 }, () => null));
+    const rooms = online.matches * 3 / 4, left = online.duels / 4, { l, f } = table([], Array.from({ length: left * 2 + 1 }, () => null));
     for (let n = 0; n < rooms; n++) friends(l, n);
     for (const x of f) seek(x); wait(l, 19 * SECOND); expect(l.size.matches).toBe(rooms + left); const out = f.filter(x => !x.last('go')); expect(out).toHaveLength(1); expect(out[0].last('no')!.why).toBe('busy');
     expect(friends(l, rooms)[0].last('no')!.why).toBe('busy');
@@ -318,9 +329,9 @@ describe('the search, by the server alone', () => {
     f.find(x => x.last('go'))!.say({ t: 'leave' }); wait(l, 2); expect(friends(l, rooms + 1)[0].last('go')).toBeUndefined(); seek(out[0]); wait(l, 19 * SECOND); expect(out[0].last('go')).toBeDefined();
   });
   it('puts one of the cast in several matches at once', () => {
-    const { l, book, f } = table([], Array.from({ length: 11 }, () => null)); for (const x of f) seek(x); wait(l, 19 * SECOND);
+    const { l, book, f } = table([], Array.from({ length: 16 }, () => null)); for (const x of f) { seek(x); wait(l, 19 * SECOND); }
     expect(f.every(x => member(book, foe(x).name)!.level === 0)).toBe(true); expect(new Set(f.map(x => foe(x).name)).size).toBeLessThan(f.length);
-  });
+  }, 30000);
   it('shows the same league after a break, whatever the cast did meanwhile', () => {
     const { l, book, f: [a] } = table([11], [rec()]); seek(a); wait(l, 11 * SECOND); const before = a.last('go')!; member(book, foe(a).name)!.points = 3000;
     l.gone(a); expect(new Friend(l, a.token, 'Amigo0').last('go')).toEqual(before);

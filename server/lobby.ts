@@ -30,8 +30,8 @@ export interface Lobby {
   readonly size: { rooms: number; matches: number; people: number };
 }
 
-/** `since` and `until`: when the search they are in began, and when it has lasted enough. */
-interface Person { id: number; token: string; key: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number }
+/** `since` and `until`: when the search they are in began, and when it has lasted enough. `met`: whom of the cast they met last. */
+interface Person { id: number; token: string; key: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number; met: { id: string }[] }
 /** Two who have just played each other, and which of them want another. `wants` and `leaves`: when one of the cast will. */
 interface Rematch { two: [Person, Person | Stock]; want: Set<Person | Stock>; wants: number; leaves: number }
 /** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
@@ -223,16 +223,19 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     // Their page missed the start: it is told again, whole.
     if (p.playing) { rejoin(p); return; }
     part(p); p.looking = true; p.since = now; p.until = now + shortest + rng() * (longest - shortest);
-    if (!recordOf(p).counted) return;
     // Whoever would be served too soon to meet them waits longer, if they may: to no fixed moment, which would give a person away.
     const ripe = now + least;
-    for (const o of people.values()) if (o.looking && o !== p && recordOf(o).counted && o.until < ripe - SLACK && ripe <= o.since + longest + SLACK) o.until = ripe + rng() * Math.max(0, o.since + longest - ripe);
+    for (const o of people.values()) if (o.looking && o !== p && o.until < ripe - SLACK && ripe <= o.since + longest + SLACK) o.until = ripe + rng() * Math.max(0, o.since + longest - ripe);
   }
   /** The two in either order, so that a place says nothing of who waited, or for whom. */
   function pair(p: Person, o: Person | Stock, again = false): void {
     const two = [{ who: p, name: p.name }, isStock(o) ? { who: null, stock: o, name: o.name } : { who: o, name: o.name }];
     if (rng() < 0.5) two.reverse();
     begin(two.map((x, team) => ({ ...x, team })), 'free', null, again);
+  }
+  /** One of the cast they have not met lately. That is kept here too: whoever has no record would meet the same few again and again. */
+  function stranger(p: Person, me: ReturnType<typeof recordOf>): Stock {
+    const m = pick(book.cast, { ...me, met: [...me.met, ...p.met] }, rng); p.met = [...p.met, { id: m.id }].slice(-ranking.cast.unlike); return m;
   }
   /**
    * At the end of each wait, brings whoever waited together with the nearest in points of those who have waited long
@@ -243,9 +246,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     for (const p of all) {
       if (!p.looking || now < p.until - SLACK) continue; // someone before them took them, or it is not time yet
       const me = recordOf(p), gap = (o: Person): number => Math.abs(recordOf(o).points - me.points);
-      // Nobody's first match ever is against a person.
-      const others = me.counted ? all.filter(o => o !== p && o.looking && recordOf(o).counted && now - o.since >= least - SLACK) : [];
-      pair(p, others.sort((a, b) => gap(a) - gap(b))[0] ?? pick(book.cast, me, rng));
+      const others = all.filter(o => o !== p && o.looking && now - o.since >= least - SLACK);
+      pair(p, others.sort((a, b) => gap(a) - gap(b))[0] ?? stranger(p, me));
     }
   }
 
@@ -261,7 +263,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (!p) {
       if (!name) { line.send({ t: 'no', why: 'name', back: false }); return; }
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
-      people.set(m.token, p = { id: ids++, token: m.token, key: key ?? m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, since: 0, until: 0, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9 });
+      people.set(m.token, p = { id: ids++, token: m.token, key: key ?? m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, since: 0, until: 0, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9, met: [] });
     }
     // A page that was looking says so again: another one of theirs is not dragged into its search.
     if (p.line) { const old = p.line; lines.delete(old); p.line = null; p.looking = false; old.send({ t: 'moved' }); old.close(); }

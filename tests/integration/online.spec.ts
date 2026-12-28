@@ -34,7 +34,7 @@ const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name,
 const scene = (p: Page): Promise<string> => p.evaluate(() => window.game!.scene);
 const view = (p: Page): Promise<{ tick: number; me: number; alive: boolean; units: number; size: number; result: PlayerView['result']; others: number }> => p.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, me: v.me.id, alive: v.me.alive, units: v.units.filter(u => u.owner === v.me.id).length, size: v.size, result: v.result, others: v.others.length }; });
 const inMatch = async (...all: Page[]): Promise<void> => { for (const p of all) { await expect.poll(() => scene(p), { timeout: 40_000 }).toBe('match'); await expect.poll(async () => (await view(p)).tick, { timeout: 40_000 }).toBeGreaterThan(3); } };
-/** Somebody who has played before, as nobody's first match is against a person: one match, given up at once without a page. */
+/** Somebody who has played before: one match, given up at once without a page. */
 async function played(name: string): Promise<string> {
   const token = randomBytes(16).toString('hex'), line = new WebSocket(`${home.replace('http', 'ws')}jogo`, { origin: home.slice(0, -1) }), say = (m: ToServer): void => line.send(JSON.stringify(m));
   await new Promise<void>((done, fail) => {
@@ -181,10 +181,10 @@ test('an order shows its effect at once, and stays', async ({ browser }) => {
   await a.waitForTimeout(700); expect(await queue()).toBe(1);
 });
 
-test('Jogar brings two people together when both are looking', async ({ browser }) => {
+test('Jogar brings two people together when both are looking, even in the first match of each', async ({ browser }) => {
   test.setTimeout(90_000);
-  const [a, b] = await regulars(browser); await strangers(a, b);
-  for (const s of await Promise.all([a, b].map(found))) { expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13); } // no sooner than the computer would be found
+  const [a, b] = await Promise.all(['Rita', 'Bruno'].map(n => phone(browser, n))); for (const p of [a, b]) await expect(button(p, 'Classificação')).toBeVisible(); await strangers(a, b);
+  for (const s of await Promise.all([a, b].map(found))) { expect(s).toBeGreaterThanOrEqual(9.5); expect(s).toBeLessThan(20); } // no sooner than the computer would be found
   await expect(a.locator('.versus .theirs')).toHaveText('Bruno'); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
   await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Desforra')).toBeVisible();
 });
@@ -205,7 +205,7 @@ test('two strangers can have a rematch, and are told when the other is gone', as
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await expect(button(a, 'Classificação')).toBeVisible(); // nothing is known of them yet
-  await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13);
+  await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThanOrEqual(9.5); expect(s).toBeLessThan(20);
   await expect(a.locator('.foe-sign')).toHaveAttribute('aria-label', /^(Ferro|Bronze|Prata|Ouro|Diamante|Lenda)$/); await a.screenshot({ path: `${SHOTS}/liga-encontro.png` });
   await inMatch(a); expect((await view(a)).others).toBe(1); expect(await league(a)).toMatchObject({ online: true, rank: { points: 1000, league: null, left: 5 }, lastRated: null });
   await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');

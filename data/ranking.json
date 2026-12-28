@@ -3,6 +3,6 @@
   "leagues": [{ "id": "iron", "from": 0 }, { "id": "bronze", "from": 900 }, { "id": "silver", "from": 1050 }, { "id": "gold", "from": 1200 }, { "id": "diamond", "from": 1350 }, { "id": "legend", "from": 1500 }],
   "short": 120, "sameADay": 3, "remember": 10, "away": 180,
   "queue": { "least": 10 },
-  "cast": { "size": 200, "seed": 1927, "home": [750, 900, 1050, 1200, 1350, 1500], "spread": 60, "drift": 12, "pull": 0.15, "nearest": 5, "loads": { "first": [2.4, 4.5], "rematch": [0.3, 1.5] } },
+  "cast": { "size": 600, "seed": 1927, "home": [750, 900, 1050, 1200, 1350, 1500], "spread": 60, "drift": 12, "pull": 0.15, "nearest": 40, "unlike": 30, "loads": { "first": [2.4, 4.5], "rematch": [0.3, 1.5] } },
   "table": { "top": 10, "around": 2, "fresh": 60 }, "forgetAfterDays": 180
 }
