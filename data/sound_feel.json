@@ -12,6 +12,9 @@
   "march_dust": { "least": 3, "apart": 2, "most": 40, "speck": { "up": 0.08, "size": 0.15, "life": 1.1, "fall": 0.3, "grow": 1.5, "speed": 0.4 } },
   "calls": { "attack": [57, 62, 65], "retreat": [65, 57], "gap": 0.2, "note": 0.2, "volume": 0.13, "last": { "attack": 0.35, "retreat": 0.6 }, "drum": { "beats": 3, "gap": 0.2, "volume": 0.6 }, "ring": { "size": 3, "life": 0.8, "gap": 0.25 } },
   "war_cry": { "more": [{ "after": 0.09, "volume": 0.8, "rate": 0.86 }, { "after": 0.2, "volume": 0.6, "rate": 1.12 }], "drum": { "beats": 2, "gap": 0.18, "volume": 0.7 }, "hush": 2.5, "wave": { "seconds": 0.7, "size": 2.2 }, "embers": { "up": 0.15, "most": 150, "first": 4, "speck": { "wide": 0.35, "speed": 0.25, "rise": 2.1, "size": 0.12, "life": 0.9, "fall": -0.4 } } },
+  "flinch": { "seconds": 0.2, "every": 0.5, "far": 0.17 },
+  "answer": { "every": 1.5, "after": 0.12, "volume": { "foot": 0.45, "bow": 0.5, "horse": 0.55, "siege": 0.45 } },
+  "cheer": { "after": 1.1, "volume": 0.9, "jump": 0.26, "beat": 0.55 },
   "buzz": { "alarm": [60], "collapse": [40, 60, 40], "end": [120] },
   "flight": { "arrow": 13, "stone": 9, "thunk": 0.4 }
 }

@@ -47,7 +47,7 @@ function listening() {
 const ear = { x: 20, y: 20 };
 const nobody = { tick: 0, units: [], me: { id: 0 } } as unknown as PlayerView;
 const event = (t: GameEvent['t'], kind: UnitKind, more: Partial<GameEvent> = {}): GameEvent => ({ t, kind, at: { ...ear }, player: 1, ...more });
-const NEW: Sound[] = ['bow', 'thunk', 'launch', 'ram', 'grunt', 'cry', 'neigh', 'wreck', 'shout', 'hoof', 'step', 'creak', 'fire', 'attackCall', 'retreatCall', 'warCry'];
+const NEW: Sound[] = ['bow', 'thunk', 'launch', 'ram', 'grunt', 'cry', 'neigh', 'wreck', 'shout', 'hoof', 'step', 'creak', 'fire', 'attackCall', 'retreatCall', 'warCry', 'answerFoot', 'answerBow', 'answerHorse', 'answerSiege'];
 
 describe('the sounds of a battle', () => {
   it('give the ram a blow of its own, deep even before the recordings arrive', () => {

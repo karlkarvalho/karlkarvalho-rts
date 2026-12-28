@@ -1,8 +1,18 @@
 # Três Eras: Vila viva
 
-Estado: **por aprovar** · 2026-12-28. Completa `2026-12-26-rts-mobile-pwa-design.md`.
+Estado: **aprovado** [D] · 2026-12-28. Completa `2026-12-26-rts-mobile-pwa-design.md`.
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta nossa, que pode ser corrigida.
+
+## Emendado depois de construído
+
+1. **Chão** [P]: cada edifício tem um chão seu, de terra batida na Aldeia e de pedra a partir da Feudal.
+   É o que mais distingue as duas eras.
+2. **Estandarte** [P]: fica no canto da frente; onde já há bandeira, passa para o canto da esquerda.
+3. **Ao longe ou em multidão** [P]: ficam o chão e o estandarte; o resto não se desenha.
+4. **Festa** [P]: o movimento que vinha no pacote mal se via num telemóvel. As tropas levantam os braços e
+   a arma e dão saltos (sem saltos para quem pediu menos movimento), viradas para o jogador.
+5. **Som novo** [P]: só o arco a esticar, de um pacote CC0 que o jogo já usava.
 
 ## 1. Para quê
 

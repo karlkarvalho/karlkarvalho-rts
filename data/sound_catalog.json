@@ -12,6 +12,7 @@
     "bell": { "seconds": 1.1, "level": 1, "files": ["kenney-impact/impactBell_heavy_000.ogg", "kenney-impact/impactBell_heavy_001.ogg"] },
     "coins": { "seconds": 0.9, "level": 1, "files": ["kenney-rpg/handleCoins.ogg", "kenney-rpg/handleCoins2.ogg"] },
     "bow": { "seconds": 0.35, "level": 1, "files": [{ "file": "weapon-textures/English Longbow Shoot.wav", "from": 1.262 }, { "file": "weapon-textures/Scythian Recurve Shoot.wav", "from": 0.215 }, { "file": "weapon-textures/Scythian Recurve Shoot.wav", "from": 3.405 }] },
+    "draw": { "seconds": 0.5, "level": 1, "files": ["weapon-textures/English Longbow Draw.wav", "weapon-textures/Scythian Recurve Draw.wav"] },
     "thunk": { "seconds": 0.25, "level": 1, "files": ["sfx-2/wood_hit_01.ogg", "sfx-2/wood_hit_02.ogg", "sfx-2/wood_hit_03.ogg"] },
     "launch": { "seconds": 0.9, "level": 1, "files": [{ "file": "wobble/qubodup-wobble/qubodup-wobble2.wav", "from": 0.135, "mix": "swishes/swishes/swish-7.wav", "mixAt": 0.2 }, { "file": "wobble/qubodup-wobble/qubodup-wobble2.wav", "from": 0.135, "mix": "swishes/swishes/swish-9.wav", "mixAt": 0.2 }] },
     "ram": { "seconds": 0.6, "level": 1, "files": [{ "file": "bang-sfx/bang_03.ogg", "mix": "sfx-2/wood_hit_01.ogg", "mixAt": 0.045 }, { "file": "bang-sfx/bang_10.ogg", "from": 0.06, "mix": "sfx-2/wood_hit_02.ogg", "mixAt": 0 }, { "file": "bang-sfx/bang_07.ogg", "mix": "sfx-2/wood_02.ogg", "mixAt": 0.01 }] },

@@ -16,6 +16,7 @@ export const PARTS = { axe: 1, pick: 2, hammer: 3, hoe: 4, food: 5, wood: 6, gol
 /** Those on horseback. */
 export const MOUNTED: ReadonlySet<string> = new Set<UnitKind>(['knight', 'paladin', 'horseArcher']);
 
+type Vec3 = readonly [number, number, number];
 /** Everything the scene draws with. */
 export interface Assets {
   units: Record<UnitKind, Figure>;
@@ -23,6 +24,8 @@ export interface Assets {
   heights: Record<UnitKind, number>;
   buildings: Record<BuildingKind, THREE.BufferGeometry>;
   prop(name: string): THREE.BufferGeometry;
+  /** The mill without its sails, the sails round their own middle, and where that middle is. */
+  mill: { body: THREE.BufferGeometry; sails: THREE.BufferGeometry; hub: Vec3 };
   cart: THREE.BufferGeometry; chest: THREE.BufferGeometry; bush: THREE.BufferGeometry; mine: THREE.BufferGeometry;
   tree(theme: GameState['theme'], which: 0 | 1): THREE.BufferGeometry;
 }
@@ -167,7 +170,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   onProgress(1);
   return {
     units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2, crossbow: 1.2, berserker: 1.35, paladin: 1.8, horseArcher: 1.75 },
-    buildings, prop, cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
+    buildings, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
       let g = seasons.get(k);
@@ -177,13 +180,41 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   };
 }
 
-const LOOPS = new Set(['idle', 'walk', 'run', 'chop', 'mine', 'build', 'farm', 'pick', 'sit']);
+/** The pack's mill in two parts, so that its sails can turn. */
+function mill(whole: THREE.Object3D): Assets['mill'] {
+  whole.updateMatrixWorld(true);
+  let fan: THREE.Object3D | null = null; whole.traverse(o => { if (/fan/.test(o.name)) fan ??= o; });
+  if (!fan) throw new Error('The mill in town.glb has no sails');
+  const found: THREE.Object3D = fan, hub = found.getWorldPosition(new THREE.Vector3()), sails = fuse(found); found.removeFromParent();
+  return { body: fuse(whole), sails, hub: [hub.x, hub.y, hub.z] };
+}
+
+const LOOPS = new Set(['idle', 'walk', 'run', 'chop', 'mine', 'build', 'farm', 'pick', 'sit', 'cheer']);
 function movesOf(root: THREE.Object3D, clips: THREE.AnimationClip[], names: readonly string[]): Record<string, Move> {
   return Object.fromEntries(names.map(n => {
     const c = clips.find(x => x.name === n);
     if (!c) throw new Error(`No animation named ${n}`);
-    return [n, clipMove(root, c, LOOPS.has(n))];
+    const move = clipMove(root, c, LOOPS.has(n));
+    return [n, n === 'cheer' ? armsUp(root, move) : move];
   }));
+}
+/** The pack's cheer is lost on a phone: this one throws both arms up, one after the other, and the weapon with them. */
+function armsUp(root: THREE.Object3D, move: Move): Move {
+  const from = new THREE.Vector3(), to = new THREE.Vector3(), turn = new THREE.Quaternion(), was = new THREE.Quaternion(), over = new THREE.Quaternion();
+  /** Points a bone at the next one this way; without a next one, what it holds. */
+  const aim = (bone: string, next: string | null, x: number, y: number): void => {
+    const b = root.getObjectByName(bone), n = next === null ? null : root.getObjectByName(next); if (!b?.parent || n === undefined) throw new Error(`No arm bone named ${bone}`);
+    root.updateMatrixWorld(true); b.getWorldQuaternion(was);
+    if (n) { b.getWorldPosition(from); n.getWorldPosition(to); to.sub(from).normalize(); } else to.set(0, 1, 0).applyQuaternion(was);
+    b.parent.getWorldQuaternion(over);
+    // Turned in the body's own directions, whichever way it faces.
+    const face = root.getWorldQuaternion(new THREE.Quaternion());
+    turn.setFromUnitVectors(to, new THREE.Vector3(x, y, 0.15).normalize().applyQuaternion(face)); b.quaternion.copy(over.invert().multiply(turn).multiply(was));
+  };
+  return { ...move, pose(t) {
+    move.pose(t); const beat = t / move.seconds * Math.PI * 2 * Math.max(1, Math.round(move.seconds / 0.7));
+    for (const [side, x, k] of [['l', 1, 0], ['r', -1, Math.PI]] as const) { const out = 0.75 + 0.3 * Math.sin(beat + k); aim(`upperarm${side}`, `lowerarm${side}`, x * out, 1); aim(`lowerarm${side}`, `wrist${side}`, x * out * 0.4, 1); if (side === 'r') aim('handslotr', null, x * out * 0.3, 1); }
+  } };
 }
 /** The northerner, in a cloak and a belt of his player's colour: his own clothes are all fur. */
 function berserk(g: GLTF): Figure {
@@ -192,7 +223,7 @@ function berserk(g: GLTF): Figure {
   root.getObjectByName('hips')!.add(shape(box(0.4, 0.55, 0.07), cloth, 0, -0.12, 0.42));
   return figureOf({ scene: root, animations: g.animations });
 }
-function figureOf(g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): Figure { const root = clone(g.scene); return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death'])); }
+function figureOf(g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): Figure { const root = clone(g.scene); return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death', 'cheer'])); }
 
 function villagerFigure(g: GLTF, piece: (name: string, x?: number, z?: number, size?: number) => THREE.Object3D): Figure {
   const hand = g.scene.getObjectByName('handslotr')!, back = g.scene.getObjectByName('chest')!;
@@ -216,7 +247,7 @@ function spearman(g: GLTF): Figure {
   const root = clone(g.scene);
   root.getObjectByName('hold_sword')!.removeFromParent();
   root.getObjectByName('handslotr')!.add(shape(rod(0.05, 2.9), WOOD, 0, 0.5), shape(new THREE.ConeGeometry(0.13, 0.42, 4), IRON, 0, 2.1), shape(box(0.05, 0.3, 0.42), { color: '#fff', team: true }, 0, 1.65, 0.22));
-  return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death']));
+  return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death', 'cheer']));
 }
 
 /** A soldier on a horse of plain shapes: sitting still from the waist down, the arms his own. `armour` dresses the horse for war. */
@@ -230,7 +261,7 @@ function rider(g: GLTF, { hide: HIDE, mane: MANE, strike, armour = false }: { hi
   if (armour) body.add(shape(skirt(0.56, 0.47, 0.85), { color: '#fff', team: true }, 0, 1.14, 0), shape(skirt(0.575, 0.565, 0.1), GOLD, 0, 0.7, 0));
   const root = group('knight', body, ...legs); root.scale.setScalar(S);
   const lower = (b: string): boolean => /hips|leg|foot|toes|root/.test(b), clip = (n: string): THREE.AnimationClip => g.animations.find(c => c.name === n)!;
-  const sit = clipMove(rider, clip('sit'), true, lower), still = clipMove(rider, clip('idle'), true, b => !lower(b)), slash = clipMove(rider, clip(strike), false, b => !lower(b));
+  const sit = clipMove(rider, clip('sit'), true, lower), still = clipMove(rider, clip('idle'), true, b => !lower(b)), slash = clipMove(rider, clip(strike), false, b => !lower(b)), joy = armsUp(rider, clipMove(rider, clip('cheer'), true, b => !lower(b)));
   const move = (seconds: number, loop: boolean, gait: number, upper: Move, extra?: (f: number) => void): Move => ({
     seconds, loop, pose(t) {
       // Both of the rider's halves at once: one mixer would undo the other, so the legs come last.
@@ -245,7 +276,7 @@ function rider(g: GLTF, { hide: HIDE, mane: MANE, strike, armour = false }: { hi
     },
   });
   return bake(root, {
-    idle: move(1.6, true, 0, still), walk: move(0.55, true, 0.75, still), attack: move(slash.seconds, false, 0.1, slash),
+    idle: move(1.6, true, 0, still), walk: move(0.55, true, 0.75, still), attack: move(slash.seconds, false, 0.1, slash), cheer: move(joy.seconds, true, 0, joy),
     death: move(0.9, false, 0.2, still, f => { const e = f * f; root.rotation.z = e * 1.45; root.position.y = e * 0.5; }),
   });
 }

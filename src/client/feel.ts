@@ -4,7 +4,7 @@
 import feel from '../../data/sound_feel.json';
 import { balance, TICK } from '../sim/balance';
 import { attacking } from '../sim/commands';
-import type { BuildingKind, EntityId, GameEvent, Unit, UnitKind, Vec } from '../sim/types';
+import type { BuildingKind, EntityId, GameEvent, PlayerId, Result, Unit, UnitKind, Vec } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
 const RIDERS = new Set<UnitKind>(['knight', 'paladin', 'horseArcher']); // MOUNTED in ./assets would bring three.js along
@@ -142,3 +142,26 @@ export function rallySeen(v: PlayerView): Vec {
 export function cryers(v: PlayerView): Set<number> {
   const all = new Set<number>(v.others.filter(o => o.crying).map(o => o.id)); if (v.me.cry.left > 0) all.add(v.me.id); return all;
 }
+
+/** How far a struck body gives way, 0 to 1 and back, so many seconds after the blow. */
+export function flinch(after: number): number {
+  const t = after / feel.flinch.seconds;
+  return t > 0 && t < 1 ? Math.sin(Math.sqrt(t) * Math.PI) : 0;
+}
+/** Whether a blow moves this kind at all: engines are too heavy. */
+export function flinches(kind: UnitKind): boolean { return !ENGINES.has(kind); }
+
+/** What the troops sent somewhere answer with. */
+export type Answer = 'foot' | 'bow' | 'horse' | 'siege';
+/** Who answers an order: the sort there is most of; null when no troops were sent. */
+export function answerOf(sent: readonly { kind: UnitKind }[]): Answer | null {
+  const many: Record<Answer, number> = { foot: 0, bow: 0, horse: 0, siege: 0 };
+  for (const { kind } of sent) if (kind !== 'villager') many[ENGINES.has(kind) ? 'siege' : RIDERS.has(kind) ? 'horse' : balance.units[kind].arrow ? 'bow' : 'foot']++;
+  const most = (Object.keys(many) as Answer[]).reduce((a, b) => many[b] > many[a] ? b : a);
+  return many[most] ? most : null;
+}
+
+/** How high whoever cheers has jumped, in tiles, `t` seconds in. */
+export function leap(t: number): number { return Math.abs(Math.sin(t / feel.cheer.beat * Math.PI)) * feel.cheer.jump; }
+/** Whether a player's people cheer: the match is over, and it was won by their side. */
+export function cheers(result: Result | null, player: PlayerId): boolean { return !!result?.winners.includes(player); }

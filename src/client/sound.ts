@@ -26,7 +26,7 @@ const UNCOUNTED = new Set<Sound>(['attackCall', 'retreatCall', 'alarm', 'shout',
 const called = (midi: number): number => 440 * 2 ** ((midi - 57) / 12);
 
 /** One sound's name. */
-export type Sound = 'tap' | 'order' | 'hit' | 'bow' | 'thunk' | 'launch' | 'boulder' | 'ram' | 'grunt' | 'death' | 'cry' | 'neigh' | 'wreck' | 'shout' | 'hoof' | 'step' | 'creak' | 'fire' | 'attackCall' | 'retreatCall' | 'warCry' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
+export type Sound = 'tap' | 'order' | 'hit' | 'bow' | 'thunk' | 'launch' | 'boulder' | 'ram' | 'grunt' | 'death' | 'cry' | 'neigh' | 'wreck' | 'shout' | 'hoof' | 'step' | 'creak' | 'fire' | 'attackCall' | 'retreatCall' | 'warCry' | 'answerFoot' | 'answerBow' | 'answerHorse' | 'answerSiege' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
 /** The game's sounds. */
 export interface Sounds {
   readonly on: boolean;
@@ -103,6 +103,11 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
       const { more, drum } = feel.war_cry; real('shout', t, v); for (const m of more) real('shout', t + m.after, v * m.volume, m.rate);
       for (let i = 0; i < drum.beats; i++) recordings.play('drum', t + i * drum.gap, drum.volume * v, out);
     },
+    // What the troops answer an order with: low and short, so that it can be heard often.
+    answerFoot: (t, v) => real('grunt', t, v, 0.82),
+    answerBow: (t, v) => real('draw', t, v),
+    answerHorse: (t, v) => { const first = real('hoof', t, v); real('hoof', t + 0.13, v * 0.8); real('hoof', t + 0.3, v * 0.9); return first; },
+    answerSiege: (t, v) => real('creak', t, v, 1.15),
     death: (t, v) => { if (real('thud', t, v * 0.35, 0.85)) { real('fall', t + 0.12, v * 0.35, 0.9); return; } tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
     built: (t, v) => { if (real('hammer', t, v * 0.7)) { real('hammer', t + 0.16, v * 0.7); real('bell', t + 0.34, v * 0.3); return; } for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
     collapse: (t, v) => { if (real('creak', t, v * 0.7, 0.8)) for (const [k, name] of (['planks', 'thud', 'planks', 'pick', 'planks', 'planks'] as const).entries()) real(name, t + 0.12 + k * 0.13, v * (1 - k * 0.1), 0.72); noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },

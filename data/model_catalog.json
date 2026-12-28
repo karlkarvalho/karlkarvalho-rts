@@ -3,27 +3,27 @@
     "villager": {
       "file": "unit_villager", "from": "Ranger", "drop": ["Ranger_Quiver", "Ranger_Cape"], "team_hue": "blue",
       "hold": { "axe": { "model": "axe_1handed", "slot": "handslot.r" } },
-      "clips": { "idle": "Idle_A", "walk": "Walking_A", "run": "Running_A", "attack": "Melee_1H_Attack_Chop", "death": "Death_A", "chop": "Chopping", "mine": "Pickaxing", "build": "Hammering", "farm": "Digging", "pick": "Working_A" }
+      "clips": { "idle": "Idle_A", "walk": "Walking_A", "run": "Running_A", "attack": "Melee_1H_Attack_Chop", "death": "Death_A", "cheer": "Cheering", "chop": "Chopping", "mine": "Pickaxing", "build": "Hammering", "farm": "Digging", "pick": "Working_A" }
     },
     "archer": {
       "file": "unit_archer", "from": "Rogue_Hooded", "drop": [], "team_hue": "green",
       "hold": { "bow": { "model": "bow_withString", "slot": "handslot.l" } },
-      "clips": { "idle": "Idle_B", "walk": "Running_HoldingBow", "attack": "Ranged_Bow_Release", "death": "Death_A", "sit": "Sit_Chair_Idle", "aim": "Ranged_Bow_Aiming_Idle" }
+      "clips": { "idle": "Idle_B", "walk": "Running_HoldingBow", "attack": "Ranged_Bow_Release", "death": "Death_A", "cheer": "Cheering", "sit": "Sit_Chair_Idle", "aim": "Ranged_Bow_Aiming_Idle" }
     },
     "spearman": {
       "file": "unit_soldier", "from": "Knight", "drop": ["Knight_Head"], "team_hue": "red",
       "hold": { "shield": { "model": "shield_square_color", "slot": "handslot.l" }, "sword": { "model": "sword_1handed", "slot": "handslot.r" } },
-      "clips": { "idle": "Idle_A", "walk": "Running_A", "attack": "Melee_1H_Attack_Stab", "slash": "Melee_1H_Attack_Chop", "death": "Death_A", "sit": "Sit_Chair_Idle" }
+      "clips": { "idle": "Idle_A", "walk": "Running_A", "attack": "Melee_1H_Attack_Stab", "slash": "Melee_1H_Attack_Chop", "death": "Death_A", "cheer": "Cheering", "sit": "Sit_Chair_Idle" }
     },
     "crossbow": {
       "file": "unit_crossbow", "from": "Rogue", "drop": [], "team_hue": "green", "team_above": 1.15,
       "hold": { "crossbow": { "model": "crossbow_2handed", "slot": "handslot.r" } },
-      "clips": { "idle": "Ranged_2H_Aiming", "walk": "Running_HoldingRifle", "attack": "Ranged_2H_Shoot", "death": "Death_A" }
+      "clips": { "idle": "Ranged_2H_Aiming", "walk": "Running_HoldingRifle", "attack": "Ranged_2H_Shoot", "death": "Death_A", "cheer": "Cheering" }
     },
     "berserker": {
       "file": "unit_berserker", "from": "Barbarian", "drop": [], "team_hue": "blue", "team_above": 1.3,
       "hold": { "axe": { "model": "axe_2handed", "slot": "handslot.r" } },
-      "clips": { "idle": "Melee_2H_Idle", "walk": "Running_B", "attack": "Melee_2H_Attack_Chop", "death": "Death_A" }
+      "clips": { "idle": "Melee_2H_Idle", "walk": "Running_B", "attack": "Melee_2H_Attack_Chop", "death": "Death_A", "cheer": "Cheering" }
     }
   },
   "buildings": {
@@ -41,6 +41,6 @@
   "props": [
     "building_stage_A", "building_stage_B", "building_scaffolding", "building_destroyed",
     "building_tower_catapult", "projectile_catapult", "tree_single_A", "tree_single_B", "tree_single_A_cut", "rock_single_A", "rock_single_C", "rock_single_D", "rock_single_E",
-    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target"
+    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target", "building_well", "building_windmill"
   ]
 }

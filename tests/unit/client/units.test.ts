@@ -47,3 +47,29 @@ describe('the figures of a match', () => {
     expect(run(5, 10)).toMatchObject({ out: 15, copies: 15, shadow: true });
   });
 });
+
+describe('a body in the picture', () => {
+  const camera = createCamera({ size: 64, base: { x: 32, y: 32 }, width: 844, height: 390 }), at = camera.toGround(422, 195);
+  const stage = () => {
+    const root = new THREE.Group(), f = figure(), g = figure(); f.clips.cheer = { ...g.clips.idle, row: g.clips.death.row };
+    const units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, f])), heights: Object.fromEntries(UNIT_KINDS.map(k => [k, 1])) } as unknown as Assets, camera), meshes = root.children as THREE.InstancedMesh[];
+    const view = (hp: number, more: object = {}, kind = 'spearman') => ({ tick: 1, units: [{ id: 1, owner: 0, kind, pos: { ...at }, hp, order: { t: 'idle' }, cooldown: 0, carry: null }], nodes: [], buildings: [], me: { id: 0, cry: { left: 0, ready: 0 } }, others: [], result: null, ...more }) as unknown as PlayerView;
+    const m = new THREE.Matrix4(), mesh = () => meshes.find(x => x.count)!;
+    return { units, view, where: () => { mesh().getMatrixAt(0, m); return { x: m.elements[12], y: m.elements[14] }; }, cheering: () => { const at = mesh().geometry.getAttribute('aPose').getX(0), c = f.clips.cheer; return at >= c.row && at < c.row + c.rows; }, draw: (v: PlayerView, t: number) => units.draw(v, v, 0, t, () => true) };
+  };
+  it('gives way to a blow, away from who struck, while its ring stays where it truly is', () => {
+    const s = stage(); s.draw(s.view(50), 1); s.units.play([{ t: 'hit', at: { x: at.x - 1, y: at.y }, to: { ...at } }], 1.1); s.draw(s.view(40), 1.1);
+    const [seen] = s.draw(s.view(40), 1.15); expect(s.where().x).toBeGreaterThan(at.x + 0.1); expect(s.where().y).toBeCloseTo(at.y, 3); expect(seen.at).toEqual({ ...at });
+    s.draw(s.view(40), 1.4); expect(s.where().x).toBeCloseTo(at.x, 3);
+  });
+  it('gives way once to a hail of blows', () => {
+    const s = stage(); s.draw(s.view(100), 1); let turns = 0, up = false;
+    for (let i = 1; i <= 24; i++) { s.draw(s.view(100 - i), 1 + i * 0.02); const off = Math.hypot(s.where().x - at.x, s.where().y - at.y) > 0.05; if (off && !up) turns++; up = off; }
+    expect(turns).toBe(1);
+  });
+  it('stays put when it is an engine', () => { const s = stage(); s.draw(s.view(50, {}, 'ram'), 1); s.draw(s.view(40, {}, 'ram'), 1.1); s.draw(s.view(40, {}, 'ram'), 1.15); expect(s.where().x).toBeCloseTo(at.x, 3); });
+  it('cheers when its side has won, and only then', () => {
+    const won = stage(); won.draw(won.view(50, { result: { winners: [0], reason: 'resign' } }), 1); expect(won.cheering()).toBe(true);
+    const lost = stage(); lost.draw(lost.view(50, { result: { winners: [1], reason: 'conquest' } }), 1); expect(lost.cheering()).toBe(false);
+  });
+});
