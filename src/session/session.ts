@@ -1,3 +1,4 @@
+import type { Saying } from '../net/protocol';
 import type { Command, GameEvent, PlayerId, Reason } from '../sim/types';
 import type { PlayerView } from '../sim/vision';
 
@@ -18,6 +19,8 @@ export interface Session {
   alpha(): number;
   /** Everything that happened since the last call. */
   takeEvents(): GameEvent[];
+  /** The player said something, where whoever hears it is played here. */
+  told?(what: Saying): void;
   update(dt: number): void;
   pause(on: boolean): void;
   dispose(): void;

@@ -13,7 +13,8 @@ import type { PlayerView } from '../../sim/vision';
 import { PLAYER_COLORS } from '../scene/paint';
 import { T, why } from '../strings';
 import { button, el, icon, say } from './dom';
-import type { Saying } from '../../net/protocol';
+import { isFace, type Saying } from '../../net/protocol';
+import { face } from './faces';
 import online from '../../../data/online.json' with { type: 'json' };
 import { buildingPanel, buildMenu, type Menu, type MenuHost, talkMenu, trainMenu, villagerMenu } from './menus';
 import { createMinimap } from './minimap';
@@ -90,7 +91,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const { speak } = extras, partner = s.view().others.some(o => o.team === s.view().me.team);
   /** The server lets nobody speak again at once, so the button rests too. */
   const hush = (): void => { if (talkButton) { talkButton.disabled = true; setTimeout(() => { talkButton.disabled = false; }, HUSH); } };
-  const talkButton: HTMLButtonElement | null = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talk = talkMenu(host, partner, w => { speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }); hush(); })); }, icon('talk')) : null;
+  const talkButton: HTMLButtonElement | null = speak ? button('round menu-button', T.messages, () => { ui.clear(); panelOf = null; show(talk = talkMenu(host, partner, PLAYER_COLORS[s.me], w => { speak(w, w === 'help' ? (troubleLeft > 0 && trouble) || s.view().me.base : { ...cam.center }); hush(); })); }, icon('talk')) : null;
   const top = el('div', 'top', '', stock, age, el('span', 'gap'), talkButton, menuButton, corner), heard = el('div', 'heard'); heard.setAttribute('role', 'log');
 
   // Below: the economy under the left thumb, the army under the right.
@@ -113,7 +114,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const placing = el('div', 'placing panel', '', no, el('span', '', '', placeName, placeNote), yes); placing.hidden = true;
 
   const line = el('div', 'toast panel'); line.hidden = true; line.setAttribute('role', 'status');
-  let pin: Vec | null = null, pinLeft = 0; const words: { row: HTMLElement; left: number }[] = [];
+  let pin: Vec | null = null, pinLeft = 0; const words: { by: number; row: HTMLElement; left: number }[] = [];
   let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
   const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
   // What is going on on the map stays named, with the seconds it has left, and a touch goes there.
@@ -225,8 +226,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     },
     said(by, what, at) {
       const row = at ? button('word panel', `${names[by]}: ${T.say[what]}`, () => cam.centerOn(at)) : el('div', 'word panel');
-      const who = el('b', '', names[by] ?? ''); who.style.color = PLAYER_COLORS[by]; row.append(who, el('span', '', T.say[what]));
-      heard.append(row); words.push({ row, left: SPOKEN }); if (words.length > 3) words.shift()!.row.remove();
+      const who = el('b', '', names[by] ?? ''); who.style.color = PLAYER_COLORS[by]; if (isFace(what)) { const f = face(what, PLAYER_COLORS[by]); f.setAttribute('role', 'img'); f.setAttribute('aria-label', T.say[what]); f.removeAttribute('aria-hidden'); row.classList.add('felt'); row.append(who, f); } else row.append(who, el('span', '', T.say[what]));
+      // Only the last thing each has said, in the place of the one before: many in a row never cover the map.
+      const before = words.find(w => w.by === by); if (before) { before.row.replaceWith(row); before.row = row; before.left = SPOKEN; } else { heard.append(row); words.push({ by, row, left: SPOKEN }); }
       if (at) { pin = at; pinLeft = SPOKEN; }
     },
     hint(lesson) { if (lesson) hud.dataset.hint = lesson; else delete hud.dataset.hint; },

@@ -1,0 +1,29 @@
+# Chat com caras, e um adversário que conversa
+
+Pedido do dono: caras com emoções no chat, e um adversário do "Jogar" que manda, ou não, mensagens conforme o que se passa, como uma pessoa.
+Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
+
+## Caras
+- Oito [P]: contente, a rir, espantado, triste, zangado, confiante, assustado, aplauso. Pequenos guerreiros com elmo da cor de quem fala.
+- Desenhadas por nós em SVG [D], iguais em todos os telemóveis e sem licença de ninguém.
+- Numa fila por cima das frases, no painel Mensagens. Um toque envia. Valem em todas as partidas com chat, como as frases para todos.
+- O que se diz aparece numa linha pequena, junto do botão do chat [D]: só a última mensagem de cada um, para nunca tapar o mapa.
+- Mensagens novas entre página e servidor: `PROTOCOL` sobe para 10.
+
+## O adversário do "Jogar"
+- **Nada é garantido** [D]: nem "Boa sorte!" no início. Um jogador que faça várias partidas não pode encontrar um acontecimento que se repita sempre.
+- Em cada partida sorteia-se de novo [D]: se fala muito, pouco ou nada; a que momentos liga; de que frases e caras gosta; o tempo que demora.
+- **Falar ou calar também é sorte** [D]: decide-se em cada situação, e a própria probabilidade muda de partida para partida.
+- Momentos: início, perder um edifício, perder ou ganhar um combate, destruir um edifício, partir para o ataque, ouvir o Grito, um feito do outro,
+  um feito seu, estar quase a perder ou a ganhar, e ouvir uma mensagem.
+- **Quando o jogador lhe escreve** [D]: em cada partida sorteia-se se nunca responde, se responde uma vez e se cala, ou se responde algumas vezes.
+  Se responder, a escolha depende do que ouviu e de estar a ganhar ou a perder.
+- Responde cada vez menos a quem insiste. Nunca diz o mesmo duas vezes seguidas.
+- Só sabe o que a sua `PlayerView` mostra. Não fala depois do fim, porque uma pessoa também não pode.
+- Vive em `src/bot/talk.ts`, puro; usam-no o servidor e a página sem servidor. Números em `data/talk.json`. Não mexe nas ordens do jogo.
+- Calados: o desafio do dia, o Computador das salas e quem substitui uma pessoa que caiu.
+
+## Caminhos pensados
+- **Momentos com sorte e feitio por partida** (escolhido): barato, testável, sem padrão.
+- Guião fixo por situação: percebe-se em duas ou três partidas.
+- Texto livre escrito por um modelo de linguagem: caro, lento e difícil de controlar.

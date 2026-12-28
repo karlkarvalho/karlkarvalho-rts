@@ -6,7 +6,8 @@ import { roleOf, trainable } from '../../sim/civs';
 import { gatherTargets } from '../../sim/economy';
 import { type Building, BUILDING_KINDS, type BuildingKind, type Command, type Resource, RESOURCES, type Split, type UnitKind, UPGRADES, type Upgrade } from '../../sim/types';
 import type { Session } from '../../session/session';
-import { PLAN, type Saying, SAYINGS } from '../../net/protocol';
+import { FACES, isFace, PLAN, type Saying, SAYINGS } from '../../net/protocol';
+import { face } from './faces';
 import type { Pictures } from '../pictures';
 import { buildRefusal, refusal } from '../refusal';
 import { shiftOne } from '../sharing';
@@ -110,10 +111,11 @@ export function villagerMenu(h: MenuHost): Menu {
   return this_;
 }
 
-/** What can be said to the others; those about the plan only when there is a partner. */
-export function talkMenu(h: MenuHost, partner: boolean, speak: (what: Saying) => void): Menu {
-  const row = el('div', 'cards talk', '', ...SAYINGS.filter(w => partner || !PLAN.includes(w)).map(w => button(`choice${PLAN.includes(w) ? ' plan' : ''}`, T.say[w], () => { speak(w); h.close(); }, el('span', '', T.say[w]))));
-  return { title: T.messages, body: row, update() { /* always the same */ } };
+/** What can be said to the others: a row of faces, in the player's own colour, over the words; those about the plan only when there is a partner. */
+export function talkMenu(h: MenuHost, partner: boolean, color: string, speak: (what: Saying) => void): Menu {
+  const faces = el('div', 'faces', '', ...FACES.map(w => button('choice', T.say[w], () => { speak(w); h.close(); }, face(w, color))));
+  const row = el('div', 'cards talk', '', ...SAYINGS.filter(w => !isFace(w)).filter(w => partner || !PLAN.includes(w)).map(w => button(`choice${PLAN.includes(w) ? ' plan' : ''}`, T.say[w], () => { speak(w); h.close(); }, el('span', '', T.say[w]))));
+  return { title: T.messages, body: el('div', '', '', faces, row), update() { /* always the same */ } };
 }
 
 /** One building's own panel: its health, what it trains or improves, repair and cancel. */
