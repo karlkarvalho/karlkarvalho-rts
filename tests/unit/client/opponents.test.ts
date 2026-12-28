@@ -22,11 +22,11 @@ describe('opponents', () => {
     const broken = { getItem: (): string => { throw new Error('no'); }, setItem: (): void => { throw new Error('no'); } }, o = createOpponents(broken, makeRng(2));
     expect(o.name()).not.toBe(o.name());
   });
-  it('searches for a while that varies and always ends within 15 seconds', () => {
+  it('searches for a while that varies and never ends before ten seconds nor after eighteen', () => {
     const o = createOpponents(shelf(), makeRng(5)), times = Array.from({ length: 200 }, () => o.wait());
-    expect(Math.min(...times)).toBeGreaterThan(1.5);
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(10); for (let s = 10; s < 18; s++) expect(times.some(t => t >= s && t < s + 1)).toBe(true);
     expect(Math.max(...times)).toBeLessThanOrEqual(LONGEST_SEARCH);
-    expect(LONGEST_SEARCH + FOUND_FOR).toBeLessThanOrEqual(15);
+    expect(LONGEST_SEARCH).toBe(18); expect(FOUND_FOR).toBeLessThanOrEqual(3);
     expect(Math.max(...times) - Math.min(...times)).toBeGreaterThan(3);
   });
 });

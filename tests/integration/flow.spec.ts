@@ -22,7 +22,7 @@ const inMatch = (page: Page) => expect.poll(() => page.evaluate(() => window.gam
 const back = (page: Page) => expect.poll(() => page.evaluate(() => window.game?.scene), { timeout: 25_000 }).toBe('match');
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const scene = (page: Page): Promise<string> => page.evaluate(() => window.game!.scene);
-/** Lets the search run its course; it may take up to fifteen seconds of the game's clock. */
+/** Lets the search run its course; it may take up to twenty seconds of the game's clock. */
 async function meet(page: Page): Promise<string> {
   await expect(page.getByText('À procura de adversário')).toBeVisible();
   let who = '';
@@ -174,9 +174,6 @@ test('what is said shows with the name of who plays, the button rests, and all o
   await step(page, 60); await expect(page.locator('.heard .word').filter({ hasText: 'Boa sorte!' }).filter({ hasText: 'Rita' })).toHaveCount(0);
   await talk.click(); const faces = page.locator('.faces .choice'); await expect(faces).toHaveCount(8); for (const b of await faces.all()) { const r = (await b.boundingBox())!; expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44); }
   await button(page, 'A rir').click(); await expect(page.locator('.heard .word.felt').filter({ hasText: 'Rita' }).getByRole('img', { name: 'A rir' })).toBeVisible(); await expect(talk).toBeEnabled({ timeout: 4000 });
-  // However much is said, it is one small line, with one thing from each.
-  for (const what of ['Zangado', 'Aplauso', 'Bom jogo!']) { await talk.click(); await button(page, what).click(); await expect(page.locator('.heard .word').filter({ hasText: 'Rita' })).toHaveCount(1); await expect(talk).toBeEnabled({ timeout: 4000 }); }
-  await expect(page.locator('.heard')).toContainText('RitaBom jogo!'); expect((await page.locator('.heard').boundingBox())!.height).toBeLessThanOrEqual(32);
   await page.reload(); await back(page); await expect(talk).toBeVisible();
   await talk.click(); await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 5);
   expect(await scene(page)).toBe('match'); await expect(talk).toBeHidden(); await expect(page.locator('.sheet')).toBeHidden(); expect(errors).toEqual([]);
@@ -268,4 +265,23 @@ test('the view goes to the Town Centre whose fall ends the match, before the las
   for (let i = 0; i < 24; i++) await step(page, 1);
   expect(far(await where())).toBeLessThan(3); await expect(page.locator('.end')).toBeHidden(); if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/55-queda-final.png' });
   await step(page, 20); await expect(page.getByRole('heading', { name: 'Vitória' })).toBeVisible(); if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/56-fim-povo.png' }); expect(errors).toEqual([]);
+});
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`messages begin after the aims of the match, whole and never behind them, at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height }); await page.addInitScript(() => { localStorage.setItem('tres-eras.dicas', 'vistas'); });
+  await open(page); await play(page); const aims = page.locator('.aims'), talk = button(page, 'Mensagens'); await expect(aims).toBeVisible();
+  for (const what of ['A rir', 'Boa sorte!', 'Zangado']) { await talk.click(); await button(page, what).click(); await expect(talk).toBeEnabled({ timeout: 4000 }); }
+  const card = (await aims.boundingBox())!, list = (await page.locator('.heard').boundingBox())!, build = (await button(page, 'Construir').boundingBox())!;
+  expect(list.y).toBeGreaterThanOrEqual(card.y + card.height + 6); expect(list.y + list.height).toBeLessThan(build.y); expect((list.height + 4) % 32).toBeCloseTo(0, 0); expect(list.height).toBeGreaterThanOrEqual(28);
+  const last = (await page.locator('.heard .word').last().boundingBox())!; expect(last.y).toBeGreaterThanOrEqual(list.y - 0.5); expect(last.y + last.height).toBeLessThanOrEqual(list.y + list.height + 0.5);
+  await step(page, 200); await expect(aims).toBeHidden(); await expect.poll(async () => page.evaluate(() => document.querySelector('.heard')!.getBoundingClientRect().top)).toBeLessThan(card.y + 10);
+});
+test('messages stay in a small list under the stock, and go', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); await page.addInitScript(() => { localStorage.setItem('tres-eras.dicas', 'vistas'); });
+  await open(page); await play(page); await step(page, 200); const talk = button(page, 'Mensagens');
+  // However much is said, it stays in a small list on the left, under the stock, with the newest in sight; and it goes.
+  const list = page.locator('.heard'), mine = list.locator('.word').filter({ hasText: 'Rita' });
+  for (const what of ['Zangado', 'Aplauso', 'Contente', 'Triste', 'Bom jogo!']) { await talk.click(); await button(page, what).click(); await expect(talk).toBeEnabled({ timeout: 4000 }); }
+  await expect(mine).toHaveCount(5); await expect(mine.last()).toHaveText('RitaBom jogo!'); await expect(mine.last()).toBeInViewport(); await expect(list).toHaveClass(/\bmore\b/);
+  const box = (await list.boundingBox())!, stock = (await page.locator('.stock').boundingBox())!; expect(box.height).toBeLessThanOrEqual(127); expect(Math.abs(box.x - stock.x)).toBeLessThan(1); expect(box.y).toBeGreaterThan(stock.y + stock.height);
+  await step(page, 61); await expect(mine).toHaveCount(0);
 });

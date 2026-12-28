@@ -7,7 +7,8 @@ Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
 - Oito [P]: contente, a rir, espantado, triste, zangado, confiante, assustado, aplauso. Pequenos guerreiros com elmo da cor de quem fala.
 - Desenhadas por nós em SVG [D], iguais em todos os telemóveis e sem licença de ninguém.
 - Numa fila por cima das frases, no painel Mensagens. Um toque envia. Valem em todas as partidas com chat, como as frases para todos.
-- O que se diz aparece numa linha pequena, junto do botão do chat [D]: só a última mensagem de cada um, para nunca tapar o mapa.
+- O que se diz aparece à esquerda [D], por baixo dos recursos, ou do cartão dos desafios ou do guia enquanto lá estiverem.
+  Linhas pequenas, a mais nova em baixo. A lista tem altura limitada, rola com o dedo, e cada mensagem desvanece-se e sai ao fim de segundos.
 - Mensagens novas entre página e servidor: `PROTOCOL` sobe para 10.
 
 ## O adversário do "Jogar"
@@ -22,6 +23,10 @@ Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
 - Só sabe o que a sua `PlayerView` mostra. Não fala depois do fim, porque uma pessoa também não pode.
 - Vive em `src/bot/talk.ts`, puro; usam-no o servidor e a página sem servidor. Números em `data/talk.json`. Não mexe nas ordens do jogo.
 - Calados: o desafio do dia, o Computador das salas e quem substitui uma pessoa que caiu.
+
+## Procura no "Jogar"
+- Dura sempre entre 10 e 18 segundos, sorteados [D]. Durante todo esse tempo se procura uma pessoa; só no fim, se não houver, entra um dos nossos adversários.
+- Também com uma pessoa ninguém começa antes dos 10 segundos [P]: um encontro mais rápido só podia ser com uma pessoa, e os outros ficavam denunciados.
 
 ## Caminhos pensados
 - **Momentos com sorte e feitio por partida** (escolhido): barato, testável, sem padrão.
