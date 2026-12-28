@@ -33,6 +33,8 @@ O que ficou diferente do que aqui se desenhou. O texto abaixo já está corrigid
 - **Cancelar** no instante em que a partida começa leva o jogador para essa partida.
 - **Sem ligação:** a página só joga no telemóvel depois de 4 segundos sem ligação ao servidor. Um
   servidor lento a acordar ainda dá uma partida que conta.
+- **A primeira publicação sai sem Firestore** [D]: joga-se, mas não há pontos nem tabela. Até haver base
+  de dados, `deploy.sh` usa `--cpu-throttling`, e o ponto seguinte não se aplica.
 - **O servidor fica acordado** alguns minutos depois de sair o último jogador (`--no-cpu-throttling`
   em `deploy.sh`), para as partidas abandonadas contarem como derrota. Esse tempo é pago.
 
