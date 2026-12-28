@@ -47,11 +47,12 @@ export const STAGES: Record<string, (s: GameState) => void> = {
     s.fortune.blessed = blessing.seconds;
     s.fortune.prizes.push({ id: s.nextId++, kind: 'cart', at: { x: b.x + 9, y: b.y + 6 }, claim: null, left: cart.lasts, way: [{ x: b.x + 9, y: b.y + 30 }] }, { id: s.nextId++, kind: 'chest', at: { x: b.x + 6, y: b.y + 9.5 }, claim: null, left: chest.lasts });
   },
-  /** The other's Town Centre about to fall to three rams, far from where the player is looking. */
+  /** The other's Town Centre about to fall to three rams and those who came with them, far from where the player is looking. */
   lastblow(s) {
     town(s, 0, 2); town(s, 1, 1);
     const tc = [...s.buildings.values()].find(b => b.owner === 1 && b.kind === 'townCenter')!; tc.hp = 30;
     for (let i = 0; i < 3; i++) { const u = addUnit(s, 0, 'ram', { x: tc.at.x - 0.7, y: tc.at.y + 0.6 + i }); u.order = { t: 'attack', target: tc.id }; }
+    for (let i = 0; i < 9; i++) addUnit(s, 0, kindFor(s.players[0].civ, (['spearman', 'archer', 'knight'] as const)[i % 3]), { x: tc.at.x - 1 + (i % 5) * 1.1, y: tc.at.y + 5.2 + Math.floor(i / 5) * 1.2 });
   },
   /** Two dozen soldiers of every kind, out in the open on the way to the other side. */
   army(s) {

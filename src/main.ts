@@ -15,7 +15,8 @@ import { drawCard } from './client/sharecard';
 import { createStanding, leagueGain, unplaced } from './client/league';
 import { summary } from './client/summary';
 import { createSounds, nearness } from './client/sound';
-import { createCharges } from './client/feel';
+import feel from '../data/sound_feel.json';
+import { answerOf, cheers, createCharges, gate } from './client/feel';
 import { createBuzz } from './client/buzz';
 import { createLink } from './client/link';
 import { createDaily, type DayChallenge, dailyOf, dayOf } from './client/daily';
@@ -37,7 +38,7 @@ import type { Session } from './session/session';
 import type { RoomView } from './net/protocol';
 import { TICK } from './sim/balance';
 import { cleanCiv } from './sim/civs';
-import type { Civ, PlayerId, Vec } from './sim/types';
+import type { Civ, PlayerId, Unit, Vec } from './sim/types';
 import { STAGES } from './stage';
 
 const ANSWER = 4; // seconds without a line before a search does without the server
@@ -291,7 +292,7 @@ function resume(dt: number): void { if (again && (again.left -= dt) <= 0 && asse
 function begin(session: Session, names: string[], friends: boolean, looks: Look[], kept?: Challenges, day: DayChallenge | null = null): void {
   leave(); dressPlayers(looks); photograph(session.me); if (online?.session !== session) lastRated = null; // the server's may have been scored already
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
-  const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
+  const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); answer(session.view().units.filter(u => hands.sel.has(u.id))); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
   // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
@@ -300,6 +301,9 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, charges: createCharges(), scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
+const answering = gate(feel.answer.every), ANSWERS = { foot: 'answerFoot', bow: 'answerBow', horse: 'answerHorse', siege: 'answerSiege' } as const;
+/** The troops just sent somewhere answer, one sort for all of them, and not every time. */
+function answer(sent: readonly Unit[]): void { const who = answerOf(sent); if (who && answering(clock.now())) sounds.play(ANSWERS[who], feel.answer.volume[who], feel.answer.after); }
 let worn = '';
 /** The menus' pictures, taken again when the player's colours are others. */
 function photograph(me: number): void { const now = [me, ...shared.uTeams.value[me].toArray(), ...shared.uTowns.value[me].toArray()].join(); if (now === worn || !assets) return; worn = now; pictures = takePictures(renderer, assets, me); }
@@ -342,7 +346,7 @@ function draw(dt: number): void {
   // After the alarm, as a new shake takes the place of the one before.
   if (events.some(e => e.t === 'collapse' && e.player === session.me)) buzz.pulse('collapse');
   if (v.result && name === 'match') {
-    if (!match.over) { sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat'); buzz.pulse('end'); }
+    if (!match.over) { const won = cheers(v.result, session.me); sounds.play(won ? 'victory' : 'defeat'); if (won) sounds.play('shout', feel.cheer.volume, feel.cheer.after); buzz.pulse('end'); }
     match.over += dt; if (match.over >= AFTERMATH) {
       awaiting = !!foe && !foe.here && !match.friends; // even if the line broke, and came back, since the end
       const rated = awaiting ? lastRated : null;

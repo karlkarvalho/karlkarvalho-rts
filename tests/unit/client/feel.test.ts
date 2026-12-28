@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCharges, createEncounter, dustLeft, dying, freeArmy, gate, marchers, oneIn, rallySeen, strike, tread } from '../../../src/client/feel';
+import { answerOf, cheers, createCharges, createEncounter, dustLeft, dying, flinch, flinches, freeArmy, gate, leap, marchers, oneIn, rallySeen, strike, tread } from '../../../src/client/feel';
 import { balance } from '../../../src/sim/balance';
 import type { GameEvent, Order, Unit, UnitKind, Vec } from '../../../src/sim/types';
 import type { PlayerView } from '../../../src/sim/vision';
@@ -177,4 +177,30 @@ describe('where a retreat gathers', () => {
     expect(p.x).toBeCloseTo(10 + far);
     expect(p.y).toBeCloseTo(10 + far);
   });
+});
+
+describe('a body that is struck', () => {
+  it('gives way and is back where it was in a fifth of a second', () => {
+    expect(flinch(0)).toBe(0); expect(flinch(0.06)).toBeGreaterThan(0.8); expect(flinch(0.2)).toBe(0); expect(flinch(9)).toBe(0); expect(flinch(-1)).toBe(0);
+  });
+  it('is men and horses, not engines', () => { expect(['spearman', 'villager', 'knight'].every(k => flinches(k as UnitKind))).toBe(true); expect(['ram', 'catapult'].some(k => flinches(k as UnitKind))).toBe(false); });
+});
+
+describe('who answers an order', () => {
+  const of = (...kinds: UnitKind[]) => answerOf(kinds.map(kind => ({ kind })));
+  it('is the kind there is most of', () => {
+    expect(of('spearman', 'spearman', 'archer')).toBe('foot'); expect(of('archer', 'crossbow', 'knight')).toBe('bow'); expect(of('knight', 'paladin', 'horseArcher', 'ram')).toBe('horse'); expect(of('ram', 'catapult')).toBe('siege');
+  });
+  it('is nobody when only villagers were sent', () => { expect(of('villager', 'villager')).toBeNull(); expect(of()).toBeNull(); expect(of('villager', 'villager', 'archer')).toBe('bow'); });
+});
+
+describe('who cheers when a match is over', () => {
+  it('is everybody who won, and nobody before the end or in a draw', () => {
+    expect(cheers({ winners: [0, 2], reason: 'conquest' }, 2)).toBe(true); expect(cheers({ winners: [0, 2], reason: 'resign' }, 1)).toBe(false);
+    expect(cheers({ winners: [], reason: 'conquest' }, 0)).toBe(false); expect(cheers(null, 0)).toBe(false);
+  });
+});
+
+describe('a jump for joy', () => {
+  it('leaves the ground and comes back to it, never below', () => { const high = Array.from({ length: 60 }, (_, i) => leap(i * 0.02)); expect(Math.min(...high)).toBeGreaterThanOrEqual(0); expect(Math.max(...high)).toBeGreaterThan(0.2); expect(leap(0)).toBe(0); });
 });

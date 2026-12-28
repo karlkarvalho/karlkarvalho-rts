@@ -6,6 +6,7 @@ import { balance } from '../../sim/balance';
 import { type Age, type Building, BUILDING_KINDS, type BuildingKind, type EntityId, type GameEvent, type Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
 import type { Assets } from '../assets';
+import type { Growth } from './growth';
 import { Batch } from './batch';
 import { dress, NOBODY, PLAYER_FLAGS } from './paint';
 import { FLAG_KINDS, flagShape } from './flags';
@@ -23,7 +24,7 @@ export function center(b: Pick<Building, 'kind' | 'at'>): Vec { const h = balanc
 /** The buildings and resources of one match. */
 export interface Buildings {
   /** `close` when the small pieces of each age are worth drawing: near enough, and no crowd. */
-  draw(now: PlayerView, seconds: number, onScreen: (v: Vec) => boolean, close: boolean): void;
+  draw(now: PlayerView, seconds: number, onScreen: (v: Vec) => boolean, close: boolean, growth: Growth): void;
   /** Those brought down fall before they are gone. */
   hear(events: readonly GameEvent[], seconds: number): void;
   /** Shows where a building would go, or nothing. */
@@ -54,7 +55,7 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
   /** A place given in a building's own directions, on the map. */
   const beside = (at: Vec, x: number, z: number): Vec => ({ x: at.x + x * Math.cos(front) + z * Math.sin(front), y: at.y - x * Math.sin(front) + z * Math.cos(front) });
   /** What the age of its owner adds to a finished building. */
-  const grow = (b: Pick<Building, 'kind' | 'owner'>, at: Vec, age: Age, seconds: number, close: boolean): void => {
+  const grow = (b: Pick<Building, 'kind' | 'owner'>, at: Vec, age: Age, seconds: number, close: boolean, stretch: number): void => {
     const size = balance.buildings[b.kind].size, pole = feel.standard;
     put(pads[age ? 1 : 0], at, front, size, 1, b.owner);
     if (age >= 2) {
@@ -63,7 +64,7 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
       put(standard, p, yaw, tall, tall, b.owner);
     }
     if (!close) return;
-    const extra = trims[b.kind][age]; if (extra) put(extra, at, front, 1, 1, b.owner);
+    const extra = trims[b.kind][age]; if (extra) put(extra, at, front, 1, stretch, b.owner);
     if (b.kind === 'townCenter' && age >= 1) put(well, beside(at, feel.well.at[0] * size, feel.well.at[1] * size), front, feel.well.scale, feel.well.scale, b.owner);
     if (age >= 2) for (const [i, [x, z]] of torches(b.kind).entries()) {
       const p = beside(at, x, z), s = feel.flame.size * (1 + 0.18 * Math.sin(seconds * feel.flame.flicker + i * 2 + at.x) + 0.1 * Math.sin(seconds * feel.flame.flicker * 2.3 + i));
@@ -77,7 +78,7 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
   let shape: Batch | null = null, shown: BuildingKind | null = null;
 
   return {
-    draw(now, seconds, onScreen, close) {
+    draw(now, seconds, onScreen, close, growth) {
       const ageOf = (owner: number): Age => owner === now.me.id ? now.me.age : now.others.find(o => o.id === owner)?.age ?? 0;
       for (const b of all) b.begin();
       for (const b of now.buildings) {
@@ -85,8 +86,9 @@ export function createBuildings(parent: THREE.Object3D, a: Assets, theme: Player
         if (!onScreen(at)) continue;
         if (b.progress >= 1) {
           const was = strokes.get(b.id), stroke = was && b.hp < was.hp - 0.5 ? seconds : was?.at ?? -9; strokes.set(b.id, { hp: b.hp, at: stroke });
-          put(kinds[b.kind], at, front, 1, 1, b.owner, Math.max(0, 1 - Math.abs(seconds - stroke) / FLASH) * 0.45);
-          if (b.kind !== 'farm') grow(b, at, ageOf(b.owner), seconds, close);
+          const { age, hop } = growth.of(b, seconds), stretch = 1 + hop * feel.growth.stretch;
+          put(kinds[b.kind], at, front, 1, stretch, b.owner, Math.max(0, 1 - Math.abs(seconds - stroke) / FLASH) * 0.45);
+          if (b.kind !== 'farm') grow(b, at, age, seconds, close, stretch);
           const tall = FLAGS[b.kind], half = balance.buildings[b.kind].size * 0.46;
           // At the corner nearest to the player, clear of the walls.
           if (tall) put(flags[PLAYER_FLAGS[b.owner]] ?? flags.plain, { x: at.x + Math.sin(yaw) * half * 1.05 + Math.cos(yaw) * half * 0.75, y: at.y + Math.cos(yaw) * half * 1.05 - Math.sin(yaw) * half * 0.75 }, yaw, tall, tall, b.owner);

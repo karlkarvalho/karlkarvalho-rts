@@ -32,6 +32,8 @@ export interface Effects {
   call(at: Vec, kind: 'attack' | 'retreat'): void;
   /** The dust and the jolt of a charge that lands. */
   charge(at: Vec): void;
+  /** The dust and sparks of a building that has just come into a new age. */
+  grown(at: Vec, size: number): void;
   draw(v: PlayerView, units: readonly Drawn[], seconds: number, onScreen: (p: Vec) => boolean): void;
   dispose(): void;
 }
@@ -86,6 +88,7 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         else if (e.t === 'relic') { burst(e.at, 1.2, 30, SPARKS, { wide: 0.5, speed: 1.8, rise: 3, size: 0.09, life: 1.4, fall: 2.5 }); rings.push({ at: e.at, born: now, css: '#ffcf3d', size: balance.relic.radius, life: 1 }); }
       }
     },
+    grown(at, size) { burst(at, 0.1, 9, DUST, { wide: size * 0.55, speed: 1.3, size: 0.17, life: 0.8, fall: 1.2, grow: 1 }); burst(at, size * 0.5, 6, SPARKS, { wide: size * 0.4, speed: 0.8, rise: 2, life: 0.8, fall: 2.5 }); },
     mark(at, attack) { order(at, attack ? '#ff4a3a' : '#ffffff', 0.75, 0.55); },
     call(at, kind) {
       const { size, life, gap } = feel.calls.ring;
