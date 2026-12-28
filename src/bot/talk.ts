@@ -35,10 +35,12 @@ export function newTalker(seed: number): Talker {
   // Even how likely it is to speak at all, of each thing, is another in each match.
   const cares = new Set((Object.keys(data.moments) as Moment[]).filter(() => rng() < data.cares));
   const whims = new Map((Object.keys(data.moments) as Moment[]).map(m => [m, between(data.whim)])), open = between(data.whim);
-  const taste = new Map<string, number>(), pace = between(data.pace), greets = 1 + rng() * 20;
+  const taste = new Map<string, number>(), pace = between(data.pace);
+  // Whether it speaks first, when, and whether it has a second thing to say: of its own, or quiet ones would never begin.
+  const { opening } = data, first = between(opening.at), greets = rng() < between(opening.chance) ? rng() < opening.more ? [first, first + between(opening.after)] : [first] : [];
   const liking = (w: string): number => { if (!taste.has(w)) taste.set(w, between(data.taste)); return taste.get(w)!; };
   const rests = new Map<Moment, number>();
-  let coming: { what: Saying; at: number } | null = null, last: Saying | null = null, quiet = 0, spoke = -1e9, heard = -1e9, count = 0, patience = 1, answered = 0, greeted = false, crying = false;
+  let coming: { what: Saying; at: number } | null = null, last: Saying | null = null, quiet = 0, spoke = -1e9, heard = -1e9, count = 0, patience = 1, answered = 0, crying = false;
   let mood: Weights = {};
   let fallen: { t: number; mine: boolean }[] = [];
 
@@ -66,7 +68,7 @@ export function newTalker(seed: number): Talker {
     },
     look(v) {
       const now = v.tick * TICK, me = v.me.id, foe = v.others.find(o => o.team !== v.me.team); if (!foe) return;
-      if (!greeted && now >= greets) { greeted = true; if (now < greets + 5) feel('hello', now); } // not in a match gone on with
+      if (greets.length && now >= greets[0]) { const late = now > greets.shift()! + 5; if (!late && !coming && count < kind.most) think(opening.says, now); } // not in a match gone on with
       const mine = Object.values(v.me.score).reduce((n, x) => n + x, 0), { edge, ahead, behind } = data.mood;
       mood = mine > foe.score * edge ? ahead : foe.score > mine * edge ? behind : {};
       const heart = (o: PlayerId): number => { const b = v.buildings.find(x => x.owner === o && x.kind === 'townCenter' && !x.stale); return b ? b.hp / balance.buildings.townCenter.hp : 1; };
@@ -88,7 +90,7 @@ export function newTalker(seed: number): Talker {
     },
     due(now) {
       // Nor what was on its mind already: said right after the other's words, it would seem an answer no hand could give.
-      if (!coming || now < coming.at || now < heard + data.reply.least) return null;
+      if (!coming || now < coming.at || now < heard + data.reply.least || now < spoke + data.answer_gap) return null;
       const { what } = coming; coming = null; last = what; spoke = now; quiet = now + between(data.gap); count++;
       return what;
     },

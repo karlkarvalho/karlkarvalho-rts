@@ -25,8 +25,8 @@
   "march": { "least": 6, "share": 0.6 },
   "weak": 0.4,
   "big": ["townCenter", "barracks", "range", "stable", "smith", "tower", "workshop", "castle"],
+  "opening": { "chance": [0.2, 0.8], "at": [3, 40], "more": 0.3, "after": [6, 25], "says": { "luck": 3, "happy": 3, "cool": 3, "warn": 2, "laugh": 1, "game": 2 } },
   "moments": {
-    "hello": { "chance": 0.6, "rest": 9999, "says": { "luck": 4, "happy": 3, "cool": 2, "warn": 1 } },
     "weak": { "chance": 0.6, "rest": 9999, "says": { "sad": 3, "game": 3, "angry": 2, "scared": 2, "nice": 1, "truce": 2, "clap": 1 } },
     "strong": { "chance": 0.45, "rest": 9999, "says": { "game": 3, "cool": 3, "laugh": 2, "happy": 1 } },
     "lost": { "chance": 0.5, "rest": 45, "says": { "wow": 3, "angry": 3, "sad": 2, "nice": 1, "truce": 1 } },
