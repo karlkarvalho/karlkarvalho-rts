@@ -196,6 +196,29 @@ test('a search given up leads to no match, and one whose line breaks goes on', a
   await button(a, 'Jogar').click(); await a.waitForTimeout(2000); line.cut(); await a.waitForTimeout(500); line.mend(); await inMatch(a); expect((await league(a)).online).toBe(true);
 });
 
+/** The real server, whose words wait from the first `kind` on until they are let through; `said` is all the page told it. */
+async function holding(p: Page, kind: ToPage['t']): Promise<{ said: string[]; held(): number; release(): void }> {
+  const said: string[] = [], waiting: (() => void)[] = []; let open = false;
+  await p.routeWebSocket(/\/jogo$/, ws => {
+    const far = ws.connectToServer(); ws.onMessage(m => { said.push((JSON.parse(String(m)) as ToServer).t); far.send(m); });
+    far.onMessage(m => { if (!open && (waiting.length || (JSON.parse(String(m)) as ToPage).t === kind)) waiting.push(() => ws.send(m)); else ws.send(m); });
+  });
+  return { said, held: () => waiting.length, release() { open = true; for (const go of waiting.splice(0)) go(); } };
+}
+test('a match the server began before it heard of the cancelling is played all the same', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'go'); await a.goto(home); await button(a, 'Jogar').click();
+  await expect.poll(server.held, { timeout: 20_000 }).toBeGreaterThan(0); await button(a, 'Cancelar').click(); await expect.poll(() => scene(a)).toBe('home');
+  await button(a, /^Perfil/).click(); await expect.poll(() => server.said).toContain('stop'); server.release();
+  await expect(a.locator('.versus .theirs')).toHaveText(/./); expect(await scene(a)).toBe('search'); await expect(a.locator('dialog[open]')).toHaveCount(0);
+  await inMatch(a); expect((await league(a)).online).toBe(true); expect(server.said).not.toContain('leave');
+});
+test('a room asked for right after a search is given up waits for the server to say the search is over', async ({ browser }) => {
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'stopped'); await a.goto(home); await button(a, 'Jogar').click(); await expect.poll(() => server.said.length).toBeGreaterThan(0); await a.waitForTimeout(500);
+  await button(a, 'Cancelar').click(); await expect.poll(server.held).toBeGreaterThan(0); await button(a, 'Partida com amigos').click(); await a.waitForTimeout(300); expect(server.said).not.toContain('make');
+  server.release(); await expect(seats(a)).toHaveText(['Rita']); expect(server.said).toContain('make');
+});
+
 test('with a server that never answers, the match is played on the phone and the last screen says the league did not move', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);

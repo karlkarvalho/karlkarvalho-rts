@@ -59,6 +59,7 @@ let again: { go(): void; left: number } | null = null; // a match about to begin
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 /** `silent`: seconds in a row without a line; `takes`: how long it lasts when nobody can be asked, and once somebody is found, when that was. */
 let search: { spent: number; silent: number; takes: number; foe: string; civ: Civ | null } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
+let stopping = false; // a search was given up, and the server has yet to say that no match had begun
 let rank: Standing | null = null, lastRated: Extract<ToPage, { t: 'rated' }> | null = null; // how they stand in the league, and what the last match did to it
 const renderer = createRenderer(canvas), sounds = createSounds();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
@@ -68,7 +69,7 @@ let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
 let nextSeed = seedFrom(Math.floor(Math.random() * 1e9) + 1);
 
 const screens = createScreens(ui, {
-  play, home: goHome, retry: () => location.reload(),
+  play, home: () => { if (!giveUp()) goHome(); }, retry: () => location.reload(),
   // Among friends a rematch goes by the room, where everyone says they are ready.
   again() {
     if (match?.friends || name === 'end' && inRoom) { const over = !!match?.session.view().result; toRoom(); if (over) link?.send({ t: 'ready', on: true }); return; }
@@ -113,11 +114,12 @@ function withName(go: () => void): void { if (self.named) go(); else screens.ask
 /** Goes to the server for something: a room, or a way into one. */
 function run(m: ToServer): void {
   if (!link) { screens.sorry(T.sorry.offline); return; }
+  if (stopping && link.state === 'open') { errand = m; screens.note(T.connecting); return; } // a match may be on its way, and this would lose it
   if (link.send(m)) return;
   errand = m; screens.note(T.connecting); link.renew();
 }
 /** Done with the server, until next time. */
-function hangUp(): void { if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
+function hangUp(): void { stopping = false; if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
 function toRoom(): void { leave(); backdropUp(); if (room) showRoom(room); name = 'room'; }
 function showRoom(r: RoomView): void { dressPlayers(r.seats.map(s => s.look)); screens.room(r); }
 let room: RoomView | null = null;
@@ -144,10 +146,13 @@ function hear(m: ToPage): void {
     case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
     case 'said': if (m.by !== match?.session.me) heard(m.by, m.what, m.at); break; // one's own words were shown when said
     case 'rated': rank = m.after; lastRated = m; break; // before the last news of the match, or after
+    case 'stopped': if (stopping) { const next = errand; stopping = false; errand = null; screens.note(''); if (next) run(next); else hangUp(); } break;
     case 'go':
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
       if (match) leave();
-      lastRated = null; online = { go: m, news: [], session: null, done: false }; self.busy(true, m.friends ? room?.code : '');
+      // It had begun before they gave the search up: the server has the last word, and to refuse it would be a defeat.
+      else if (stopping) { errand = null; screens.note(''); leave(); backdropUp(); search = newSearch(); go('search'); }
+      stopping = false; lastRated = null; online = { go: m, news: [], session: null, done: false }; self.busy(true, m.friends ? room?.code : '');
       if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
       if (!m.friends) foe = { ...m.players[1 - m.me], here: false, seat: m.me as 0 | 1 };
       break;
@@ -184,8 +189,14 @@ function play(): void { withName(seek); }
 /** Looks for an opponent, over the first screen's map; the match starts when one is found. */
 function seek(): void {
   if (!backdrop) goHome();
-  search = { spent: 0, silent: 0, takes: opponents.wait(), foe: '', civ: null }; screens.search(0, '', null); go('search');
+  stopping = false; search = newSearch(); screens.search(0, '', null); go('search');
   if (link && !link.send({ t: 'find' })) { errand = { t: 'find' }; link.renew(); }
+}
+const newSearch = (): NonNullable<typeof search> => ({ spent: 0, silent: 0, takes: opponents.wait(), foe: '', civ: null });
+/** Back to the first screen from a search, with the line kept until the server says it is over; false when it has nothing to say. */
+function giveUp(): boolean {
+  if (!search || search.foe || !link?.send({ t: 'stop' })) return false;
+  stopping = true; leave(); go('home'); backdropUp(); return true;
 }
 /** Moves the search on. The models load meanwhile; only a slow connection ever sees them do it. */
 function look(dt: number): void {
@@ -210,7 +221,7 @@ function against(who: Foe): void {
 }
 /** The challenge of a day, today's unless told: its map, its rival, its civilizations, whoever plays it. */
 function today(day = dayOf(new Date())): void {
-  const c = dailyOf(day); hangUp(); leave(); screens.loading(assets ? 1 : 0); go('loading');
+  const c = dailyOf(day); if (!stopping) hangUp(); leave(); screens.loading(assets ? 1 : 0); go('loading');
   again = { left: AGAIN, go() {
     const two = [{ name: called(), look: profile.now.look }, c.foe]; foe = null;
     begin(localSession(c.seed, undefined, c.level, [c.civ, c.foe.civ], 0, { told: saved.order }), two.map(x => x.name), false, two.map(x => x.look), follow([c.goal]), c);
