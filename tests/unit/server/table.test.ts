@@ -151,7 +151,7 @@ describe('the table', () => {
     expect(near).toHaveLength(5); plain(near, me! - 2); expect(near[0].pos).toBeGreaterThan(10);
   });
   it('gives nobody a place that the head shows somebody else in', async () => {
-    const { table, clock, kept, book } = await setup([rec('Ana', 1000), ...Array.from({ length: 5 }, (_, i) => rec(`Novo_${i}`, 2000))]), cast = [...book.cast.members].sort((a, b) => b.points - a.points); await table.of('nobody');
+    const { table, clock, kept, book } = await setup([rec('Ana', 1000), ...Array.from({ length: 5 }, (_, i) => rec(`Novo_${i}`, 2000))]), cast = [...book.cast.members].sort((a, b) => b.points - a.points); cast.forEach((m, i) => { m.points = 1560 - i; }); await table.of('nobody');
     // Five at the head have fallen since: two of the cast it does not show are ahead of the reader, who would be the eighth.
     clock.at = 30; for (let i = 1; i <= 5; i++) await kept.put(`k${i}`, rec(`Novo_${i - 1}`, 500)); book.of('k0')!.points = cast[6].points - 1; await kept.put('k0', book.of('k0')!);
     const { near, me } = await table.of('k0'); expect(near.slice(0, 3).map(r => r.name).sort()).toEqual([cast[5].name, cast[6].name, 'Ana'].sort()); expect(me).toBe(13); plain(near, 11);

@@ -1,9 +1,8 @@
 // The standing cast the computer plays as: the same opponents for everyone, each with a strength and points of its own. Pure.
 
 import data from '../data/ranking.json' with { type: 'json' };
-import { guiseLook, guiseName, LONGEST_GUISE } from '../src/net/guises';
+import { goodGuise, guiseLook, guiseName } from '../src/net/guises';
 import type { Look } from '../src/net/look';
-import { cleanName } from '../src/net/names';
 import { CIVS } from '../src/sim/civs';
 import { makeRng } from '../src/sim/rng';
 import type { Civ } from '../src/sim/types';
@@ -20,7 +19,7 @@ export function newCast(day: number): CastDoc {
   const name = (): string => {
     for (;;) {
       const n = guiseName(rng);
-      if (n.length <= LONGEST_GUISE && cleanName(n) === n && !taken.has(n.toLowerCase())) { taken.add(n.toLowerCase()); return n; }
+      if (goodGuise(n) && !taken.has(n.toLowerCase())) { taken.add(n.toLowerCase()); return n; }
     }
   };
   const members = Array.from({ length: cast.size }, (_, i): Member => {

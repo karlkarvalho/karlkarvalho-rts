@@ -38,7 +38,7 @@ export function newTalker(seed: number): Talker {
   const taste = new Map<string, number>(), pace = between(data.pace), greets = 1 + rng() * 20;
   const liking = (w: string): number => { if (!taste.has(w)) taste.set(w, between(data.taste)); return taste.get(w)!; };
   const rests = new Map<Moment, number>();
-  let coming: { what: Saying; at: number } | null = null, last: Saying | null = null, quiet = 0, spoke = -1e9, count = 0, patience = 1, answered = 0, greeted = false, crying = false;
+  let coming: { what: Saying; at: number } | null = null, last: Saying | null = null, quiet = 0, spoke = -1e9, heard = -1e9, count = 0, patience = 1, answered = 0, greeted = false, crying = false;
   let mood: Weights = {};
   let fallen: { t: number; mine: boolean }[] = [];
 
@@ -47,21 +47,22 @@ export function newTalker(seed: number): Talker {
     let left = rng() * from.reduce((n, [, x]) => n + x, 0);
     return (from.find(([, x]) => (left -= x) < 0) ?? from[0])[0];
   }
-  function think(says: Weights, now: number, swayed: Weights = {}): void { coming = { what: choose(says, swayed), at: now + between(data.think) * pace }; }
+  function think(says: Weights, at: number, swayed: Weights = {}): void { coming = { what: choose(says, swayed), at }; }
   /** Something worth a word has happened. Whether or not it gets one, the same thing gets none for a while. */
   function feel(m: Moment, now: number): void {
     const { chance, rest, says } = data.moments[m]; if (now < (rests.get(m) ?? 0)) return;
     rests.set(m, now + rest * between(data.whim));
     if (coming || !cares.has(m) || count >= kind.most || now < quiet || rng() >= chance * kind.talks * whims.get(m)!) return;
-    think(says, now);
+    think(says, now + between(data.think) * pace);
   }
 
   return {
     hear(what, now) {
+      if (now >= heard + data.reply.least) heard = now; // whoever goes on and on does not silence it
       const says: Weights | undefined = (data.answers as Partial<Record<Saying, Weights>>)[what];
       if (!says || coming || answered >= replies || count >= kind.most || now < spoke + data.answer_gap) return;
       const yes = rng() < kind.answers * open * patience; patience *= data.tires;
-      if (yes) { answered++; think(says, now, mood); } // as the match goes for it
+      if (yes) { answered++; think(says, now + data.reply.least + between(data.reply.more) * pace, mood); } // to read, open the panel and choose; as the match goes for it
     },
     look(v) {
       const now = v.tick * TICK, me = v.me.id, foe = v.others.find(o => o.team !== v.me.team); if (!foe) return;
@@ -86,7 +87,8 @@ export function newTalker(seed: number): Talker {
       if (army.length >= data.march.least && army.filter(u => dist(u.pos, foe.base) < dist(u.pos, v.me.base)).length >= army.length * data.march.share) feel('march', now);
     },
     due(now) {
-      if (!coming || now < coming.at) return null;
+      // Nor what was on its mind already: said right after the other's words, it would seem an answer no hand could give.
+      if (!coming || now < coming.at || now < heard + data.reply.least) return null;
       const { what } = coming; coming = null; last = what; spoke = now; quiet = now + between(data.gap); count++;
       return what;
     },

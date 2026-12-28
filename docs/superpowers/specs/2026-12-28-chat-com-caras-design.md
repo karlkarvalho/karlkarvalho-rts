@@ -24,9 +24,17 @@ Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
 - Vive em `src/bot/talk.ts`, puro; usam-no o servidor e a página sem servidor. Números em `data/talk.json`. Não mexe nas ordens do jogo.
 - Calados: o desafio do dia, o Computador das salas e quem substitui uma pessoa que caiu.
 
+- **Responde ao ritmo de uma pessoa** [D]: nunca antes de 4 segundos depois de ouvir, quase sempre entre 5 e 13, no máximo 18.
+  O que já ia dizer também espera, para não parecer uma resposta instantânea.
+
 ## Procura no "Jogar"
 - Dura sempre entre 10 e 18 segundos, sorteados [D]. Durante todo esse tempo se procura uma pessoa; só no fim, se não houver, entra um dos nossos adversários.
 - Também com uma pessoa ninguém começa antes dos 10 segundos [P]: um encontro mais rápido só podia ser com uma pessoa, e os outros ficavam denunciados.
+
+- Qualquer pessoa pode calhar com qualquer outra, também na primeira partida de sempre [D].
+- Sem ninguém, entra ao acaso um dos nossos 600, entre os 40 de força mais parecida que não tenha encontrado nas últimas 30 partidas.
+- Os nomes são usernames como os de outros jogos [D], em 17 feitios: palavras juntas, inventados, letras trocadas por números, `xX`, siglas,
+  frases, diminutivos, anos, iniciais. Poucos são só um nome próprio, e nunca o de alguém famoso.
 
 ## Caminhos pensados
 - **Momentos com sorte e feitio por partida** (escolhido): barato, testável, sem padrão.

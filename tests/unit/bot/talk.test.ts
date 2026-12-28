@@ -40,10 +40,22 @@ describe('what the opponent says', () => {
     const times = firsts.map(x => x.t); expect(Math.max(...times) - Math.min(...times)).toBeGreaterThan(12);
   });
   it('does not always answer, nor with the same words, nor as fast', () => {
-    const all = many(600, seed => evening(seed, 40, [[30, 'luck']]).filter(x => x.t > 30)), spoke = all.filter(x => x.length);
+    const all = many(600, seed => evening(seed, 55, [[30, 'luck']]).filter(x => x.t > 30)), spoke = all.filter(x => x.length);
     expect(spoke.length / all.length).toBeGreaterThan(0.3); expect(spoke.length / all.length).toBeLessThan(0.75);
     expect(new Set(spoke.map(x => x[0].what)).size).toBeGreaterThanOrEqual(3);
-    const waits = spoke.map(x => x[0].t - 30); expect(Math.min(...waits)).toBeGreaterThan(0.8); expect(Math.max(...waits) - Math.min(...waits)).toBeGreaterThan(4);
+    const waits = spoke.map(x => x[0].t - 30); expect(Math.min(...waits)).toBeGreaterThanOrEqual(4); expect(waits.reduce((n, x) => n + x, 0) / waits.length).toBeGreaterThan(7); expect(Math.max(...waits)).toBeLessThan(20); expect(Math.max(...waits) - Math.min(...waits)).toBeGreaterThan(4);
+  });
+  it('never speaks right after the other does, even with something already on its mind', () => {
+    let spoke = 0;
+    for (let seed = 1; seed < 1500; seed++) for (const said of [101, 103, 105]) {
+      const v = viewFor(blank0, 1), talker = newTalker(seed * 13);
+      for (let i = 1000; i < 1300; i++) {
+        if (i === 1000) talker.look({ ...v, tick: i, events: [{ t: 'collapse', at: { x: 1, y: 1 }, player: 1, kind: 'barracks' }] });
+        if (i === said * 10) talker.hear('laugh', said);
+        if (talker.due(i * TICK)) { if (i > said * 10) { spoke++; expect(i * TICK - said).toBeGreaterThanOrEqual(4 - 1e-6); } }
+      }
+    }
+    expect(spoke).toBeGreaterThan(300);
   });
   it('answers never, once, or a few times, as each match has it', () => {
     const talk = Array.from({ length: 8 }, (_, i): [number, Saying] => [30 + i * 15, (['luck', 'happy', 'laugh', 'warn'] as const)[i % 4]]);

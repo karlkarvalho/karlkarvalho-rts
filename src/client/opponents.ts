@@ -4,7 +4,7 @@ import data from '../../data/opponents.json' with { type: 'json' };
 
 import { CIVS } from '../sim/civs';
 import type { Civ } from '../sim/types';
-import { guiseLook, guiseName, LONGEST_GUISE } from '../net/guises';
+import { goodGuise, guiseLook, guiseName } from '../net/guises';
 import type { Look } from '../net/look';
 
 /** The longest a search may take, in seconds. */
@@ -32,7 +32,7 @@ export function createOpponents(store: Pick<Storage, 'getItem' | 'setItem'>, rng
   return {
     name() {
       let n = '';
-      for (let i = 0; i < TRIES; i++) { n = guiseName(rng); if (n.length <= LONGEST_GUISE && !met.includes(n.toLowerCase())) break; }
+      for (let i = 0; i < TRIES; i++) { n = guiseName(rng); if (goodGuise(n) && !met.includes(n.toLowerCase())) break; }
       met.push(n.toLowerCase()); met = met.slice(-data.remember);
       try { store.setItem(KEY, JSON.stringify(met)); } catch { /* remembered for this visit only */ }
       return n;

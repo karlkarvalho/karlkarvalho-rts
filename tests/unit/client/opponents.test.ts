@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOpponents, FOUND_FOR, LONGEST_SEARCH } from '../../../src/client/opponents';
+import data from '../../../data/opponents.json';
+import { cleanName } from '../../../src/net/names';
 import { makeRng } from '../../../src/sim/rng';
 
 const shelf = () => { const kept = new Map<string, string>(); return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }; };
@@ -16,7 +18,13 @@ describe('opponents', () => {
   });
   it('writes names that fit the screen and say nothing of a bot', () => {
     const o = createOpponents(shelf(), makeRng(3));
-    for (let i = 0; i < 400; i++) { const n = o.name(); expect(n).toMatch(/^[A-Za-z][A-Za-z0-9_.]{2,13}$/); expect(n).not.toMatch(/bot|cpu|jogador/i); }
+    for (let i = 0; i < 400; i++) { const n = o.name(); expect(n).toMatch(/^[\p{L}_][\p{L}0-9_. ]{1,13}$/u); expect(cleanName(n)).toBe(n); expect(n).not.toMatch(/bot|cpu|jogador/i); }
+  });
+  it('writes them in the many ways people do, none of them the usual one', () => {
+    const o = createOpponents(shelf(), makeRng(9)), names = Array.from({ length: 1000 }, () => o.name()), share = (r: RegExp): number => names.filter(n => r.test(n)).length / names.length;
+    for (const way of [/^\p{Lu}\p{Ll}+$/u, /^\p{Ll}+$/u, /\d$/, /[_.]/, / /, /\p{Ll}\p{Lu}/u, /\p{L}\d\p{L}/u]) { expect(share(way)).toBeGreaterThan(0.02); expect(share(way)).toBeLessThan(0.5); }
+    const plain = new Set(data.first.map(n => n.toLowerCase())); expect(names.filter(n => plain.has(n.toLowerCase())).length / names.length).toBeLessThan(0.1); // usernames, not first names
+    expect(new Set(names.map(n => n.toLowerCase())).size).toBeGreaterThan(900);
   });
   it('works when nothing can be kept', () => {
     const broken = { getItem: (): string => { throw new Error('no'); }, setItem: (): void => { throw new Error('no'); } }, o = createOpponents(broken, makeRng(2));
