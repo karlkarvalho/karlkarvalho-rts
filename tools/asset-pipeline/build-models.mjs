@@ -10,7 +10,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { getPixels } from 'ndarray-pixels';
 
 const SOURCE = 'assets/source', OUT = 'assets/models', LIMIT = 15 * 1024 * 1024;
-const UNIT_TRIANGLES = 1200; // per character: a hundred of them share the screen of a phone
+const UNIT_TRIANGLES = 950; // per character: a hundred of them share the screen of a phone
 const BUILDING_TRIANGLES = 1500; // per part of a building
 const catalog = JSON.parse(readFileSync('data/model_catalog.json', 'utf8'));
 const io = new NodeIO();
@@ -71,13 +71,38 @@ async function character(spec) {
     scrap(...extra.flatMap(n => [n.getMesh(), n.getSkin(), n].filter(Boolean)));
   }
   if (wanted.size) throw new Error(`${spec.from}: no clip named ${[...wanted.keys()].join(', ')}`);
-  // Whatever is of the catalog's hue is worn in the player's colour.
-  const hue = { red: 0, green: 1, blue: 2 }[spec.team_hue];
-  const above = spec.team_above ?? 1.6; // how far that hue stands over the other two
-  await paint(doc, (p, i, c) => c[hue] > 0.03 && c.every((v, k) => k === hue || c[hue] > v * above));
+  await paint(doc, worn(spec));
   const ratio = UNIT_TRIANGLES / triangles(doc);
   await doc.transform(prune({ keepAttributes: true }), dedup(), resample(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio, error: 0.1 }), prune({ keepAttributes: true }), unpartition());
   return doc;
+}
+
+/** Whatever is of the catalog's hue is worn in the player's colour. */
+function worn(spec) {
+  const hue = { red: 0, green: 1, blue: 2 }[spec.team_hue], above = spec.team_above ?? 1.6; // how far that hue stands over the other two
+  return (p, i, c) => hue !== undefined && c[hue] > 0.03 && c.every((v, k) => k === hue || c[hue] > v * above);
+}
+
+/** Heads and shields the civilizations put on the bodies above, in one file: no animations, the bodies have them. */
+async function parts() {
+  let all = null;
+  for (const [name, spec] of Object.entries(catalog.parts)) {
+    const doc = await read(spec.from), root = doc.getRoot();
+    if (spec.node) {
+      if (!root.listNodes().some(n => n.getName() === spec.node)) throw new Error(`${spec.from} has no part named ${spec.node}`);
+      for (const n of root.listNodes()) if (n.getMesh() && n.getName() !== spec.node) n.dispose();
+    }
+    for (const a of root.listAnimations()) scrap(...a.listSamplers(), ...a.listChannels(), a);
+    await paint(doc, worn(spec));
+    await doc.transform(prune({ keepAttributes: true }), weld(), simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, spec.triangles / triangles(doc)), error: 0.1 }), prune({ keepAttributes: true }));
+    if (!all) { all = doc; const scene = root.listScenes()[0], holder = doc.createNode(name); for (const n of scene.listChildren()) holder.addChild(n); scene.addChild(holder); continue; }
+    mergeDocuments(all, doc);
+    const holder = all.createNode(name), [first, extra] = all.getRoot().listScenes();
+    for (const n of extra.listChildren()) holder.addChild(n);
+    extra.dispose(); first.addChild(holder);
+  }
+  await all.transform(dedup(), prune({ keepAttributes: true }), unpartition());
+  return all;
 }
 
 /**
@@ -116,7 +141,7 @@ function sweep(doc) {
 
 /** Buildings and props in one file. */
 async function town() {
-  const names = [...Object.values(catalog.buildings).map(b => b.node), ...catalog.props];
+  const names = [...new Set([...Object.values(catalog.buildings), ...catalog.houses].map(b => b.node)), ...catalog.props];
   const moved = new Map(); // which vertices of a mesh carry the player's colour
   let doc = null;
   for (const name of names) {
@@ -136,10 +161,12 @@ async function town() {
   }
   await paint(doc, (p, i) => moved.get(p)?.(i) ?? false);
   // The big buildings carry far more edges than a phone shows: each is brought near a budget.
+  const most = new Map();
+  for (const top of doc.getRoot().listScenes()[0].listChildren()) if (catalog.budgets[top.getName()]) top.traverse(n => { if (n.getMesh()) most.set(n.getMesh(), catalog.budgets[top.getName()]); });
   for (const mesh of new Set(doc.getRoot().listMeshes())) for (const p of mesh.listPrimitives()) {
     weldPrimitive(p);
-    const n = p.getIndices().getCount() / 3;
-    if (n > BUILDING_TRIANGLES) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: BUILDING_TRIANGLES / n, error: 0.02 });
+    const n = p.getIndices().getCount() / 3, budget = most.get(mesh) ?? BUILDING_TRIANGLES;
+    if (n > budget) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: budget / n, error: most.has(mesh) ? 0.05 : 0.02 });
   }
   await doc.transform(dedup(), prune({ keepAttributes: true }), unpartition());
   return doc;
@@ -149,6 +176,7 @@ await MeshoptSimplifier.ready;
 mkdirSync(OUT, { recursive: true });
 await Promise.all([
   ...Object.values(catalog.units).map(async u => { const d = await character(u); sweep(d); await io.write(`${OUT}/${u.file}.glb`, d); console.log(u.file, triangles(d), 'triangles'); }),
+  parts().then(d => { sweep(d); return io.write(`${OUT}/unit_parts.glb`, d); }),
   town().then(d => io.write(`${OUT}/town.glb`, d)),
 ]);
 let total = 0;

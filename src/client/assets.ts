@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import catalog from '../../data/model_catalog.json';
-import { BUILDING_KINDS, type BuildingKind, type GameState, type UnitKind } from '../sim/types';
+import { BUILDING_KINDS, type BuildingKind, type Civ, type GameState, type UnitKind } from '../sim/types';
 import { bake, clipMove, type Figure, type Move } from './scene/figure';
 import { painted } from './scene/paint';
 
@@ -20,14 +20,19 @@ type Vec3 = readonly [number, number, number];
 /** Everything the scene draws with. */
 export interface Assets {
   units: Record<UnitKind, Figure>;
+  /** A kind of unit as a civilization dresses it; the ordinary one when it has no look of its own, or is not known. */
+  dressed(kind: UnitKind, civ: Civ | null | undefined): Figure;
   /** Tiles tall, for bars and rings. */
   heights: Record<UnitKind, number>;
   buildings: Record<BuildingKind, THREE.BufferGeometry>;
+  /** Every house there is, in the catalogue's order; the first is the one in the menus. */
+  houses: readonly THREE.BufferGeometry[];
   prop(name: string): THREE.BufferGeometry;
   /** The mill without its sails, the sails round their own middle, and where that middle is. */
   mill: { body: THREE.BufferGeometry; sails: THREE.BufferGeometry; hub: Vec3 };
   cart: THREE.BufferGeometry; chest: THREE.BufferGeometry; bush: THREE.BufferGeometry; mine: THREE.BufferGeometry;
-  tree(theme: GameState['theme'], which: 0 | 1): THREE.BufferGeometry;
+  /** A tree of the catalogue's, dressed for the kind of map. */
+  tree(theme: GameState['theme'], which: number): THREE.BufferGeometry;
 }
 
 const URLS = {
@@ -37,6 +42,7 @@ const URLS = {
   soldier: new URL('../../assets/models/unit_soldier.glb', import.meta.url).href,
   crossbow: new URL('../../assets/models/unit_crossbow.glb', import.meta.url).href,
   berserker: new URL('../../assets/models/unit_berserker.glb', import.meta.url).href,
+  parts: new URL('../../assets/models/unit_parts.glb', import.meta.url).href,
 };
 
 type Paint = { color: string; team?: boolean };
@@ -80,17 +86,19 @@ function coins(r: number, y: number, z: number): THREE.Mesh[] {
   return [[0, 0, 1], [0.45, 0.3, 0.6], [-0.5, 0.15, 0.62], [0.1, -0.5, 0.55], [-0.1, 0.55, 0.5]].map(([x, d, k]) => shape(new THREE.IcosahedronGeometry(r * k, 0), GOLD, x * r, y, z + d * r));
 }
 /** A rounded lump of so many sides. */
-const lump = (w: number, h: number, l: number): THREE.BufferGeometry => new THREE.SphereGeometry(1, 8, 5).rotateX(Math.PI / 2).scale(w, h, l);
+const lump = (w: number, h: number, l: number): THREE.BufferGeometry => new THREE.SphereGeometry(1, 8, 4).rotateX(Math.PI / 2).scale(w, h, l);
 /** A horse standing, going towards +z, in the pieces that move. */
 function horse(hide: Paint, mane: Paint): { body: THREE.Group; neck: THREE.Group; tail: THREE.Group; legs: THREE.Group[] } {
-  const leg = (x: number, z: number, hind: boolean): THREE.Group => { const l = group('leg', shape(rod(0.09, 0.5, 6, hind ? 0.2 : 0.16), hide, 0, -0.18, hind ? -0.03 : 0, hind ? 0.16 : 0), shape(rod(0.065, 0.42, 5, 0.085), hide, 0, -0.62, hind ? -0.07 : 0), shape(rod(0.12, 0.15, 6, 0.09), mane, 0, -0.89, hind ? -0.07 : 0.01)); l.position.set(x, 1, z); return l; };
+  const leg = (x: number, z: number, hind: boolean): THREE.Group => { const l = group('leg', shape(trunk(0.09, 0.5, 6, hind ? 0.2 : 0.16), hide, 0, -0.18, hind ? -0.03 : 0, hind ? 0.16 : 0), shape(trunk(0.065, 0.42, 5, 0.085), hide, 0, -0.62, hind ? -0.07 : 0), shape(trunk(0.12, 0.15, 6, 0.09), mane, 0, -0.89, hind ? -0.07 : 0.01)); l.position.set(x, 1, z); return l; };
   const legs = [leg(-0.25, 0.72, false), leg(0.25, 0.72, false), leg(-0.25, -0.72, true), leg(0.25, -0.72, true)];
-  const neck = group('neck', shape(rod(0.31, 1.05, 7, 0.17), hide, 0, 0.34, 0.12, 0.5), shape(lump(0.18, 0.21, 0.27), hide, 0, 0.86, 0.42, 0.35), shape(rod(0.17, 0.5, 6, 0.11), hide, 0, 0.74, 0.7, Math.PI / 2 + 0.4), shape(lump(0.12, 0.11, 0.12), mane, 0, 0.64, 0.92, 0.4),
+  const neck = group('neck', shape(trunk(0.31, 1.05, 7, 0.17), hide, 0, 0.34, 0.12, 0.5), shape(lump(0.18, 0.21, 0.27), hide, 0, 0.86, 0.42, 0.35), shape(rod(0.17, 0.5, 6, 0.11), hide, 0, 0.74, 0.7, Math.PI / 2 + 0.4), shape(lump(0.12, 0.11, 0.12), mane, 0, 0.64, 0.92, 0.4),
     shape(box(0.09, 0.95, 0.24), mane, 0, 0.5, -0.1, 0.5), shape(box(0.1, 0.12, 0.26), mane, 0, 1.03, 0.44, 0.4), ...[-0.1, 0.1].flatMap(x => [shape(new THREE.ConeGeometry(0.055, 0.2, 4), hide, x, 1.1, 0.32, -0.1), shape(box(0.04, 0.06, 0.06), { color: '#17120e' }, x * 1.65, 0.9, 0.54)]));
   neck.position.set(0, 1.55, 0.85);
-  const tail = group('tail', shape(rod(0.05, 0.85, 5, 0.11), mane, 0, -0.38)); tail.position.set(0, 1.6, -1.02);
+  const tail = group('tail', shape(trunk(0.05, 0.85, 5, 0.11), mane, 0, -0.38)); tail.position.set(0, 1.6, -1.02);
   return { body: group('body', shape(lump(0.4, 0.42, 1.05), hide, 0, 1.36), shape(lump(0.38, 0.46, 0.44), hide, 0, 1.38, 0.68), shape(lump(0.41, 0.46, 0.5), hide, 0, 1.42, -0.62), neck, tail), neck, tail, legs };
 }
+/** The horse at the stable's door. */
+function mount(x: number, z: number): THREE.Object3D { const h = horse(HIDE, MANE), g = group('mount', h.body, ...h.legs); g.scale.setScalar(0.24); g.position.set(x, 0.02, z); g.rotation.y = 0.9; return g; }
 /** A cart full of gold behind its horse, going towards +z. */
 function cart(): THREE.BufferGeometry {
   const h = horse(HIDE, MANE), stride = [0.35, -0.3, -0.3, 0.35]; h.legs.forEach((l, i) => { l.rotation.x = stride[i]; });
@@ -126,7 +134,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   let done = 0;
   const steps = Object.keys(URLS).length + 1;
   const load = async (url: string): Promise<GLTF> => { const g = await loader.loadAsync(url); onProgress(++done / steps); return g; };
-  const [town, villager, archer, soldier, crossbow, berserker] = await Promise.all((['town', 'villager', 'archer', 'soldier', 'crossbow', 'berserker'] as const).map(k => load(URLS[k])));
+  const [town, villager, archer, soldier, crossbow, berserker, parts] = await Promise.all((['town', 'villager', 'archer', 'soldier', 'crossbow', 'berserker', 'parts'] as const).map(k => load(URLS[k])));
 
   const props = new Map<string, THREE.Object3D>(town.scene.children.map(o => [o.name, o]));
   const piece = (name: string, x = 0, z = 0, size = 1, ry = 0): THREE.Object3D => {
@@ -136,13 +144,14 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
     return c;
   };
 
-  const buildings = {} as Assets['buildings'];
+  const houses = catalog.houses.map(h => fit(fuse(piece(h.node)), h.span)), buildings = { house: houses[0] } as Assets['buildings'];
   const stats = catalog.buildings as Record<string, { node: string; span: number }>;
   for (const kind of BUILDING_KINDS) {
+    if (kind === 'house') continue;
     if (kind === 'farm') { buildings.farm = farm(); continue; }
     const { node, span } = stats[kind === 'townCenter' ? 'town_center' : kind], parts = [piece(node)];
     if (kind === 'townCenter') parts.push(piece('barrel', 0.6, 0.35, 1.1), piece('crate_A_small', 0.62, 0.15, 1.1));
-    if (kind === 'stable') parts.push(piece('fence_wood_straight', 0.75, 0.1, 0.45, Math.PI / 2), piece('sack', 0.6, 0.55, 1.3), piece('wheelbarrow', -0.62, 0.45, 1.1, 0.6));
+    if (kind === 'stable') parts.push(piece('fence_wood_straight', 0.75, 0.1, 0.45, Math.PI / 2), piece('fence_wood_straight', 0.52, 0.62, 0.45), mount(0.5, 0.28), piece('wheelbarrow', -0.62, 0.45, 1.1, 0.6));
     buildings[kind] = fit(fuse(group(kind, ...parts)), span);
   }
 
@@ -152,29 +161,42 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
     if (!g) made.set(name, g = fuse(piece(name)));
     return g;
   };
-  const trees = [fit(pine(), 1), fit(oak(), 1.05)] as const;
-  const themed = (theme: GameState['theme'], g: THREE.BufferGeometry, which: number): THREE.BufferGeometry => theme === 'meadow' ? g : recolor(g, (c, up) => {
+  const own: Record<string, () => THREE.BufferGeometry> = { pine: () => fit(pine(), 1), oak: () => fit(oak(), 1.05) };
+  const themed = (theme: GameState['theme'], g: THREE.BufferGeometry, pines: boolean): THREE.BufferGeometry => theme === 'meadow' ? g : recolor(g, (c, up) => {
     if (c.g <= c.r) return; // the trunk
-    if (theme === 'autumn') c.set(which ? '#d9722b' : '#c9962f').multiplyScalar(0.7 + c.g * 0.6);
+    if (theme === 'autumn') c.set(pines ? '#c9962f' : '#d9722b').multiplyScalar(0.7 + c.g * 0.6);
     else if (up > 0.25) c.set('#eef4fa');
   });
   const seasons = new Map<string, THREE.BufferGeometry>();
 
+  /** Those who may dress otherwise: the body each is made from, and how. */
+  const people = {
+    villager: { from: villager, make: g => villagerFigure(g, piece) }, archer: { from: archer, make: figureOf }, spearman: { from: soldier, make: spearman },
+    knight: { from: soldier, make: g => rider(g, { hide: HIDE, mane: MANE, strike: 'slash' }) }, horseArcher: { from: archer, make: g => rider(g, { hide: { color: '#4a3a33' }, mane: { color: '#1e1714' }, strike: 'attack' }) },
+  } satisfies Partial<Record<UnitKind, { from: Model; make(g: Model): Figure }>>;
   const units = {
-    villager: villagerFigure(villager, piece), archer: figureOf(archer),
-    spearman: spearman(soldier), ram: ram(), catapult: catapult(props.get('building_tower_catapult')!),
-    knight: rider(soldier, { hide: HIDE, mane: MANE, strike: 'slash' }), paladin: rider(soldier, { hide: { color: '#efe9dc' }, mane: { color: '#cfc4ae' }, strike: 'slash', armour: true }),
-    horseArcher: rider(archer, { hide: { color: '#4a3a33' }, mane: { color: '#1e1714' }, strike: 'attack' }),
+    ...Object.fromEntries(Object.entries(people).map(([k, p]) => [k, p.make(p.from)])) as Record<keyof typeof people, Figure>,
+    ram: ram(), catapult: catapult(props.get('building_tower_catapult')!), paladin: rider(soldier, { hide: { color: '#efe9dc' }, mane: { color: '#cfc4ae' }, strike: 'slash', armour: true }),
     crossbow: figureOf(crossbow), berserker: berserk(berserker),
   };
+  const wardrobe = new Map<string, THREE.Object3D>(parts.scene.children.map(o => [o.name, o])), dressed = new Map<string, Figure>(), looks = catalog.civs as Partial<Record<Civ, Partial<Record<UnitKind, Wear>>>>;
   onProgress(1);
   return {
     units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2, crossbow: 1.2, berserker: 1.35, paladin: 1.8, horseArcher: 1.75 },
-    buildings, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
+    dressed(kind, civ) {
+      const look = civ ? looks[civ]?.[kind] : undefined, p = people[kind as keyof typeof people] as { from: Model; make(g: Model): Figure } | undefined; if (!look || !p) return units[kind];
+      const k = `${civ} ${kind}`; let f = dressed.get(k);
+      if (!f) dressed.set(k, f = p.make(wear(p.from, look, wardrobe)));
+      return f;
+    },
+    buildings, houses, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
       let g = seasons.get(k);
-      if (!g) seasons.set(k, g = themed(theme, trees[which], which));
+      if (!g) {
+        const { node, bare, tall } = catalog.trees[which] as { node: string; bare?: string; tall?: number };
+        seasons.set(k, g = themed(theme, own[node]?.() ?? packTree(prop(theme !== 'meadow' && bare ? bare : node), tall!), node === 'pine'));
+      }
       return g;
     },
   };
@@ -223,10 +245,38 @@ function berserk(g: GLTF): Figure {
   root.getObjectByName('hips')!.add(shape(box(0.4, 0.55, 0.07), cloth, 0, -0.12, 0.42));
   return figureOf({ scene: root, animations: g.animations });
 }
-function figureOf(g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): Figure { const root = clone(g.scene); return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death', 'cheer'])); }
 
-function villagerFigure(g: GLTF, piece: (name: string, x?: number, z?: number, size?: number) => THREE.Object3D): Figure {
-  const hand = g.scene.getObjectByName('handslotr')!, back = g.scene.getObjectByName('chest')!;
+/** What a civilization changes in a body, by the names of data/model_catalog.json. */
+interface Wear { head?: string; hat?: string; shield?: string }
+/** A body with another head, hat or shield. The head comes from another of the pack's people, whose bones are the same. */
+function wear(g: Model, look: Wear, wardrobe: ReadonlyMap<string, THREE.Object3D>): Model {
+  const root = clone(g.scene), take = (name: string): THREE.Object3D => { const o = wardrobe.get(name); if (!o) throw new Error(`No part named ${name} in unit_parts.glb`); return o; };
+  if (look.head) {
+    const old: THREE.Object3D[] = [], bone = root.getObjectByName('head')!; root.traverse(o => { if (/_(Head|Helmet|HelmetVisor|Mask)$/.test(o.name)) old.push(o); }); for (const o of old) o.removeFromParent();
+    let found: THREE.SkinnedMesh | undefined; take(look.head).traverse(o => { if (o instanceof THREE.SkinnedMesh) found = o; });
+    const at = found?.skeleton.bones.findIndex(b => /^head(_\d+)?$/.test(b.name)) ?? -1; if (!found || at < 0) throw new Error(`${look.head} is not a head`);
+    // Modelled where a standing body has it; from the bone it sits on, it follows every nod.
+    const from = found.skeleton.boneInverses[at], head = found.geometry.clone().applyMatrix4(from); head.deleteAttribute('skinIndex'); head.deleteAttribute('skinWeight');
+    bone.add(new THREE.Mesh(head));
+    for (const h of look.hat ? HATS[look.hat]() : []) { h.updateMatrix(); bone.add(new THREE.Mesh(h.geometry.applyMatrix4(h.matrix).applyMatrix4(from))); }
+  }
+  if (look.shield) { const held = root.getObjectByName('hold_shield')!; held.clear(); held.add(take(look.shield).clone()); }
+  return { scene: root, animations: g.animations };
+}
+/** Hats, where the head of a standing body is. */
+const HATS: Record<string, () => THREE.Mesh[]> = {
+  turban: () => [shape(new THREE.SphereGeometry(1, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.53, 0.36, 0.53), { color: '#efe6d2' }, 0, 2.02, -0.03), shape(new THREE.TorusGeometry(0.47, 0.13, 3, 9).rotateX(Math.PI / 2), { color: '#fff', team: true }, 0, 1.95, 0, 0.16), shape(new THREE.OctahedronGeometry(0.1), GOLD, 0, 1.95, 0.58)],
+  fur: () => [shape(new THREE.CylinderGeometry(0.3, 0.52, 0.36, 8, 1), { color: '#6d4c34' }, 0, 2.08, -0.02), shape(new THREE.TorusGeometry(0.51, 0.12, 3, 9).rotateX(Math.PI / 2), { color: '#b89a76' }, 0, 1.9, -0.02, 0.1)],
+  helm: () => [shape(new THREE.ConeGeometry(0.54, 0.62, 8, 1), { color: '#a7b0ba' }, 0, 2.14, -0.02), shape(new THREE.CylinderGeometry(0.54, 0.56, 0.12, 8, 1, true), { color: '#fff', team: true }, 0, 1.87, -0.02), shape(box(0.1, 0.3, 0.06), IRON, 0, 1.72, 0.53)],
+  straw: () => [shape(new THREE.CylinderGeometry(0.44, 0.8, 0.14, 9, 1), { color: '#d9b45c' }, 0, 2.0, 0), shape(new THREE.CylinderGeometry(0.34, 0.44, 0.3, 8, 1), { color: '#e6c674' }, 0, 2.2, 0), shape(new THREE.CylinderGeometry(0.45, 0.46, 0.09, 8, 1, true), { color: '#fff', team: true }, 0, 2.11, 0)],
+  iron: () => [shape(new THREE.CylinderGeometry(0.46, 0.76, 0.17, 10, 1), IRON, 0, 1.99, 0), shape(new THREE.SphereGeometry(0.47, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), { color: '#a7b0ba' }, 0, 2.03, 0), shape(new THREE.CylinderGeometry(0.48, 0.48, 0.08, 10, 1, true), { color: '#fff', team: true }, 0, 2.09, 0)],
+};
+/** A body and its animations. */
+type Model = Pick<GLTF, 'animations'> & { scene: THREE.Object3D };
+function figureOf(g: Model): Figure { const root = clone(g.scene); return bake(root, movesOf(root, g.animations, ['idle', 'walk', 'attack', 'death', 'cheer'])); }
+
+function villagerFigure(g: Model, piece: (name: string, x?: number, z?: number, size?: number) => THREE.Object3D): Figure {
+  const root = clone(g.scene), hand = root.getObjectByName('handslotr')!, back = root.getObjectByName('chest')!;
   const handle = (): THREE.Mesh => shape(rod(0.05, 1), WOOD, 0, 0.3);
   hand.add(
     group('pick', handle(), shape(box(0.75, 0.1, 0.1), IRON, 0, 0.75), shape(new THREE.ConeGeometry(0.07, 0.25, 4), IRON, 0.48, 0.72, 0, 0, 0, -1.9)),
@@ -240,10 +290,10 @@ function villagerFigure(g: GLTF, piece: (name: string, x?: number, z?: number, s
     load('gold', group('ore', shape(new THREE.DodecahedronGeometry(0.3), GOLD, -0.14, 0.25), shape(new THREE.DodecahedronGeometry(0.24), GOLD, 0.2, 0.2)), 0),
   );
   const clips = Object.keys(catalog.units.villager.clips);
-  return bake(g.scene, movesOf(g.scene, g.animations, clips), { hold_axe: PARTS.axe, pick: PARTS.pick, hammer: PARTS.hammer, hoe: PARTS.hoe, food: PARTS.food, wood: PARTS.wood, gold: PARTS.gold });
+  return bake(root, movesOf(root, g.animations, clips), { hold_axe: PARTS.axe, pick: PARTS.pick, hammer: PARTS.hammer, hoe: PARTS.hoe, food: PARTS.food, wood: PARTS.wood, gold: PARTS.gold });
 }
 
-function spearman(g: GLTF): Figure {
+function spearman(g: Model): Figure {
   const root = clone(g.scene);
   root.getObjectByName('hold_sword')!.removeFromParent();
   root.getObjectByName('handslotr')!.add(shape(rod(0.05, 2.9), WOOD, 0, 0.5), shape(new THREE.ConeGeometry(0.13, 0.42, 4), IRON, 0, 2.1), shape(box(0.05, 0.3, 0.42), { color: '#fff', team: true }, 0, 1.65, 0.22));
@@ -251,7 +301,7 @@ function spearman(g: GLTF): Figure {
 }
 
 /** A soldier on a horse of plain shapes: sitting still from the waist down, the arms his own. `armour` dresses the horse for war. */
-function rider(g: GLTF, { hide: HIDE, mane: MANE, strike, armour = false }: { hide: Paint; mane: Paint; strike: 'slash' | 'attack'; armour?: boolean }): Figure {
+function rider(g: Model, { hide: HIDE, mane: MANE, strike, armour = false }: { hide: Paint; mane: Paint; strike: 'slash' | 'attack'; armour?: boolean }): Figure {
   const rider = clone(g.scene), saddle = group('saddle', rider), S = 1.15;
   saddle.position.set(0, 0.95 * S, -0.1);
   const { body, neck, tail, legs } = horse(HIDE, MANE);
@@ -342,6 +392,12 @@ function oak(): THREE.BufferGeometry {
   };
   clump(0.36, 0, 1.02, 0, '#5d9440', 1); clump(0.27, 0.29, 0.84, 0.1, '#527f38', 2); clump(0.27, -0.26, 0.86, 0.14, '#578a3b', 3); clump(0.25, 0.02, 0.8, -0.3, '#4d7a36', 4); clump(0.27, -0.02, 1.27, 0, '#6fa549', 5);
   return fuse(g);
+}
+/** One of the pack's trees, so tall, in the greens and browns of the others. */
+function packTree(g: THREE.BufferGeometry, tall: number): THREE.BufferGeometry {
+  const out = recolor(g, c => { if (c.g <= c.r) c.setRGB(c.r * 0.45, c.g * 0.75, c.b * 0.7); else c.setRGB(c.r * 0.72, c.g * 0.62, c.b * 0.85); });
+  out.computeBoundingBox(); const b = out.boundingBox!, k = tall / b.max.y;
+  out.scale(k, k, k); return out;
 }
 /** One stalk of wheat, thin below and with its ear on top. */
 function wheat(tall: number): THREE.BufferGeometry {

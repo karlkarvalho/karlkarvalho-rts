@@ -29,7 +29,7 @@ describe('the figures of a match', () => {
   const camera = createCamera({ size: 64, base: { x: 32, y: 32 }, width: 844, height: 390 });
   const inside = camera.toGround(422, 195), outside = camera.toGround(422, -camera.scale * 2.6);
   const run = (inView: number, beyond: number, cry = { left: 0, ready: 0 }) => {
-    const root = new THREE.Group(), f = figure(), units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, f])), heights: Object.fromEntries(UNIT_KINDS.map(k => [k, 1])) } as unknown as Assets, camera);
+    const root = new THREE.Group(), f = figure(), units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, f])), dressed: () => f, heights: Object.fromEntries(UNIT_KINDS.map(k => [k, 1])) } as unknown as Assets, camera);
     const at = (i: number): Vec => i < inView ? inside : outside;
     const view = { tick: 1, units: Array.from({ length: inView + beyond }, (_, i) => ({ id: i + 1, owner: 0, kind: 'spearman', pos: { ...at(i) }, hp: 10, order: { t: 'idle' }, cooldown: 0, carry: null }) as unknown as Unit), nodes: [], buildings: [], me: { id: 0, cry }, others: [] } as unknown as PlayerView;
     const out = units.draw(view, view, 0, 1, () => true), meshes = root.children as THREE.InstancedMesh[];
@@ -52,7 +52,7 @@ describe('a body in the picture', () => {
   const camera = createCamera({ size: 64, base: { x: 32, y: 32 }, width: 844, height: 390 }), at = camera.toGround(422, 195);
   const stage = () => {
     const root = new THREE.Group(), f = figure(), g = figure(); f.clips.cheer = { ...g.clips.idle, row: g.clips.death.row };
-    const units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, f])), heights: Object.fromEntries(UNIT_KINDS.map(k => [k, 1])) } as unknown as Assets, camera), meshes = root.children as THREE.InstancedMesh[];
+    const units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, f])), dressed: () => f, heights: Object.fromEntries(UNIT_KINDS.map(k => [k, 1])) } as unknown as Assets, camera), meshes = root.children as THREE.InstancedMesh[];
     const view = (hp: number, more: object = {}, kind = 'spearman') => ({ tick: 1, units: [{ id: 1, owner: 0, kind, pos: { ...at }, hp, order: { t: 'idle' }, cooldown: 0, carry: null }], nodes: [], buildings: [], me: { id: 0, cry: { left: 0, ready: 0 } }, others: [], result: null, ...more }) as unknown as PlayerView;
     const m = new THREE.Matrix4(), mesh = () => meshes.find(x => x.count)!;
     return { units, view, where: () => { mesh().getMatrixAt(0, m); return { x: m.elements[12], y: m.elements[14] }; }, cheering: () => { const at = mesh().geometry.getAttribute('aPose').getX(0), c = f.clips.cheer; return at >= c.row && at < c.row + c.rows; }, draw: (v: PlayerView, t: number) => units.draw(v, v, 0, t, () => true) };
@@ -71,5 +71,18 @@ describe('a body in the picture', () => {
   it('cheers when its side has won, and only then', () => {
     const won = stage(); won.draw(won.view(50, { result: { winners: [0], reason: 'resign' } }), 1); expect(won.cheering()).toBe(true);
     const lost = stage(); lost.draw(lost.view(50, { result: { winners: [1], reason: 'conquest' } }), 1); expect(lost.cheering()).toBe(false);
+  });
+});
+
+describe('the clothes of a civilization', () => {
+  it('are worn by its own troops, and those of an unknown one look ordinary', () => {
+    const camera = createCamera({ size: 64, base: { x: 32, y: 32 }, width: 844, height: 390 }), at = camera.toGround(422, 195), root = new THREE.Group(), plain = figure(), norse = figure();
+    const units = createUnits(root, { units: Object.fromEntries(UNIT_KINDS.map(k => [k, plain])), dressed: (_: string, civ: string | null) => civ === 'norse' ? norse : plain, heights: {} } as unknown as Assets, camera);
+    const man = (id: number, owner: number) => ({ id, owner, kind: 'knight', pos: at, hp: 9, order: { t: 'idle' }, cooldown: 0, carry: null });
+    const view = { tick: 1, units: [man(1, 0), man(2, 1), man(3, 1)], nodes: [], buildings: [], me: { id: 0, civ: null, cry: { left: 0, ready: 0 } }, others: [{ id: 1, civ: 'norse', crying: false }], result: null } as unknown as PlayerView;
+    units.draw(view, view, 0, 1, () => true); expect((root.children as THREE.InstancedMesh[]).map(m => m.count)).toEqual([1, 2]);
+    // The fallen keep theirs.
+    units.play([{ t: 'death', at, entity: 2, kind: 'knight', player: 1 }], 1.1); const after = { ...view, units: [man(1, 0)] } as unknown as PlayerView;
+    units.draw(after, after, 0, 1.2, () => true); expect((root.children as THREE.InstancedMesh[]).map(m => m.count)).toEqual([1, 1]);
   });
 });

@@ -1,11 +1,13 @@
 // The ground of the map, the water round it, and the small things that grow on it.
 
 import * as THREE from 'three';
+import catalog from '../../../data/model_catalog.json';
 import type { GameState, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
 import { dress, rgb, shared } from './paint';
+import { reefs } from './variety';
 
 type Look = { grass: string; worn: string; rich: string; shore: string; sky: string; tuft: string };
 /** The colours of each kind of map. */
@@ -14,6 +16,7 @@ export const LOOKS: Record<GameState['theme'], Look> = {
   autumn: { grass: '#b9a650', worn: '#cdb068', rich: '#9b9747', shore: '#d8bd84', sky: '#5aa3bd', tuft: '#a8762e' },
   snow: { grass: '#dfe8ef', worn: '#c9d5de', rich: '#eef4f8', shore: '#c4cdd2', sky: '#7fb4cf', tuft: '#93a7a0' },
 };
+const SEA = -0.55; // how high the water stands
 const SHORE = 5; // tiles of beach outside the map
 const PIECE = 19; // tiles across each piece of ground, so that only those in sight are drawn
 const STRAY = 4; // tiles the view may move before the small plants are chosen again
@@ -71,15 +74,15 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
     g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const piece = new THREE.Mesh(g, material); piece.receiveShadow = true; pieces.push(piece);
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(n * 4, n * 4).rotateX(-Math.PI / 2).translate(n / 2, -0.55, n / 2), new THREE.MeshBasicMaterial({ color: look.sky })); water.name = 'water';
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(n * 4, n * 4).rotateX(-Math.PI / 2).translate(n / 2, SEA, n / 2), new THREE.MeshBasicMaterial({ color: look.sky })); water.name = 'water';
   group.add(...pieces, water);
 
   // Tufts, pebbles and flowers where nothing stands, chosen again as the view moves.
   const taken = new Set(v.nodes.map(o => o.at.y * n + o.at.x));
   const breeze = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), undefined, 'crown'), tuft = new Batch(group, tuftShape(look.tuft), breeze), stone = new Batch(group, a.prop('rock_single_A'), material);
-  const flower = v.theme === 'snow' ? null : new Batch(group, flowerShape(v.theme === 'autumn' ? '#e2572f' : '#fff3c4'), material);
+  const flower = v.theme === 'snow' ? null : new Batch(group, flowerShape(v.theme === 'autumn' ? '#e2572f' : '#fff3c4'), material), rocks = catalog.reefs.map(r => new Batch(group, a.prop(r), material)), small = [tuft, stone, flower, ...rocks];
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), plants: { b: Batch; x: number; y: number; m: THREE.Matrix4 }[] = [];
-  const put = (b: Batch, x: number, y: number, size: number): void => { plants.push({ b, x, y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, y), q.setFromAxisAngle(up, speck(x, y, 5) * 6.3), new THREE.Vector3(size, size, size)) }); };
+  const put = (b: Batch, x: number, y: number, size: number, up0 = 0): void => { plants.push({ b, x, y, m: new THREE.Matrix4().compose(new THREE.Vector3(x, up0, y), q.setFromAxisAngle(up, speck(x, y, 5) * 6.3), new THREE.Vector3(size, size, size)) }); };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     if (taken.has(y * n + x)) continue;
     const r = speck(x, y, 1), px = x + speck(x, y, 2), py = y + speck(x, y, 3), lush = patch(x, y, 7);
@@ -87,13 +90,14 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
     else if (r > 0.985) put(stone, px, py, 0.5 + speck(x, y, 4) * 0.6);
     else if (flower && r > 0.955 && lush > 0.55) put(flower, px, py, 0.8 + speck(x, y, 4) * 0.5);
   }
+  for (const r of reefs(n)) put(rocks[r.which], r.x, r.y, r.size, SEA - 0.1);
   let chosen = { x: -99, y: -99, reach: 0 };
   function choose(at: Vec, reach: number): void {
     if (reach === chosen.reach && Math.hypot(at.x - chosen.x, at.y - chosen.y) < STRAY) return;
     chosen = { x: at.x, y: at.y, reach };
-    for (const b of [tuft, stone, flower]) b?.begin();
+    for (const b of small) b?.begin();
     for (const o of plants) if (Math.hypot(o.x - at.x, o.y - at.y) < reach + STRAY) o.b.add(o.m);
-    for (const b of [tuft, stone, flower]) b?.end();
+    for (const b of small) b?.end();
   }
 
   // Sight, eased so that the dark opens and closes softly.
@@ -116,7 +120,7 @@ export function createTerrain(parent: THREE.Object3D, v: PlayerView, a: Assets, 
     },
     dispose() {
       parent.remove(group); sight.dispose(); breeze.dispose(); for (const x of pieces) x.geometry.dispose(); ground.dispose(); water.geometry.dispose(); (water.material as THREE.Material).dispose();
-      for (const b of [tuft, stone, flower]) b?.dispose();
+      for (const b of small) b?.dispose();
     },
   };
 }
