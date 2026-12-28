@@ -205,6 +205,9 @@ nunca sai do servidor.
 
 Passa a ser o servidor a decidir tudo [P]:
 
+> Desde 2026-12-28 os tempos são outros [D]: a procura dura sempre entre 10 e 18 segundos, e ninguém
+> começa antes dos 10. O resto mantém-se: onde abaixo se lê 5 e 11, leia-se 10 e 18.
+
 1. O telemóvel pede uma partida e mostra a procura, como hoje.
 2. O servidor sorteia para esse jogador um tempo de espera (entre 5 e 11 segundos, os valores de
    hoje em `data/opponents.json`).

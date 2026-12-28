@@ -164,6 +164,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   function listAims(into: HTMLElement): void {
     into.replaceChildren(...aims.map(a => el('li', a.done ? 'done' : a.gone ? 'gone' : '', '', a.done ? icon('check') : icon('star'), el('span', '', aimText(a)), a.goal > 1 && !a.done ? el('small', '', `${a.value.toLocaleString('pt-PT')}/${a.goal.toLocaleString('pt-PT')}`) : null)));
   }
+  // What the others say goes under whichever of the two is there.
+  const under = new ResizeObserver(() => { const h = Math.max(tip.offsetHeight, aimBox.offsetHeight); root.style.setProperty('--under', `${h && h + 10}px`); }); under.observe(tip); under.observe(aimBox);
   const news = el('p'), newsBox = ask(root, T.title, [news, choice('ok', T.ok)], () => {});
   const out = ask(root, T.fallen, [el('p', '', T.fallenWhy), choice('stay', T.watch), choice('go', T.leave, 'secondary')], c => { if (c === 'go') act.home(); });
   const line = el('div', 'notice panel'); line.hidden = true; line.setAttribute('role', 'status');

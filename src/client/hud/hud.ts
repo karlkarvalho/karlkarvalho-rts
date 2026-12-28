@@ -20,7 +20,8 @@ import { buildingPanel, buildMenu, type Menu, type MenuHost, talkMenu, trainMenu
 import { createMinimap } from './minimap';
 
 const TOAST = 2.6, ALERT = 6, QUIET = 12; // seconds a line stays, the alarm stays, and between alarms
-const SPOKEN = 5; // seconds a message stays
+const SPOKEN = 6, FADING = 1.2; // seconds a message stays, the last of them fading away
+const KEPT = 20; // messages at most
 const EVERY = 0.2; // seconds between refreshes of an open menu
 
 /** The interface of one match. */
@@ -114,7 +115,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const placing = el('div', 'placing panel', '', no, el('span', '', '', placeName, placeNote), yes); placing.hidden = true;
 
   const line = el('div', 'toast panel'); line.hidden = true; line.setAttribute('role', 'status');
-  let pin: Vec | null = null, pinLeft = 0; const words: { by: number; row: HTMLElement; left: number }[] = [];
+  let pin: Vec | null = null, pinLeft = 0; const words: { row: HTMLElement; left: number }[] = [];
   let trouble: Vec | null = null, troubleLeft = 0, quiet = 0, lineLeft = 0, rang = false;
   const alarm = button('alarm', T.underAttack, () => { if (trouble) cam.centerOn(trouble); troubleLeft = 0; }, icon('alarm'), el('span', '', T.underAttack)); alarm.hidden = true;
   // What is going on on the map stays named, with the seconds it has left, and a touch goes there.
@@ -127,7 +128,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   // Who is who, when there are more than two.
   const who = el('div', 'who'), rows = names.length > 2 ? names.map((name, id) => { const n = el('b'), row = el('span', id === s.me ? 'me' : '', '', el('i'), el('span', '', name), n); row.style.setProperty('--c', PLAYER_COLORS[id]); who.append(row); return { id, row, n }; }) : [];
   corner.append(who);
-  hud.append(top, bottom, sheet, placing, el('div', 'middle', '', alarm, fortune, line, heard));
+  // Whoever is reading back keeps them all there meanwhile.
+  heard.addEventListener('pointerdown', () => { for (const w of words) w.left = SPOKEN; }); heard.addEventListener('scroll', () => heard.classList.toggle('more', heard.scrollTop > 2), { passive: true });
+  hud.append(top, bottom, heard, sheet, placing, el('div', 'middle', '', alarm, fortune, line));
 
   function toast(text: string): void { if (!text) return; say(line, text); line.hidden = false; lineLeft = TOAST; }
   const host: MenuHost = { s, pics, toast, close: () => close(), place(kind: BuildingKind) { close(); ui.place(kind); refresh(); } };
@@ -209,7 +212,7 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
       wait -= dt; if (menu && wait <= 0) { menu.update(); say(title, menu.title); wait = EVERY; }
       lineLeft -= dt; if (lineLeft <= 0) line.hidden = true;
       quiet -= dt; troubleLeft -= dt; alarm.hidden = troubleLeft <= 0;
-      pinLeft -= dt; for (let i = words.length; i--;) if ((words[i].left -= dt) <= 0) { words[i].row.remove(); words.splice(i, 1); }
+      pinLeft -= dt; for (let i = words.length; i--;) { const w = words[i]; w.left -= dt; w.row.classList.toggle('going', w.left <= FADING); if (w.left <= 0) { w.row.remove(); words.splice(i, 1); } }
       refresh();
     },
     hear(events) {
@@ -227,8 +230,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     said(by, what, at) {
       const row = at ? button('word panel', `${names[by]}: ${T.say[what]}`, () => cam.centerOn(at)) : el('div', 'word panel');
       const who = el('b', '', names[by] ?? ''); who.style.color = PLAYER_COLORS[by]; if (isFace(what)) { const f = face(what, PLAYER_COLORS[by]); f.setAttribute('role', 'img'); f.setAttribute('aria-label', T.say[what]); f.removeAttribute('aria-hidden'); row.classList.add('felt'); row.append(who, f); } else row.append(who, el('span', '', T.say[what]));
-      // Only the last thing each has said, in the place of the one before: many in a row never cover the map.
-      const before = words.find(w => w.by === by); if (before) { before.row.replaceWith(row); before.row = row; before.left = SPOKEN; } else { heard.append(row); words.push({ by, row, left: SPOKEN }); }
+      heard.append(row); words.push({ row, left: SPOKEN }); if (words.length > KEPT) words.shift()!.row.remove();
+      heard.scrollTop = heard.scrollHeight;
       if (at) { pin = at; pinLeft = SPOKEN; }
     },
     hint(lesson) { if (lesson) hud.dataset.hint = lesson; else delete hud.dataset.hint; },

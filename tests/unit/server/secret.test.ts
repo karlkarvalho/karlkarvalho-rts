@@ -27,14 +27,14 @@ class Page implements Line {
 /** What one of the cast draws for each ending: what it does unasked and when, then what it answers and when. */
 const LUCK: Record<Ending, number[]> = { agrees: [0.5, 0.9, 0.3], asks: [0.1, 0.3], refuses: [0.5, 0.1, 0.3], leaves: [0.9, 0.3] };
 
-/** Looks for an opponent for eight seconds, plays five minutes, resigns, and sees about a rematch. */
+/** Looks for an opponent for fifteen seconds, plays five minutes, resigns, and sees about a rematch. */
 function evening(against: 'person' | 'cast', ending: Ending): ToldAt[] {
   const luck = [0.5, 0.99], usual = makeRng(3), clock = { at: 0 }, tokens = ['token-of-the-player', 'token-of-the-other'];
   const book = createBook(newCast(0), 0); for (const t of tokens) book.learn(t, { name: '', look: PLAIN, points: 1000, counted: 20, won: 9, day: 0, met: [] } satisfies Rec);
   const l = createLobby(() => luck.shift() ?? usual(), book), me = new Page(l, tokens[0], 'Ana', clock), other = against === 'person' ? new Page(l, tokens[1], 'Rui', clock) : null;
   const pass = (seconds: number): void => { for (let i = 0; i < seconds * SECOND; i++) { clock.at++; l.tick(); } };
   const both = (m: ToServer): void => { me.say(m); other?.say(m); };
-  both({ t: 'find' }); if (!other) luck.length = 0; pass(8); both({ t: 'loaded' }); pass(300); expect(l.size.matches).toBe(1);
+  both({ t: 'find' }); if (!other) luck.length = 0; pass(15); both({ t: 'loaded' }); pass(300); expect(l.size.matches).toBe(1);
   if (!other) luck.push(...LUCK[ending]);
   me.say({ t: 'do', n: 1, c: { t: 'resign' } }); pass(1); expect(l.size.matches).toBe(0);
   if (ending === 'asks') { pass(1); other?.say({ t: 'again' }); pass(5); me.say({ t: 'again' }); }
@@ -74,5 +74,5 @@ describe.each(ENDINGS)('an evening against somebody who %s', ending => {
   it('says nothing of a rematch as soon as it ends', () => {
     for (const heard of [person, cast]) { const end = heard.findIndex(x => x.m.t === 'rated'); expect(heard[end + 1].at - heard[end].at).toBeGreaterThan(SECOND); }
   });
-  it('begins at the same moment', () => { for (const heard of [person, cast]) expect(go(heard)[0].at).toBe(8 * SECOND); });
+  it('begins at the same moment', () => { for (const heard of [person, cast]) expect(go(heard)[0].at).toBe(14 * SECOND); });
 });
