@@ -6,6 +6,7 @@ import { newCast } from '../../../server/cast';
 import { createLobby, type Line, type Lobby } from '../../../server/lobby';
 import { leagueOf, standing } from '../../../server/rating';
 import type { Rec } from '../../../server/store';
+import { FOUND_FOR } from '../../../src/client/opponents';
 import { PLAIN } from '../../../src/net/look';
 import { PROTOCOL, type RoomView, type ToPage, type ToServer } from '../../../src/net/protocol';
 import { makeRng } from '../../../src/sim/rng';
@@ -277,14 +278,16 @@ describe('the search, by the server alone', () => {
     a.say({ t: 'leave' }); wait(l, 1); meet(l, a, b);
   });
   it('waits for one of the cast to load, as it would for a person', () => {
-    const [soonest, latest] = ranking.cast.loads, took: number[] = [];
+    const [soonest, latest] = ranking.cast.loads.first, took: number[] = [];
     for (let seed = 1; seed <= 40; seed++) {
       const book = createBook(newCast(0), 0); book.learn(keyFor(token(0)), rec());
       const l = createLobby(makeRng(seed), book), a = seek(new Friend(l, token(0), 'Ana')), k = () => a.last('s')!.d.k; until(l, a); a.say({ t: 'loaded' });
       let steps = 0; while (k() === 0 && steps < 100) { l.tick(); steps++; }
       took.push(steps / SECOND); wait(l, 5); expect(k()).toBe(6);
     }
-    expect(Math.min(...took)).toBeGreaterThanOrEqual(soonest); expect(Math.max(...took)).toBeLessThanOrEqual(latest + 0.2); expect(Math.max(...took) - Math.min(...took)).toBeGreaterThan(3);
+    expect(Math.min(...took)).toBeGreaterThanOrEqual(soonest); expect(Math.max(...took)).toBeLessThanOrEqual(latest + 0.2); expect(Math.max(...took) - Math.min(...took)).toBeGreaterThan((latest - soonest) / 2);
+    // A person's page shows for this long whom it found, before it says that it has loaded.
+    expect(soonest).toBeGreaterThan(FOUND_FOR);
   });
   it('does not start while one of the cast loads because the player went away, nor later because they never load', () => {
     const { l, f: [a, b] } = table([5], [rec(), null]), k = (x: Friend) => x.last('s')!.d.k; seek(a); wait(l, 5 * SECOND); l.gone(a); wait(l, 1 * SECOND); a.back(); expect(k(a)).toBe(0);
@@ -538,8 +541,16 @@ describe('a rematch against the cast', { timeout: 30_000 }, () => {
     const { l, a } = facing('alone'); listen(l, a, 25); a.say({ t: 'again' }); expect(a.heard.filter(m => m.t === 'alone')).toHaveLength(2); expect(listen(l, a, 25)).toEqual([]); expect(goes(a)).toHaveLength(1);
   });
   it('waits for them to load, and counts like any match', () => {
-    const { l, a, book, lose } = facing('wants'), { name } = foe(a); listen(l, a, 10); a.say({ t: 'again' }); expect(foe(a).name).toBe(name); a.say({ t: 'loaded' }); wait(l, ranking.cast.loads[0] * SECOND - 2); expect(a.last('s')!.d.k).toBe(0); lose();
+    const { l, a, book, lose } = facing('wants'), { name } = foe(a); listen(l, a, 10); a.say({ t: 'again' }); expect(foe(a).name).toBe(name); a.say({ t: 'loaded' }); wait(l, ranking.cast.loads.rematch[0] * SECOND - 2); expect(a.last('s')!.d.k).toBe(0); lose();
     const told = () => a.heard.filter(m => m.t === 'rated'); expect(told()).toHaveLength(2); expect(told()[1].why).toBeUndefined(); expect(told()[1].after.points).toBeLessThan(told()[0].after.points); expect(book.of(keyFor(a.token))!.counted).toBe(22);
+  });
+  it('has it on the screen sooner than the first time, as a page that has everything already', () => {
+    const [soonest, latest] = ranking.cast.loads.rematch, took: number[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const { l, a } = after(seed); a.say({ t: 'again' }); if (listen(l, a, 7, 1)[0].t !== 'go') continue;
+      a.say({ t: 'loaded' }); let steps = 0; while (a.last('s')!.d.k === 0 && steps < 100) { l.tick(); steps++; } took.push(steps / SECOND);
+    }
+    expect(took.length).toBeGreaterThan(30); expect(Math.min(...took)).toBeGreaterThanOrEqual(soonest - 0.1); expect(Math.max(...took)).toBeLessThanOrEqual(latest + 0.2); expect(Math.max(...took) - Math.min(...took)).toBeGreaterThan((latest - soonest) / 2);
   });
   it('counts no more than three times a day', () => {
     for (let seed = 1; seed <= SEEDS; seed++) {

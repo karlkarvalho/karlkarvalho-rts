@@ -46,7 +46,7 @@ interface Room { code: string; mode: Mode; members: Member[]; bots: number; coun
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no code ever spells a word
 const TEAM = data.seats / 2;
-const { least } = ranking.queue, [soonest, latest] = ranking.cast.loads, { shortest, longest } = opponents.wait, SLACK = 1e-6; // tenths of a second do not add up exactly
+const { least } = ranking.queue, { shortest, longest } = opponents.wait, SLACK = 1e-6; // tenths of a second do not add up exactly
 
 /** Makes an empty server; `rng` gives numbers from 0 to 1. */
 export function createLobby(rng: () => number = Math.random, book: Book = createBook(newCast(0), 0)): Lobby {
@@ -117,9 +117,11 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     let used = rated ? data.matches : data.duels; for (const g of matches) used += g.rated ? data.matches : data.duels;
     return used <= data.matches * data.duels;
   }
-  function begin(sides: Side[], mode: Mode, room: Room | null): boolean {
+  function begin(sides: Side[], mode: Mode, room: Room | null, again = false): boolean {
     const who = sides.map(x => x.who), rated = !room; // whoever has no room met by Jogar
     if (!fits(rated)) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
+    // A page shows for a while whom it found, but has everything at hand for a rematch: so does the cast.
+    const [soonest, latest] = again ? ranking.cast.loads.rematch : ranking.cast.loads.first;
     const seed = 1 + Math.floor(rng() * 2147483000), seats = sides.map(seat), stock = sides.find(x => x.stock)?.stock ?? null;
     const playing: Playing = {
       id: ids++, match: createMatch({ seed, rated, seats: seats.map(x => x.plays) }), room, mode, rated, scored: false,
@@ -169,7 +171,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     const all = x.two.filter(o => !isStock(o)) as Person[];
     if (x.want.size < 2) { for (const o of all) if (o !== by) tell(o, { t: 'wants' }); return; }
     for (const o of all) o.rematch = null;
-    pair(...x.two);
+    pair(...x.two, true);
   }
   /** What one of the cast does by now about a rematch with them. */
   function respond(p: Person): void {
@@ -223,10 +225,10 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     for (const o of people.values()) if (o.looking && o !== p && recordOf(o).counted && o.until < ripe - SLACK && ripe <= o.since + longest + SLACK) o.until = ripe + rng() * Math.max(0, o.since + longest - ripe);
   }
   /** The two in either order, so that a place says nothing of who waited, or for whom. */
-  function pair(p: Person, o: Person | Stock): void {
+  function pair(p: Person, o: Person | Stock, again = false): void {
     const two = [{ who: p, name: p.name }, isStock(o) ? { who: null, stock: o, name: o.name } : { who: o, name: o.name }];
     if (rng() < 0.5) two.reverse();
-    begin(two.map((x, team) => ({ ...x, team })), 'free', null);
+    begin(two.map((x, team) => ({ ...x, team })), 'free', null, again);
   }
   /**
    * At the end of each wait, brings whoever waited together with the nearest in points of those who have waited long

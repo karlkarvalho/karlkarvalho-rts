@@ -30,6 +30,12 @@ describe('the book', () => {
     expect(b.of('a')!.met).toEqual([{ id: 'c12', day: DAY }]); expect(b.changed()).toMatchObject({ recs: [{ key: 'a' }], cast: true });
     m.points = b.of('a')!.points; b.end('c12', 'a', ended()); expect(m.points).toBe(1012 + data.weight.cast / 2);
   });
+  it('moves one of the cast as much as a person in its place, for the same result', () => {
+    for (const winner of [0, 1, null] as const) for (const points of [1000, 1400]) {
+      const b = book({ a: rec({ points: 1150 }), p: rec({ points }), q: rec({ points: 1150 }) }), m = b.cast.members[12]; m.points = points;
+      expect(b.end('a', 'c12', ended({ winner }))[1].points).toBe(b.end('q', 'p', ended({ winner }))[1].points);
+    }
+  });
   it('says what changed once, in copies that later matches leave alone', () => {
     const b = book({ a: rec(), b: rec() }); expect(b.changed()).toEqual({ recs: [], cast: false });
     b.end('a', 'b', ended()); const { recs } = b.changed(); expect(b.changed()).toEqual({ recs: [], cast: false });
