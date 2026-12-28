@@ -6,6 +6,7 @@ import opponents from '../data/opponents.json' with { type: 'json' };
 import ranking from '../data/ranking.json' with { type: 'json' };
 import { cleanName } from '../src/net/names';
 import { cleanLook, type Look, PLAIN } from '../src/net/look';
+import { newTalker, speakUp, type Talker } from '../src/bot/talk';
 import { asked, unasked } from '../src/net/rematch';
 import { type League, type Mode, PLAN, point, POINTING, PROTOCOL, type Refusal, SAYINGS, type Saying, type RoomView, type Standing, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
@@ -35,8 +36,9 @@ interface Person { id: number; token: string; key: string; name: string; line: L
 interface Rematch { two: [Person, Person | Stock]; want: Set<Person | Stock>; wants: number; leaves: number }
 /** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
  * `stock`: the one of the cast in it, if any; `loads`: when one of the cast has the match on its screen; `early`: those who had it before that.
+ * `talker`: what speaks for the one of the cast.
  * `scored`: its points are in the book, and nothing that comes later moves them. */
-interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; stock: Stock | null; loads: number; early: Set<number>; room: Room | null; mode: Mode }
+interface Playing { id: number; match: ServerMatch; who: (Person | null)[]; ids: string[]; names: string[]; looks: Look[]; leagues: (League | null)[]; rated: boolean; scored: boolean; stock: Stock | null; talker: Talker | null; loads: number; early: Set<number>; room: Room | null; mode: Mode }
 /** One side of a match to come: a person, one of the cast, or a room's own computer. */
 interface Side { who: Person | null; stock?: Stock; name: string; team: number }
 const isStock = (o: Person | Stock): o is Stock => 'level' in o;
@@ -126,7 +128,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     const playing: Playing = {
       id: ids++, match: createMatch({ seed, rated, seats: seats.map(x => x.plays) }), room, mode, rated, scored: false,
       who, ids: seats.map(x => x.id), names: seats.map(x => x.name), looks: seats.map(x => x.look), leagues: seats.map(x => x.league),
-      stock, loads: stock ? now + soonest + rng() * (latest - soonest) : now, early: new Set(),
+      stock, talker: stock && newTalker(seed), loads: stock ? now + soonest + rng() * (latest - soonest) : now, early: new Set(),
     };
     matches.add(playing); if (room) room.playing = playing;
     for (const p of who) if (p) { quit(p); p.looking = false; p.playing = playing; invite(p); }
@@ -180,7 +182,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   }
   function speak(p: Person, what: unknown, at: unknown): void {
     const g = p.playing; if (!g || !SAYINGS.includes(what as Saying) || now - p.spoke < data.speak) return;
-    p.spoke = now;
+    p.spoke = now; g.talker?.hear(what as Saying, g.match.state.tick * TICK);
     const by = g.who.indexOf(p), team = g.match.state.players[by].team, plan = PLAN.includes(what as Saying), where = POINTING.includes(what as Saying) ? point(at) : null;
     g.who.forEach((o, i) => { if (o && (!plan || g.match.state.players[i].team === team)) tell(o, { t: 'said', by, what: what as Saying, ...(where ? { at: where } : {}) }); });
   }
@@ -191,6 +193,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (!loading) { for (const at of g.early) g.match.loaded(at); g.early.clear(); }
     // A match starts without whoever is away, but not before the cast has loaded.
     if (!loading || !g.who.some(p => p && !p.line)) g.match.step();
+    const by = g.who.indexOf(null), what = g.talker && !loading ? speakUp(g.match.state, by, g.talker) : null;
+    if (what) for (const p of g.who) if (p) tell(p, { t: 'said', by, what });
     const { state } = g.match, awayFor = (p: Person | null): number => g.match.awayFor(g.who.indexOf(p));
     g.who.forEach((p, i) => {
       if (!p) return;

@@ -32,8 +32,9 @@ import { refusal } from './client/refusal';
 import { createSaved, type Unfinished } from './client/saved';
 import { type League, PLAN, POINTING, PROTOCOL, type Saying, SOCKET_PATH, type Standing, type ToPage, type ToServer } from './net/protocol';
 import { type News, type RemoteSession, remoteSession } from './session/remoteSession';
+import { newTalker } from './bot/talk';
 import { clock, install, manual, params, seedFrom } from './hook';
-import { localSession } from './session/localSession';
+import { type Line, localSession } from './session/localSession';
 import type { Session } from './session/session';
 import type { RoomView } from './net/protocol';
 import { TICK } from './sim/balance';
@@ -260,11 +261,13 @@ function look(dt: number): void {
   if (online) { search = null; go('loading'); arrive(); return; }
   against({ name: found, look: opponents.look(), civ, here: true, seat: manual || Math.random() < 0.5 ? 0 : 1 });
 }
+/** What speaks for whoever is played here; the player has the place `me`. */
+const company = (seed: number, me: 0 | 1): Line['talk'] => ({ talker: newTalker(seed), said: what => heard(1 - me, what) });
 /** A match against somebody played here, when there is no line. */
 function against(who: Foe): void {
   const mine = { name: self.name, look: profile.now.look, civ: profile.now.civ }, two = who.seat ? [who, mine] : [mine, who];
   const seed = nextSeed, level = screens.newcomer ? 0 : skill.level; foe = who;
-  begin(localSession(seed, undefined, level, two.map(x => x.civ), who.seat, { told: saved.order }), two.map(x => x.name), false, two.map(x => x.look));
+  begin(localSession(seed, undefined, level, two.map(x => x.civ), who.seat, { told: saved.order, talk: company(seed, who.seat) }), two.map(x => x.name), false, two.map(x => x.look));
   saved.start({ seed, level, aims: lastAims, foe: { name: who.name, look: who.look, civ: who.civ, seat: who.seat }, civ: mine.civ });
   nextSeed = (nextSeed * 48271 + 11) % 2147483647; // another map next time
 }
@@ -283,7 +286,7 @@ const pointsOf = (m: Match): number => Math.round(Object.values(m.session.view()
 function goBack(u: Unfinished): void {
   const { setup: { seed, level, day, aims: ids, foe: them, civ }, orders, until } = u; saved.clear();
   const mine = { name: day === undefined ? self.name : called(), look: profile.now.look, civ }, two = them.seat ? [them, mine] : [mine, them], c = day === undefined ? null : dailyOf(day), aims = c ? follow([c.goal]) : createChallenges(Math.random, [], ids);
-  const session = localSession(seed, undefined, level, two.map(x => x.civ), them.seat, { told: saved.order, past: { orders, until, watch: v => { aims.look(v); } } });
+  const session = localSession(seed, undefined, level, two.map(x => x.civ), them.seat, { told: saved.order, ...(c ? {} : { talk: company(seed + until, them.seat) }), past: { orders, until, watch: v => { aims.look(v); } } });
   begin(session, two.map(x => x.name), false, two.map(x => x.look), aims, c);
   foe = c ? null : { ...them, here: true }; saved.resume(u);
 }
@@ -294,9 +297,9 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); answer(session.view().units.filter(u => hands.sel.has(u.id))); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
-  // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
+  // Whoever was found by Jogar can be spoken to, and may answer, whoever they are. The challenge of the day is openly against the computer.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
-  const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) heard(session.me, what, POINTING.includes(what) ? at : undefined); };
+  const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) { heard(session.me, what, POINTING.includes(what) ? at : undefined); session.told?.(what); } };
   const horn = (kind: 'attack' | 'retreat' | 'cry', at: Vec): void => { if (kind === 'cry') { sounds.play('warCry'); return; } sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); scene.call(at, kind); };
   match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, charges: createCharges(), scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);

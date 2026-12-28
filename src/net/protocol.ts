@@ -6,7 +6,7 @@ import type { Look } from './look';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
@@ -30,11 +30,16 @@ export interface Row { pos: number; name: string; look: Look; league: League; po
 export type Why = 'short' | 'same' | 'away' | 'off';
 
 /** What can be said in a match, among friends or found by Jogar. The first ones are about the plan: only partners hear them, and they may point at a place. */
-export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game'] as const;
+export const SAYINGS = ['help', 'attack', 'coming', 'luck', 'nice', 'warn', 'truce', 'game', 'happy', 'laugh', 'wow', 'sad', 'angry', 'cool', 'scared', 'clap'] as const;
 /** One of the things that can be said. */
 export type Saying = typeof SAYINGS[number];
 /** Those meant for partners alone. */
 export const PLAN: readonly Saying[] = ['help', 'attack', 'coming'];
+/** Those that are a face, and not words. */
+export const FACES = ['happy', 'laugh', 'wow', 'sad', 'angry', 'cool', 'scared', 'clap'] as const satisfies readonly Saying[];
+/** One of the faces. */
+export type Face = typeof FACES[number];
+export const isFace = (w: Saying): w is Face => (FACES as readonly Saying[]).includes(w);
 /** Those that point at a place. */
 export const POINTING: readonly Saying[] = ['help', 'attack'];
 

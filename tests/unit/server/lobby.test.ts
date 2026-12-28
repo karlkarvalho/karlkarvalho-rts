@@ -601,11 +601,24 @@ describe('quick messages', () => {
     for (let i = 0; i < 20; i++) f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(1); wait(l, 2 * SECOND); f[0].say({ t: 'say', what: 'luck' }); expect(n()).toBe(2);
     wait(l, 2 * SECOND); f[0].say({ t: 'say', what: '<b>' as never }).say({ t: 'say', what: 'help', at: { x: 'a', y: null } as never }); expect(n()).toBe(3); expect(f[1].last('said')).toEqual({ t: 'said', by: 0, what: 'help' });
   });
+  it('come from one of the cast too, shaped like anyone else\'s, not every time, and never from a room\'s computer', { timeout: 60_000 }, () => {
+    let spoke = 0; const N = 24, words = new Set<string>();
+    for (let n = 0; n < N; n++) {
+      const usual = makeRng(500 + n), l = createLobby(usual), a = new Friend(l, token(n), 'Rita'); seek(a); wait(l, 12 * SECOND); a.say({ t: 'loaded' }); wait(l, 12 * SECOND);
+      const { me } = a.last('go')!, theirs = () => a.heard.filter(m => m.t === 'said' && m.by !== me); a.say({ t: 'say', what: 'luck' }); wait(l, 15 * SECOND);
+      for (const m of theirs()) { expect(Object.keys(m).sort()).toEqual(['by', 't', 'what']); expect(m).toMatchObject({ by: 1 - me }); words.add((m as { what: string }).what); }
+      if (theirs().length) spoke++; secret(a);
+    }
+    expect(spoke).toBeGreaterThan(N * 0.2); expect(spoke).toBeLessThan(N * 0.9); expect(words.size).toBeGreaterThan(2);
+    const { l, f } = party(1); f[0].say({ t: 'bots', add: true }); begin(l, f); expect(f[0].last('go')).toBeDefined();
+    for (let i = 0; i < 10; i++) { f[0].say({ t: 'say', what: 'luck' }); wait(l, 5 * SECOND); } expect(f[0].heard.filter(m => m.t === 'said' && m.by !== 0)).toHaveLength(0);
+  });
   it('carries what is said between two who met by Jogar, until it is over', () => {
     const l = lobby(), a = new Friend(l, token(1), 'Rita'), b = new Friend(l, token(2), 'Bruno'); meet(l, a, b);
     for (const x of [a, b]) x.say({ t: 'loaded' }); wait(l, 1);
     a.say({ t: 'say', what: 'luck' }); const by = a.last('go')!.me;
     for (const x of [a, b]) expect(x.last('said')).toEqual({ t: 'said', by, what: 'luck' });
+    wait(l, 2 * SECOND); b.say({ t: 'say', what: 'laugh' }); expect(a.last('said')).toEqual({ t: 'said', by: 1 - by, what: 'laugh' }); wait(l, 2 * SECOND); a.say({ t: 'say', what: 'luck' });
     wait(l, 2 * SECOND); a.say({ t: 'say', what: 'help' }); expect(b.last('said')!.what).toBe('luck'); // plans are for partners
     b.say({ t: 'do', n: 1, c: { t: 'resign' } }); wait(l, 2 * SECOND);
     const n = b.heard.filter(m => m.t === 'said').length; a.say({ t: 'say', what: 'game' }); expect(b.heard.filter(m => m.t === 'said')).toHaveLength(n);

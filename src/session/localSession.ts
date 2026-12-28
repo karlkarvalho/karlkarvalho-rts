@@ -1,6 +1,8 @@
 // A match against the bot, run in the page.
 
 import { botOrders, newBot, type Plan, PLANS } from '../bot/bot';
+import { speakUp, type Talker } from '../bot/talk';
+import type { Saying } from '../net/protocol';
 import { balance, TICK } from '../sim/balance';
 import { applyCommand, checkCommand } from '../sim/commands';
 import { makeRng } from '../sim/rng';
@@ -18,6 +20,8 @@ export interface Line {
   told?(tick: number, c: Command): void;
   /** Goes through these orders again, up to a step; `watch` sees the match on the way. */
   past?: { orders: readonly (readonly [number, Command])[]; until: number; watch?(v: PlayerView): void };
+  /** Who speaks for the bot, and what is told of what they say. */
+  talk?: { talker: Talker; said(what: Saying): void };
 }
 
 /** How the bot of a map plays: the same for the same map. */
@@ -67,8 +71,10 @@ export function localSession(seed: number, prepare?: (s: GameState) => void, lev
         step(s, botOrders(s, bots));
         now = see(); fresh = true;
         events.push(...now.events);
+        const what = line.talk && speakUp(s, 1 - me, line.talk.talker); if (what) line.talk!.said(what);
       }
     },
+    told(what) { line.talk?.talker.hear(what, s.tick * TICK); },
     pause(on) { paused = on; },
     dispose() { paused = true; events = []; },
   };

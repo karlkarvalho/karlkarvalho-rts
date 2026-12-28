@@ -53,7 +53,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 .sheet { position: absolute; left: var(--l); right: var(--r); bottom: var(--b); border-radius: 14px; }
 .sheet header { position: absolute; inset: auto 0 100% 0; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; padding: 0 2px; }
-.sheet h2 { margin: 0 0 -2px 12px; padding: 5px 14px 6px; font-size: 15px; background: #38271a; border: 2px solid var(--edge); border-bottom: 0; border-radius: 10px 10px 0 0; } .close { pointer-events: auto; margin-bottom: 6px; }
+/* The label sits on the frame and opens into it: its sides end where the frame's line does, and nothing crosses under it. */
+.sheet h2 { position: relative; margin: 0 0 0 12px; padding: 5px 14px 6px; font-size: 15px; background: #38271a; border: 2px solid var(--edge); border-bottom: 0; border-radius: 10px 10px 0 0; } .sheet h2::after { content: ''; position: absolute; inset: 100% 0 -1px; background: #38271a; } .close { pointer-events: auto; margin-bottom: 6px; }
 .sheet-body { overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 12px; }
 .cards { display: flex; gap: 7px; padding: 8px; width: max-content; min-width: 100%; align-items: stretch; }
 .card { position: relative; width: 98px; min-height: 124px; flex: none; display: grid; grid-template-rows: 54px auto auto 1fr; justify-items: center; gap: 2px; padding: 4px 4px 5px; border-radius: 10px; background: linear-gradient(#6a4a30, #4a3321); border: 2px solid #a5783f; box-shadow: 0 2px 0 #0007; text-align: center; }

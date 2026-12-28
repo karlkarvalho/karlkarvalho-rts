@@ -170,7 +170,13 @@ test('what is said shows with the name of who plays, the button rests, and all o
   await button(page, 'Boa sorte!').click(); const said = Date.now(); await expect(page.locator('.heard .word')).toHaveText(['RitaBoa sorte!']); await expect(talk).toBeDisabled(); await step(page, 1);
   if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/59-chat-jogar.png' });
   await expect(talk).toBeEnabled({ timeout: 4000 }); expect(Date.now() - said).toBeGreaterThan(1500); // data/online.json: speak
-  await step(page, 60); await expect(page.locator('.heard .word')).toHaveCount(0); // and nobody answers
+  // An answer may come or not: what the player said goes in its time all the same.
+  await step(page, 60); await expect(page.locator('.heard .word').filter({ hasText: 'Boa sorte!' }).filter({ hasText: 'Rita' })).toHaveCount(0);
+  await talk.click(); const faces = page.locator('.faces .choice'); await expect(faces).toHaveCount(8); for (const b of await faces.all()) { const r = (await b.boundingBox())!; expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44); }
+  await button(page, 'A rir').click(); await expect(page.locator('.heard .word.felt').filter({ hasText: 'Rita' }).getByRole('img', { name: 'A rir' })).toBeVisible(); await expect(talk).toBeEnabled({ timeout: 4000 });
+  // However much is said, it is one small line, with one thing from each.
+  for (const what of ['Zangado', 'Aplauso', 'Bom jogo!']) { await talk.click(); await button(page, what).click(); await expect(page.locator('.heard .word').filter({ hasText: 'Rita' })).toHaveCount(1); await expect(talk).toBeEnabled({ timeout: 4000 }); }
+  await expect(page.locator('.heard')).toContainText('RitaBom jogo!'); expect((await page.locator('.heard').boundingBox())!.height).toBeLessThanOrEqual(32);
   await page.reload(); await back(page); await expect(talk).toBeVisible();
   await talk.click(); await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 5);
   expect(await scene(page)).toBe('match'); await expect(talk).toBeHidden(); await expect(page.locator('.sheet')).toBeHidden(); expect(errors).toEqual([]);

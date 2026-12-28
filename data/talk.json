@@ -1,0 +1,55 @@
+{
+  "kinds": [
+    { "share": 0.28, "talks": 0, "answers": 0.5, "most": 2 },
+    { "share": 0.34, "talks": 0.4, "answers": 0.7, "most": 4 },
+    { "share": 0.26, "talks": 0.75, "answers": 0.85, "most": 6 },
+    { "share": 0.12, "talks": 1, "answers": 0.95, "most": 10 }
+  ],
+  "cares": 0.6,
+  "whim": [0.3, 1.7],
+  "taste": [0.05, 3],
+  "think": [1.4, 5.5],
+  "pace": [0.7, 1.9],
+  "gap": [9, 32],
+  "answer_gap": 2.5,
+  "tires": 0.8,
+  "replies": [{ "share": 0.35, "most": 0 }, { "share": 0.3, "most": 1 }, { "share": 0.35, "most": 5 }],
+  "mood": {
+    "edge": 1.35,
+    "ahead": { "laugh": 2, "cool": 2, "happy": 1.5, "sad": 0.1, "scared": 0.2, "angry": 0.4 },
+    "behind": { "laugh": 0.3, "cool": 0.4, "happy": 0.5, "sad": 2.5, "scared": 2, "angry": 2 }
+  },
+  "window": 12,
+  "fight": { "least": 5, "times": 2 },
+  "march": { "least": 6, "share": 0.6 },
+  "weak": 0.4,
+  "big": ["townCenter", "barracks", "range", "stable", "smith", "tower", "workshop", "castle"],
+  "moments": {
+    "hello": { "chance": 0.6, "rest": 9999, "says": { "luck": 4, "happy": 3, "cool": 2, "warn": 1 } },
+    "weak": { "chance": 0.6, "rest": 9999, "says": { "sad": 3, "game": 3, "angry": 2, "scared": 2, "nice": 1, "truce": 2, "clap": 1 } },
+    "strong": { "chance": 0.45, "rest": 9999, "says": { "game": 3, "cool": 3, "laugh": 2, "happy": 1 } },
+    "lost": { "chance": 0.5, "rest": 45, "says": { "wow": 3, "angry": 3, "sad": 2, "nice": 1, "truce": 1 } },
+    "broke": { "chance": 0.4, "rest": 50, "says": { "laugh": 3, "cool": 3, "happy": 2 } },
+    "beaten": { "chance": 0.45, "rest": 60, "says": { "sad": 2, "wow": 2, "angry": 3, "nice": 2, "clap": 1, "truce": 1 } },
+    "won": { "chance": 0.4, "rest": 60, "says": { "cool": 3, "laugh": 3, "happy": 2 } },
+    "march": { "chance": 0.2, "rest": 150, "says": { "warn": 4, "cool": 2, "angry": 1 } },
+    "cry": { "chance": 0.35, "rest": 90, "says": { "scared": 4, "wow": 3, "laugh": 1 } },
+    "theirs": { "chance": 0.25, "rest": 90, "says": { "nice": 2, "clap": 3, "wow": 2, "angry": 1 } },
+    "mine": { "chance": 0.2, "rest": 90, "says": { "happy": 3, "cool": 3, "laugh": 1 } }
+  },
+  "answers": {
+    "luck": { "luck": 4, "happy": 3, "cool": 1 },
+    "nice": { "happy": 3, "cool": 2, "laugh": 1 },
+    "warn": { "laugh": 3, "cool": 3, "scared": 2, "warn": 2, "wow": 1 },
+    "truce": { "laugh": 3, "cool": 2, "angry": 1, "warn": 1 },
+    "game": { "game": 4, "happy": 2, "clap": 2 },
+    "happy": { "happy": 3, "laugh": 1, "cool": 1 },
+    "laugh": { "angry": 3, "laugh": 2, "cool": 2, "sad": 1 },
+    "wow": { "laugh": 2, "cool": 3, "happy": 1 },
+    "sad": { "laugh": 2, "happy": 1, "nice": 1, "cool": 1 },
+    "angry": { "laugh": 3, "cool": 2, "scared": 1 },
+    "cool": { "laugh": 2, "angry": 2, "cool": 2, "warn": 1 },
+    "scared": { "laugh": 3, "cool": 3, "warn": 1 },
+    "clap": { "happy": 3, "cool": 2, "laugh": 1 }
+  }
+}
