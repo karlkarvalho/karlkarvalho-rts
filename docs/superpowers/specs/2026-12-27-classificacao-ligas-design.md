@@ -283,9 +283,10 @@ a servir as partidas sem ligação.
   uma mistura (por exemplo, 6 e 16). O 12 vem da regra que já havia: todos os lugares ocupados por
   partidas de 4 têm de caber num processador com metade da velocidade deste (uma dessas partidas custa
   cerca de 3,9 ms por passo, e 13 já não cabem). O 32 vem da medição de partidas de uma pessoa contra o
-  computador mais forte, num Apple M1 Pro, com outras coisas a correr: um passo são 100 ms, e com 32 o
-  pior passo ficou entre 49 e 97 ms; com 40, o alvo inicial, foi de 121 a 175 ms, acima dos 100
-  aceites. Com 32 a folga é pouca.
+  computador mais forte, num Apple M1 Pro, com outras coisas a correr: um passo são 100 ms, e com 32 a média
+  fica perto de 11 ms e o pior passo entre 49 e 97 ms, mas numa de quatro medições finais chegou a 132
+  (as outras três deram 59); com 40, o alvo inicial, o pior foi de 121 a 175 ms, acima dos 100 aceites.
+  Com 32 a folga é pouca.
 
 ## 8. Regras de construção
 
