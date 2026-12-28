@@ -17,8 +17,16 @@ O que ficou diferente do que aqui se desenhou. O texto abaixo já está corrigid
 - **Encontrar uma pessoa:** não há janela de 150 pontos. Duas pessoas à procura encontram-se quando
   acaba a espera de qualquer das duas, se a outra já esperou pelo menos 5 segundos; entre várias,
   ganha a mais próxima em pontos, seja qual for a diferença.
-- **O computador também "carrega":** demora um tempo ao acaso entre 1,5 e 6 segundos a ter a partida
-  no ecrã, e até lá ela não anda.
+- **O computador também "carrega":** demora um tempo ao acaso a ter a partida no ecrã, e até lá ela não
+  anda: entre 2,4 e 4,5 segundos na primeira partida, em que a página de uma pessoa mostra antes, durante
+  2,2 segundos, quem encontrou; entre 0,3 e 1,5 na desforra, em que já tem tudo carregado.
+- **O peso do elenco** é 24, igual ao das pessoas, e não 12: com 12, quem visse o adversário na tabela
+  antes e depois da partida sabia se era o computador.
+- **A tabela** mostra pessoas e elenco como estavam na mesma leitura, no máximo há um minuto. Só os
+  pontos do próprio jogador são sempre os de agora. Se a base de dados falhar, a tabela não aparece.
+- **Quem nunca chega a ter a partida no ecrã** conta como ausente: não ganha pontos com o que o
+  substituto fizer por ele.
+- **Lotação:** um só orçamento, em que uma partida de sala pesa 1/12 e uma do "Jogar" 1/32 (secção 7).
 - **Adversário por classificar:** mostra-se com a liga dos pontos que tem. Só o próprio jogador vê
   "Por classificar".
 - **Desforra:** os lados do mapa são sorteados de novo, também entre duas pessoas.
@@ -151,8 +159,9 @@ Todos os números desta secção vivem em `data/ranking.json` [P].
   for. Ao fim de 10 segundos um substituto joga pelo ausente (força habitual) e a partida
   **continua, nunca fica parada**. O ausente pode voltar enquanto ela durar. Se não voltar em 180
   segundos, desistiu: perde. Se a partida acabar enquanto está fora, o resultado vale para o
-  adversário; para o ausente, uma derrota conta e uma vitória ganha pelo substituto não dá pontos
-  nem conta para a classificação. Isto muda a regra de hoje, em que uma partida sem ninguém ligado
+  adversário; para o ausente, uma derrota conta e uma vitória ou um empate do substituto não dá pontos
+  nem conta para a classificação. É ausente quem está sem ligação e também quem, ligado, nunca chegou a
+  ter a partida no ecrã e tem ainda o substituto no seu lugar. Isto muda a regra de hoje, em que uma partida sem ninguém ligado
   ficava em pausa até 3 minutos: a pausa mantém-se só nas salas de amigos.
 - **Partida curta:** se a partida acaba por desistência antes dos 120 segundos (o mesmo limite que
   já existe para a experiência), quem desiste perde os pontos normais e a partida conta-lhe; quem
@@ -175,8 +184,9 @@ servidor, criado uma vez a partir das listas de nomes que já existem em `data/o
 Cada um tem: alcunha, estandarte, cor e estilo de vila, civilização preferida, pontos, e uma
 **força** escondida de 0 a 5 (os seis níveis de `balance.bot.levels`), que nunca muda. Os pontos
 iniciais seguem a força (de cerca de 750 para a força 0 a cerca de 1500 para a 5, com alguma
-dispersão), e depois mexem como os de qualquer jogador, pelas partidas que jogam contra pessoas,
-com peso 12 para não fugirem muito da força verdadeira.
+dispersão), e depois mexem como os de qualquer jogador, pelas partidas que jogam contra pessoas, com o
+mesmo peso, 24: um peso diferente via-se na tabela e dizia quem é o computador. O que os mantém perto da
+força verdadeira é a oscilação diária.
 
 Para a tabela ter vida, uma vez por dia os pontos de cada um oscilam um pouco, puxados de volta
 para o valor da sua força. Faz-se quando o servidor acorda e nota que o dia mudou; não precisa de
@@ -208,7 +218,8 @@ Passa a ser o servidor a decidir tudo [P]:
    recebe adversários de força crescente (0 na primeira partida, depois à volta dos seus pontos).
 5. A partida começa com a mesma mensagem (`go`) nos dois casos, e corre no servidor nos dois
    casos, com as mesmas regras de ligação perdida. Só anda quando os dois a têm no ecrã: um do
-   elenco demora para isso um tempo ao acaso entre 1,5 e 6 segundos.
+   elenco demora para isso um tempo ao acaso: entre 2,4 e 4,5 segundos na primeira partida, entre 0,3 e
+   1,5 na desforra.
 
 "Cancelar" no instante em que a partida começa já não a desfaz: o jogador entra nela. O servidor tem
 a última palavra, e de outro modo contava uma derrota numa partida que o jogador nunca viu.
@@ -256,7 +267,8 @@ a servir as partidas sem ligação.
 - **Firestore:** o escalão gratuito dá 1 GiB, 50 000 leituras e 20 000 escritas por dia
   ([Google, quotas](https://firebase.google.com/docs/firestore/quotas)). Uma partida gasta 2
   escritas e poucas leituras; a tabela é lida da memória do servidor e refrescada no máximo uma vez
-  por minuto. Chega para milhares de partidas por dia. Só a primeira base de dados de um projeto é
+  por minuto, e o que se lê para cada jogador (o lugar e os vizinhos) também, por muitas vezes
+  que a abra, enquanto os seus pontos não mudarem. Chega para milhares de partidas por dia. Só a primeira base de dados de um projeto é
   gratuita: **antes de publicar, confirmar se o projeto `frontline-518123` já tem uma**; se tiver,
   usa-se essa com uma coleção própria.
 - **Servidor:** hoje uma partida contra o computador não custa nada; passa a manter o servidor
@@ -265,14 +277,15 @@ a servir as partidas sem ligação.
   minutos depois de sair o último jogador (`--no-cpu-throttling` em `deploy.sh`), para as partidas
   abandonadas contarem como derrota, e esse tempo também é pago. Valores da tabela da Google, a
   confirmar antes de publicar.
-- **Lotação:** o servidor aceita **12 partidas** ao mesmo tempo (`data/online.json`); o alvo de 40 não
-  foi alcançado. Medido num Apple M1 Pro, com outras coisas a correr: 40 partidas de uma pessoa contra
-  o computador mais forte custam em média 15 a 17 ms por passo (um passo são 100 ms), mas o pior
-  passo foi de 121 a 175 ms, acima dos 100 aceites; com 32 ficou entre 49 e 97 ms; com 12, 4 ms em
-  média e 24 a 82 ms no pior. O que fixa o 12 é a regra que já havia: todos os lugares ocupados por
+- **Lotação:** o servidor tem um só orçamento, em peso (`data/online.json`): uma partida de sala gasta
+  1/12 (`matches`) e uma do "Jogar", desforras incluídas, 1/32 (`duels`). Uma partida nova é recusada
+  como "servidor cheio" quando a soma passaria de 1: cabem **12 partidas de sala ou 32 do "Jogar"**, ou
+  uma mistura (por exemplo, 6 e 16). O 12 vem da regra que já havia: todos os lugares ocupados por
   partidas de 4 têm de caber num processador com metade da velocidade deste (uma dessas partidas custa
-  cerca de 3,9 ms por passo, e 13 já não cabem). As salas de amigos e o "Jogar" dividem o mesmo
-  limite; separá-los, ou rever essa regra, é uma decisão por tomar.
+  cerca de 3,9 ms por passo, e 13 já não cabem). O 32 vem da medição de partidas de uma pessoa contra o
+  computador mais forte, num Apple M1 Pro, com outras coisas a correr: um passo são 100 ms, e com 32 o
+  pior passo ficou entre 49 e 97 ms; com 40, o alvo inicial, foi de 121 a 175 ms, acima dos 100
+  aceites. Com 32 a folga é pouca.
 
 ## 8. Regras de construção
 
@@ -287,7 +300,9 @@ a servir as partidas sem ligação.
   jogador junto com o `hi` e devolve o que há para gravar. A base de dados fica atrás de uma
   interface com duas formas: memória (testes e `npm run server`) e Firestore (publicado).
 - **Base de dados em baixo não para o jogo:** joga-se, a partida não conta, e o ecrã final diz que
-  os pontos não mudaram.
+  os pontos não mudaram. A tabela diz que não está disponível: nunca mostra o elenco sozinho, porque
+  então cada nome nela seria o computador. Uma base de dados que responde e ainda não tem pessoas é
+  outro caso, e aí a tabela mostra o elenco.
 - **Números** em `data/ranking.json`; **textos** em `src/client/strings.ts`.
 - **Testes primeiro.** Entre eles, um que percorre todas as mensagens enviadas a um jogador numa
   partida contra o elenco e noutra contra uma pessoa, e falha se alguma tiver um campo que as
@@ -299,6 +314,11 @@ a servir as partidas sem ligação.
 - **Sem contas, um telemóvel novo é um jogador novo.** Quem limpar o browser perde a liga, e quem
   quiser pode recomeçar por classificar as vezes que quiser. As regras da partida curta e do mesmo
   adversário travam o abuso mais simples (dois telemóveis a combinarem derrotas), não todo.
+- **De um dia para o outro**, os pontos de quase todos os adversários do computador mudam um pouco à
+  meia-noite, e os de uma pessoa que não joga ficam iguais. Quem comparar a tabela ao longo de dias tem
+  uma pista de quem é real.
+- **Depois de alguém sair da classificação**, o seu código baralhado continua nas listas dos últimos 10
+  adversários de quem jogou com ele, até outras partidas o empurrarem para fora.
 - **Alcunhas repetidas** podem aparecer na tabela; distinguem-se pelo lugar e pelo estandarte.
 - **Parte da tabela é inventada.** É a decisão tomada; se um dia houver jogadores suficientes, o
   elenco pode encolher sem mudar mais nada.
