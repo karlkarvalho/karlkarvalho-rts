@@ -33,8 +33,8 @@ Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
 
 - Qualquer pessoa pode calhar com qualquer outra, também na primeira partida de sempre [D].
 - Sem ninguém, entra ao acaso um dos nossos 600, entre os 40 de força mais parecida que não tenha encontrado nas últimas 30 partidas.
-- Os nomes são usernames como os de outros jogos [D], em 17 feitios: palavras juntas, inventados, letras trocadas por números, `xX`, siglas,
-  frases, diminutivos, anos, iniciais. Poucos são só um nome próprio, e nunca o de alguém famoso.
+- Os nomes são usernames como os de outros jogos [D], quase todos em português de Portugal [D], em 16 feitios: palavras juntas, inventados, letras trocadas por números, `xX`, siglas,
+  frases, diminutivos, anos, iniciais. Poucos são só um nome próprio, e nenhum é nome com apelido por extenso [D].
 
 ## Caminhos pensados
 - **Momentos com sorte e feitio por partida** (escolhido): barato, testável, sem padrão.
