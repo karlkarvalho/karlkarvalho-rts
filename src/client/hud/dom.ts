@@ -60,6 +60,7 @@ const ICONS = {
   star: '<path d="m12 2.500 2.900 6.200 6.800.8-5 4.600 1.300 6.700L12 17.500l-6 3.300 1.300-6.700-5-4.600 6.800-.8Z" fill="currentColor"/>',
   lock: '<path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3" stroke="currentColor" stroke-width="2.400" fill="none"/><rect x="5" y="10.500" width="14" height="10" rx="2" fill="currentColor"/>',
   music: '<path d="M9 17.500V5.500l10-2v11" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linejoin="round"/><ellipse cx="6.500" cy="17.500" rx="3" ry="2.400" fill="currentColor"/><ellipse cx="16.500" cy="14.800" rx="3" ry="2.400" fill="currentColor"/>',
+  vibrate: '<rect x="8" y="3" width="8" height="18" rx="2" fill="currentColor"/><path d="M4.500 8v8M1.500 10v4M19.500 8v8M22.500 10v4" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
   mute: '<path d="M3 9.500h4l5-4.500v14l-5-4.500H3Z" fill="currentColor"/><path d="m16 9 6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
 };
 /** The name of a drawn sign. */

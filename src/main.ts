@@ -13,7 +13,9 @@ import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
 import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
-import { createSounds } from './client/sound';
+import { createSounds, nearness } from './client/sound';
+import { createCharges } from './client/feel';
+import { createBuzz } from './client/buzz';
 import { createLink } from './client/link';
 import { createDaily, type DayChallenge, dailyOf, dayOf } from './client/daily';
 import { createSkill } from './client/skill';
@@ -58,8 +60,8 @@ type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteS
 let again: { go(): void; left: number } | null = null; // a match about to begin, behind the loading screen
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 let search: { spent: number; takes: number; foe: string; civ: Civ | null; asked: number } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
-const renderer = createRenderer(canvas), sounds = createSounds();
-type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
+const renderer = createRenderer(canvas), sounds = createSounds(), buzz = createBuzz();
+type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null; charges: ReturnType<typeof createCharges> };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
 let assets: Assets | null = null, pictures: Pictures | null = null, name: ScreenName = 'home', last = clock.now();
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
@@ -83,6 +85,7 @@ const screens = createScreens(ui, {
   resign() { if (match && match.session.send({ t: 'resign' }) === null) match.gaveUp = true; },
   standing() { const v = match?.session.view(); return !v ? 'two' : !v.me.alive ? 'out' : v.others.some(o => o.alive && o.team === v.me.team) ? 'partner' : v.others.filter(o => o.alive).length > 1 ? 'many' : 'two'; },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
+  buzz: on => buzz.turn(on), buzzOn: () => buzz.on, buzzAble: () => buzz.able,
   friends: () => withName(() => run({ t: 'make' })), enter: code => withName(() => run({ t: 'join', code })),
   leaveRoom: goHome, ready: on => { link?.send({ t: 'ready', on }); }, mode: mode => { link?.send({ t: 'mode', mode }); },
   swap: id => { link?.send({ t: 'swap', id }); }, bots: add => { link?.send({ t: 'bots', add }); }, drop: id => { link?.send({ t: 'drop', id }); },
@@ -238,7 +241,8 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
   const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) heard(session.me, what, POINTING.includes(what) ? at : undefined); };
-  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? {} : { speak }), over: 0, fallen: false };
+  const horn = (kind: 'attack' | 'retreat', at: Vec): void => { sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); scene.call(at, kind); };
+  match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, charges: createCharges(), scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }
 let worn = '';
@@ -277,11 +281,13 @@ function draw(dt: number): void {
   if (backdrop) { sounds.live(null, NOWHERE, dt); backdrop.scene.play(backdrop.session.takeEvents()); backdrop.scene.draw(backdrop.session, NOBODY); return; }
   if (!match) return;
   const { session, scene, hands, hud } = match, events = session.takeEvents(), v = session.view();
-  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center); sounds.live(v, scene.camera.center, dt);
+  scene.play(events); hud.hear(events); sounds.hear(events, session.me, scene.camera.center, v); sounds.live(v, scene.camera.center, dt);
   for (const e of events) if (e.t === 'collapse' && e.kind === 'townCenter') match.fall = e.at; // only falls in sight are told of
-  if (hud.alarmed()) sounds.play('alarm');
+  if (hud.alarmed()) { sounds.play('alarm'); buzz.pulse('alarm'); }
+  // After the alarm, as a new shake takes the place of the one before.
+  if (events.some(e => e.t === 'collapse' && e.player === session.me)) buzz.pulse('collapse');
   if (v.result && name === 'match') {
-    if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
+    if (!match.over) { sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat'); buzz.pulse('end'); }
     match.over += dt; if (match.over >= AFTERMATH) {
       const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
       if (!match.friends && !match.day) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); part(match); }
@@ -292,9 +298,11 @@ function draw(dt: number): void {
     for (const x of online.session.takeRefusals()) hud.toast(refusal(x.command, x.reason, v));
     if (link!.state === 'open') screens.note(v.tick === 0 && match.friends ? T.waitOthers : !v.me.alive && !v.result ? T.watching : '');
   }
-  if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; hands.cancelPlacing(); sounds.play('defeat'); screens.fallen(); }
+  if (!v.me.alive && !v.result && !match.fallen) { match.fallen = true; hands.cancelPlacing(); sounds.play('defeat'); buzz.pulse('end'); screens.fallen(); }
   if (v.tick !== match.seen) {
     match.seen = v.tick; if (v.tick - noted >= BEAT || v.tick < noted) note();
+    // Once a step, as a ride is judged step by step.
+    for (const at of match.charges(v.tick * TICK, v, events)) { scene.charge(at); sounds.play('neigh', nearness(at, scene.camera.center)); }
     for (const a of match.aims.look(v)) if (!match.guide) { hud.toast(T.met(T.challenge[a.id](a.goal, a.by ?? 0))); sounds.play('message'); }
     if (match.guide && (match.guide.look(v) || !screens.newcomer || v.result)) { if (v.result) { match.guide = null; hud.hint(null); screens.lesson(null); } else { if (match.guide.now) sounds.play('built', 0.5); teach(match, match.guide); } }
   }

@@ -6,6 +6,7 @@ import { attacking } from '../../sim/commands';
 import { type Age, type BuildingKind, type FortuneKind, type GameEvent, RESOURCES, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
 import type { Session } from '../../session/session';
 import type { Controls } from '../controls';
+import { armyCall } from '../feel';
 import type { Pictures } from '../pictures';
 import type { CameraRig } from '../scene/camera';
 import type { PlayerView } from '../../sim/vision';
@@ -37,7 +38,12 @@ export interface Hud {
 }
 /** What only some matches have. */
 const HUSH = online.speak * 1000 + 300; // milliseconds
-export interface HudExtras { /** Says something to the others; not there in the challenge of the day. */ speak?(what: Saying, at: Vec): void }
+export interface HudExtras {
+  /** Says something to the others; not there in the challenge of the day. */
+  speak?(what: Saying, at: Vec): void;
+  /** An army order was taken, with where its horn sounds from. */
+  called?(kind: 'attack' | 'retreat', at: Vec): void;
+}
 
 /** The player's own points. */
 const own = (v: PlayerView): number => Math.round(Object.values(v.me.score).reduce((a, b) => a + b, 0));
@@ -93,8 +99,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const buildButton = big('big build', T.build, 'hammer', () => open('build')); buildButton.append(mark);
   const workButton = big('mid work', T.villagers, 'people', () => open('villagers')), idle = el('i', 'count'); workButton.append(idle);
   const trainButton = big('mid drill', T.train, 'helmet', () => open('train')), allButton = big('small everyone', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
-  const attackButton = big('big war', T.attack, 'swords', () => { const bad = s.send({ t: 'attackNearest' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
-  const retreatButton = big('small fall-back', T.retreat, 'back', () => { const bad = s.send({ t: 'retreat' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.goingHome); }); retreatButton.hidden = true;
+  const attackButton = big('big war', T.attack, 'swords', () => { const bad = armyCall('attack', s.view(), () => s.send({ t: 'attackNearest' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
+  const retreatButton = big('small fall-back', T.retreat, 'back', () => { const bad = armyCall('retreat', s.view(), () => s.send({ t: 'retreat' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.goingHome); }); retreatButton.hidden = true;
   const chosen = el('div', 'chosen panel'); chosen.hidden = true;
   const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton, retreatButton)));
 

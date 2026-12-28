@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import index from '../../../data/sound_index.json';
 import { drift, nearest, other } from '../../../src/client/recordings';
@@ -22,6 +22,13 @@ describe('the recordings', () => {
     for (const sheet of [index.effects, index.instruments]) {
       let end = index.mark * 2; for (const { takes } of Object.values(sheet)) for (const t of takes) { expect(t.at).toBeGreaterThan(end); end = t.at + t.time + 0.1; }
     }
+  });
+  it('has every recording the battle asks for', () => {
+    const need = { bow: 3, thunk: 3, launch: 2, ram: 3, hoof: 4, step: 4, grunt: 4, cry: 4, shout: 2, fire: 4 };
+    for (const [name, n] of Object.entries(need)) expect((index.effects as Record<string, { takes: unknown[] }>)[name]?.takes.length, name).toBe(n);
+  });
+  it('keeps the sounds under a megabyte', () => {
+    expect(statSync('assets/sounds/effects.m4a').size + statSync('assets/sounds/instruments.m4a').size).toBeLessThanOrEqual(1024 * 1024);
   });
   it('hold a real note near every one the music asks for', () => {
     // As written in music.ts: the lute from 41 to 79, the flute from 67 to 84, the horns from 41 to 72.

@@ -25,7 +25,7 @@ export interface Manner {
 /** The recordings of the page. */
 export interface Recordings {
   /** Plays one at `t`; false when it is not here, and nothing was played. */
-  play(name: Effect | Instrument, t: number, volume: number, to: AudioNode, how?: Manner): boolean;
+  play(name: string, t: number, volume: number, to: AudioNode, how?: Manner): boolean;
 }
 
 /** Another take than the last one, so that nothing sounds like a machine; `roll` from 0 to 1. */
