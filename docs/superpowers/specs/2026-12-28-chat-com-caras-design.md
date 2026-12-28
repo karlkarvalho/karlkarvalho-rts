@@ -15,7 +15,9 @@ Aprovado em 2026-12-28. [D] = decidido por ele, [P] = decisão minha.
 - **Nada é garantido** [D]: nem "Boa sorte!" no início. Um jogador que faça várias partidas não pode encontrar um acontecimento que se repita sempre.
 - Em cada partida sorteia-se de novo [D]: se fala muito, pouco ou nada; a que momentos liga; de que frases e caras gosta; o tempo que demora.
 - **Falar ou calar também é sorte** [D]: decide-se em cada situação, e a própria probabilidade muda de partida para partida.
-- Momentos: início, perder um edifício, perder ou ganhar um combate, destruir um edifício, partir para o ataque, ouvir o Grito, um feito do outro,
+- **No início também toma a iniciativa** [D], ao acaso: em cerca de metade das partidas, a um momento qualquer dos primeiros 40 segundos,
+  com frases e caras diferentes, e às vezes com uma segunda mensagem. Este sorteio é à parte: também os calados podem começar.
+- Momentos: perder um edifício, perder ou ganhar um combate, destruir um edifício, partir para o ataque, ouvir o Grito, um feito do outro,
   um feito seu, estar quase a perder ou a ganhar, e ouvir uma mensagem.
 - **Quando o jogador lhe escreve** [D]: em cada partida sorteia-se se nunca responde, se responde uma vez e se cala, ou se responde algumas vezes.
   Se responder, a escolha depende do que ouviu e de estar a ganhar ou a perder.

@@ -26,18 +26,20 @@ const many = (n: number, f: (seed: number) => Said[]): Said[][] => Array.from({ 
 
 describe('what the opponent says', () => {
   it('is only what a person against another can say', () => {
-    const lists = [...Object.values(data.moments).map(m => m.says), ...Object.values(data.answers)];
+    const lists = [data.opening.says, ...Object.values(data.moments).map(m => m.says), ...Object.values(data.answers)];
     for (const says of lists) for (const w of Object.keys(says)) { expect(SAYINGS).toContain(w); expect(PLAN).not.toContain(w); }
     expect(Object.keys(data.answers).sort()).toEqual(SAYINGS.filter(w => !PLAN.includes(w)).sort());
   });
   it('is the same for the same match', () => { expect(evening(11, 60, [[5, 'luck']])).toEqual(evening(11, 60, [[5, 'luck']])); });
 
-  it('begins most matches in silence, and never with the same thing', () => {
-    const all = many(600, seed => evening(seed, 40)), spoke = all.filter(x => x.length);
-    expect(spoke.length / all.length).toBeGreaterThan(0.05); expect(spoke.length / all.length).toBeLessThan(0.3);
+  it('speaks first in about half of the matches, some times twice, at no set moment and never with the same thing', () => {
+    const all = many(1000, seed => evening(seed, 70)), spoke = all.filter(x => x.length);
+    expect(spoke.length / all.length).toBeGreaterThan(0.4); expect(spoke.length / all.length).toBeLessThan(0.6);
+    const twice = spoke.filter(x => x.length > 1).length / spoke.length; expect(twice).toBeGreaterThan(0.15); expect(twice).toBeLessThan(0.45); expect(Math.max(...all.map(x => x.length))).toBe(2);
+    for (let from = 3; from < 39; from += 6) { const n = spoke.filter(x => x[0].t >= from && x[0].t < from + 6).length / spoke.length; expect(n).toBeGreaterThan(0.08); expect(n).toBeLessThan(0.28); }
     const firsts = spoke.map(x => x[0]), share = (w: Saying): number => firsts.filter(x => x.what === w).length / all.length;
-    for (const w of SAYINGS) expect(share(w)).toBeLessThan(0.12);
-    const times = firsts.map(x => x.t); expect(Math.max(...times) - Math.min(...times)).toBeGreaterThan(12);
+    for (const w of SAYINGS) expect(share(w)).toBeLessThan(0.15);
+    const times = firsts.map(x => x.t); expect(Math.max(...times) - Math.min(...times)).toBeGreaterThan(30);
   });
   it('does not always answer, nor with the same words, nor as fast', () => {
     const all = many(600, seed => evening(seed, 55, [[30, 'luck']]).filter(x => x.t > 30)), spoke = all.filter(x => x.length);
