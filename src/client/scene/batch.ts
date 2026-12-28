@@ -11,7 +11,7 @@ export class Batch {
   private pose: THREE.InstancedBufferAttribute | null = null;
 
   constructor(private parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material,
-    private o: { shadow?: boolean; posed?: boolean; depth?: THREE.Material; order?: number } = {}) {
+    private o: { shadow?: boolean; /** Lies on the ground: shadows fall on it, and it throws none. */ flat?: boolean; posed?: boolean; depth?: THREE.Material; order?: number } = {}) {
     this.mesh = this.make(geometry, material, 16);
   }
 
@@ -21,7 +21,7 @@ export class Batch {
     g.setAttribute('aLook', this.look);
     if (this.o.posed) g.setAttribute('aPose', this.pose = new THREE.InstancedBufferAttribute(new Float32Array(room * 2), 2));
     m.frustumCulled = false; // the scene only adds what is on screen
-    m.castShadow = this.o.shadow ?? false; m.receiveShadow = !this.o.posed && (this.o.shadow ?? false);
+    m.castShadow = this.o.shadow ?? false; m.receiveShadow = !this.o.posed && (this.o.shadow ?? this.o.flat ?? false);
     if (this.o.depth) m.customDepthMaterial = this.o.depth;
     if (this.o.order !== undefined) m.renderOrder = this.o.order;
     this.parent.add(m);

@@ -1,6 +1,6 @@
 # Três Eras: Vila viva
 
-Estado: **por aprovar** · 2026-12-28. Completa `2026-12-26-rts-mobile-pwa-design.md`.
+Estado: **aprovado** [D] · 2026-12-28. Completa `2026-12-26-rts-mobile-pwa-design.md`.
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta nossa, que pode ser corrigida.
 

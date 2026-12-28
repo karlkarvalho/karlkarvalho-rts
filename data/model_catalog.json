@@ -41,6 +41,6 @@
   "props": [
     "building_stage_A", "building_stage_B", "building_scaffolding", "building_destroyed",
     "building_tower_catapult", "projectile_catapult", "tree_single_A", "tree_single_B", "tree_single_A_cut", "rock_single_A", "rock_single_C", "rock_single_D", "rock_single_E",
-    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target"
+    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target", "building_well", "building_windmill"
   ]
 }

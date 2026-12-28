@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TICK } from '../../sim/balance';
 import type { EntityId, GameEvent, Vec } from '../../sim/types';
+import feel from '../../../data/town_feel.json';
 import type { Session } from '../../session/session';
 import type { Assets } from '../assets';
 import { type Buildings, createBuildings } from './buildings';
@@ -11,7 +12,7 @@ import { daylight } from './daylight';
 import { createEffects, type Effects } from './effects';
 import { createFortune } from './fortune';
 import { createLiving } from './living';
-import { createMarks } from './marks';
+import { createMarks, CROWD } from './marks';
 import { shared } from './paint';
 import { createTerrain, LOOKS, stillMaterial } from './terrain';
 import { createUnits } from './units';
@@ -94,7 +95,8 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
       const { right, top } = camera.camera;
       terrain.draw(now, seconds, { center: camera.center, reach: Math.hypot(right, top / 0.66) + 1 });
       shared.uTime.value = seconds;
-      buildings.draw(now, seconds, onScreen);
+      let here = 0; for (const u of now.units) if (onScreen(u.pos)) here++;
+      buildings.draw(now, seconds, onScreen, top * 2 <= feel.details_within && here <= CROWD);
       const drawn = units.draw(prev, now, alpha, seconds, onScreen);
       marks.draw(now, drawn, sel, camera.camera, seconds, onScreen);
       effects.draw(now, drawn, seconds, onScreen);

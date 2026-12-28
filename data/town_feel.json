@@ -1,0 +1,9 @@
+{
+  "about": "How a town looks in each age. Read only by the page; not game rules.",
+  "pad": { "earth": "#9a7650", "stone": "#aaa599", "share": 0.97 },
+  "details_within": 24,
+  "standard": { "share": 0.43, "by_flag": 0.36, "tall": { "small": 1.35, "great": 1.9 } },
+  "well": { "at": [-0.385, 0.4], "scale": 0.95 },
+  "mill": { "at": [0.3, -0.3], "scale": 1.5, "turn": 0.9 },
+  "flame": { "size": 0.13, "flicker": 11 }
+}

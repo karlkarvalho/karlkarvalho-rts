@@ -16,6 +16,7 @@ export const PARTS = { axe: 1, pick: 2, hammer: 3, hoe: 4, food: 5, wood: 6, gol
 /** Those on horseback. */
 export const MOUNTED: ReadonlySet<string> = new Set<UnitKind>(['knight', 'paladin', 'horseArcher']);
 
+type Vec3 = readonly [number, number, number];
 /** Everything the scene draws with. */
 export interface Assets {
   units: Record<UnitKind, Figure>;
@@ -23,6 +24,8 @@ export interface Assets {
   heights: Record<UnitKind, number>;
   buildings: Record<BuildingKind, THREE.BufferGeometry>;
   prop(name: string): THREE.BufferGeometry;
+  /** The mill without its sails, the sails round their own middle, and where that middle is. */
+  mill: { body: THREE.BufferGeometry; sails: THREE.BufferGeometry; hub: Vec3 };
   cart: THREE.BufferGeometry; chest: THREE.BufferGeometry; bush: THREE.BufferGeometry; mine: THREE.BufferGeometry;
   tree(theme: GameState['theme'], which: 0 | 1): THREE.BufferGeometry;
 }
@@ -167,7 +170,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   onProgress(1);
   return {
     units, heights: { villager: 1.15, archer: 1.2, spearman: 1.25, knight: 1.75, ram: 1.1, catapult: 1.2, crossbow: 1.2, berserker: 1.35, paladin: 1.8, horseArcher: 1.75 },
-    buildings, prop, cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
+    buildings, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
       let g = seasons.get(k);
@@ -175,6 +178,15 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
       return g;
     },
   };
+}
+
+/** The pack's mill in two parts, so that its sails can turn. */
+function mill(whole: THREE.Object3D): Assets['mill'] {
+  whole.updateMatrixWorld(true);
+  let fan: THREE.Object3D | null = null; whole.traverse(o => { if (/fan/.test(o.name)) fan ??= o; });
+  if (!fan) throw new Error('The mill in town.glb has no sails');
+  const found: THREE.Object3D = fan, hub = found.getWorldPosition(new THREE.Vector3()), sails = fuse(found); found.removeFromParent();
+  return { body: fuse(whole), sails, hub: [hub.x, hub.y, hub.z] };
 }
 
 const LOOPS = new Set(['idle', 'walk', 'run', 'chop', 'mine', 'build', 'farm', 'pick', 'sit']);
