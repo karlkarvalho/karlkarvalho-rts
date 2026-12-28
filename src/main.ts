@@ -12,6 +12,7 @@ import { createRenderer, createScene, type Scene } from './client/scene/scene';
 import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
 import { drawCard } from './client/sharecard';
+import { leagueGain } from './client/league';
 import { summary } from './client/summary';
 import { createSounds } from './client/sound';
 import { createLink } from './client/link';
@@ -26,7 +27,7 @@ import { type Look, PLAIN } from './net/look';
 import { T } from './client/strings';
 import { refusal } from './client/refusal';
 import { createSaved, type Unfinished } from './client/saved';
-import { PLAN, POINTING, PROTOCOL, type Saying, SOCKET_PATH, type Standing, type ToPage, type ToServer } from './net/protocol';
+import { type League, PLAN, POINTING, PROTOCOL, type Saying, SOCKET_PATH, type Standing, type ToPage, type ToServer } from './net/protocol';
 import { type News, type RemoteSession, remoteSession } from './session/remoteSession';
 import { clock, install, manual, params, seedFrom } from './hook';
 import { localSession } from './session/localSession';
@@ -58,9 +59,10 @@ type Online = { go: Extract<ToPage, { t: 'go' }>; news: News[]; session: RemoteS
 let again: { go(): void; left: number } | null = null; // a match about to begin, behind the loading screen
 let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeId[] = [];
 /** `silent`: seconds in a row without a line; `takes`: how long it lasts when nobody can be asked, and once somebody is found, when that was. */
-let search: { spent: number; silent: number; takes: number; foe: string; civ: Civ | null } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
+let search: { spent: number; silent: number; takes: number; foe: string; civ: Civ | null; league: League | null } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 let stopping = false; // a search was given up, and the server has yet to say that no match had begun
 let rank: Standing | null = null, lastRated: Extract<ToPage, { t: 'rated' }> | null = null; // how they stand in the league, and what the last match did to it
+let awaiting = false; // the last screen is of a match the server may still have to score
 const renderer = createRenderer(canvas), sounds = createSounds();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
 let match: Match | null = null, backdrop: { session: Session; scene: Scene } | null = null;
@@ -127,7 +129,7 @@ let room: RoomView | null = null;
 function hear(m: ToPage): void {
   switch (m.t) {
     case 'hi': {
-      const lost = !m.back && (inRoom || online && !(online.done && match)); screens.note(''); rank = m.rank; // a match seen to its end is not lost
+      const lost = !m.back && (inRoom || online && !(online.done && match)); screens.note(''); rank = m.rank; screens.rank(rank); // a match seen to its end is not lost
       if (errand) errand = null; // it went with our first words
       else if (search && !search.foe) { if (!m.playing) link!.send({ t: 'find' }); } // a break in the line ended the search there, unless it had just found somebody
       else if (online && !online.done && !m.playing && m.back) { online = null; leave(); name = 'home'; screens.sorry(T.sorry.ended); } // the room follows
@@ -145,7 +147,10 @@ function hear(m: ToPage): void {
     case 'no': screens.note(''); if (!m.back) { inRoom = false; goHome(); } if (m.why === 'name') screens.askName(undefined, true); else screens.sorry(T.sorry[m.why]); break;
     case 'wants': case 'alone': if (match && !match.friends) (rematch ??= createRematch(false)).hear(m.t); break; // it may come before the last screen
     case 'said': if (m.by !== match?.session.me) heard(m.by, m.what, m.at); break; // one's own words were shown when said
-    case 'rated': rank = m.after; lastRated = m; break; // before the last news of the match, or after
+    case 'rated': // before the last news of the match, or after
+      lastRated = m; if (m.why !== 'off') { rank = m.after; screens.rank(rank); } // 'off': nothing was read, and the numbers stand for nobody
+      if (awaiting && name === 'end') { screens.rated(m); if (leagueGain(m).moved === 'up') sounds.play('age'); }
+      break;
     case 'stopped': if (stopping) { const next = errand; stopping = false; errand = null; screens.note(''); if (next) run(next); else hangUp(); } break;
     case 'go':
       if (online?.go.id === m.id) { if (online.session) link!.send({ t: 'loaded' }); break; } // the same match, after a break
@@ -153,7 +158,7 @@ function hear(m: ToPage): void {
       // It had begun before they gave the search up: the server has the last word, and to refuse it would be a defeat.
       else if (stopping) { errand = null; screens.note(''); leave(); backdropUp(); search = newSearch(); go('search'); }
       stopping = false; lastRated = null; online = { go: m, news: [], session: null, done: false }; self.busy(true, m.friends ? room?.code : '');
-      if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
+      if (search) { search.foe = m.players[1 - m.me].name; search.civ = m.players[1 - m.me].civ; search.league = m.players[1 - m.me].league; search.takes = search.spent; sounds.play('relic'); } else { screens.loading(1); go('loading'); }
       if (!m.friends) foe = { ...m.players[1 - m.me], here: false, seat: m.me as 0 | 1 };
       break;
     case 's': {
@@ -177,7 +182,7 @@ function arrive(): void {
 function go(to: ScreenName): void { name = to; screens.showScreen(to); }
 
 function leave(): void {
-  search = null; rematch = null; again = null;
+  search = null; rematch = null; again = null; awaiting = false;
   // Whoever has fallen, or leaves in the last moments, has played it all the same.
   if (match) { const v = match.session.view(); if (v.result || !v.me.alive) count(false); }
   screens.closeAll(); saved.clear();
@@ -189,10 +194,10 @@ function play(): void { withName(seek); }
 /** Looks for an opponent, over the first screen's map; the match starts when one is found. */
 function seek(): void {
   if (!backdrop) goHome();
-  stopping = false; search = newSearch(); screens.search(0, '', null); go('search');
+  stopping = false; search = newSearch(); screens.search(0, '', null, null); go('search');
   if (link && !link.send({ t: 'find' })) { errand = { t: 'find' }; link.renew(); }
 }
-const newSearch = (): NonNullable<typeof search> => ({ spent: 0, silent: 0, takes: opponents.wait(), foe: '', civ: null });
+const newSearch = (): NonNullable<typeof search> => ({ spent: 0, silent: 0, takes: opponents.wait(), foe: '', civ: null, league: null });
 /** Back to the first screen from a search, with the line kept until the server says it is over; false when it has nothing to say. */
 function giveUp(): boolean {
   if (!search || search.foe || !link?.send({ t: 'stop' })) return false;
@@ -204,7 +209,7 @@ function look(dt: number): void {
   search.spent += dt; search.silent = link?.state === 'open' ? 0 : search.silent + dt;
   // The server always finds somebody. Only without a line to it is the opponent made up here.
   if (!search.foe && search.spent >= search.takes && search.silent >= ANSWER) { search.foe = opponents.name(); search.civ = opponents.civ(); search.takes = search.spent; sounds.play('relic'); hangUp(); }
-  screens.search(search.spent, search.foe, search.civ);
+  screens.search(search.spent, search.foe, search.civ, search.league);
   if (!search.foe || search.spent < search.takes + FOUND_FOR) return;
   if (!assets) { if (name !== 'loading') go('loading'); return; }
   const { foe: found, civ } = search;
@@ -293,7 +298,8 @@ function draw(dt: number): void {
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
     match.over += dt; if (match.over >= AFTERMATH) {
-      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined, !!foe?.here && !match.friends && !match.day); name = 'end'; if (gain.to.level > gain.from.level) sounds.play('age');
+      awaiting = !!online && !match.friends; const rated = awaiting ? lastRated : null;
+      const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined, rated, !!foe?.here && !match.friends && !match.day); name = 'end'; if (gain.to.level > gain.from.level || rated && leagueGain(rated).moved === 'up') sounds.play('age');
       if (!match.friends && !match.day) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); if (foe && !foe.here && link?.state !== 'open') rematch.hear('alone'); part(match); }
       if (online) { online = null; screens.note(''); if (!match.friends) self.busy(false); }
     }

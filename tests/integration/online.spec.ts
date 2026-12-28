@@ -49,6 +49,24 @@ async function strangers(a: Page, b: Page): Promise<void> { await Promise.all([a
 /** Seconds from now until this page shows who was found. */
 async function found(p: Page): Promise<number> { const from = Date.now(); await expect(p.locator('.versus .theirs')).toHaveText(/./, { timeout: 20_000 }); return (Date.now() - from) / 1000; }
 const league = (p: Page) => p.evaluate(() => { const { online, rank, lastRated } = window.game!; return { online, rank, lastRated }; });
+/** All that is wrong with how the last screen sits on a phone of this size: what scrolls, is cut off, touches an edge or is too small to touch. */
+async function spills(p: Page, width: number, height: number): Promise<string[]> {
+  await p.setViewportSize({ width, height });
+  return p.locator('.end-box').evaluate(box => {
+    const bad: string[] = [], b = box.getBoundingClientRect(), name = (e: Element) => `${e.tagName} ${e.className} ${e.textContent!.slice(0, 30)}`;
+    if (b.left < 0 || b.top < 4 || b.right > innerWidth || b.bottom > innerHeight - 4) bad.push(`the box: ${b.left} ${b.top} ${b.right} ${b.bottom}`);
+    if (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth) bad.push(`it scrolls: ${box.scrollWidth} by ${box.scrollHeight}`);
+    for (const e of box.querySelectorAll('h1, p, small, b, strong, button, table, th, td, .league, .gain')) {
+      const r = e.getBoundingClientRect(); if (!r.width) continue;
+      if (r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom) bad.push(`outside: ${name(e)}`);
+      if (e.tagName === 'BUTTON' && (r.width < 44 || r.height < 44)) bad.push(`small: ${name(e)} ${r.width} by ${r.height}`);
+      // A long name may end in dots.
+      if (e.matches('button, h1, p, small, td, tbody th') && e.scrollWidth > e.clientWidth + 1 && !e.querySelector('span')) bad.push(`words cut: ${name(e)}`);
+    }
+    return bad;
+  });
+}
+const fits = async (p: Page): Promise<void> => { for (const [w, h] of [[568, 320], [320, 568], [667, 375], [844, 390]]) expect(await spills(p, w, h), `${w} by ${h}`).toEqual([]); };
 async function party(browser: Browser, names: string[]): Promise<Page[]> {
   const host = await phone(browser, names[0]); await button(host, 'Partida com amigos').click();
   const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
@@ -181,11 +199,41 @@ test('two strangers can have a rematch, and are told when the other is gone', as
 
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
-  const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13);
+  const a = await phone(browser, 'Rita'); await expect(button(a, 'Classificação')).toBeVisible(); // nothing is known of them yet
+  await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13);
+  await expect(a.locator('.foe-sign')).toHaveAttribute('aria-label', /^(Ferro|Bronze|Prata|Ouro|Diamante|Lenda)$/); await a.screenshot({ path: `${SHOTS}/liga-encontro.png` });
   await inMatch(a); expect((await view(a)).others).toBe(1); expect(await league(a)).toMatchObject({ online: true, rank: { points: 1000, league: null, left: 5 }, lastRated: null });
   await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');
   await giveUp(a); await expect(a.locator('.end h1')).toHaveText('Derrota', { timeout: 15_000 }); await expect(a.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeHidden();
   const after = await league(a); expect(after.lastRated).toMatchObject({ before: { points: 1000 }, after: { left: 4 } }); expect(after.rank).toEqual(after.lastRated!.after); expect(after.rank!.points).toBeLessThan(1000);
+  await expect(a.locator('.end .league')).toContainText('Por classificar: faltam 4 partidas'); await fits(a);
+  await button(a, 'Início').click(); await a.setViewportSize({ width: 568, height: 320 }); const chip = button(a, 'Classificação: Por classificar: faltam 4 partidas');
+  await clear(a, chip); await a.screenshot({ path: `${SHOTS}/liga-inicio-por-classificar.png` });
+});
+
+/** The chip is big enough to touch, inside the screen, and on top of nothing on the first screen. */
+async function clear(p: Page, chip: ReturnType<typeof button>): Promise<void> {
+  const r = (await chip.boundingBox())!, w = p.viewportSize()!.width; expect(r.height).toBeGreaterThanOrEqual(44); expect(r.width).toBeGreaterThanOrEqual(44); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(w - 12); expect(r.y).toBeGreaterThanOrEqual(8);
+  for (const other of await p.locator('.home h1, .home .primary, .home-row button, .home-corner button:not(.rank-way), .civ-way').all()) { const o = (await other.boundingBox())!; expect(r.x >= o.x + o.width || o.x >= r.x + r.width || r.y >= o.y + o.height || o.y >= r.y + r.height, await other.textContent() ?? '').toBe(true); }
+}
+
+test('the league is read whole when the server is late with it and the other wants a rematch', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await Promise.all(['Maria_Fernanda_1', 'Vasco_Rocha_1998'].map(async n => phone(browser, n, '', true, await played(n))));
+  // What the server says of the match waits, and is told as a promotion: nothing quicker than a real climb.
+  let tell = (_: Partial<Extract<ToPage, { t: 'rated' }>>): void => {}, held = false;
+  await b.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); far.onMessage(m => { const said = JSON.parse(String(m)) as ToPage; if (said.t !== 'rated') { ws.send(m); return; } held = true; tell = other => ws.send(JSON.stringify({ ...said, ...other })); }); });
+  await b.goto(home); await strangers(a, b); await inMatch(a, b); await giveUp(a);
+  await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(b.locator('.end .league')).toBeHidden(); expect(held).toBe(true);
+  const silver = (points: number) => ({ points, league: 'silver', left: 0, next: 1200 } as const), gold = { points: 1213, league: 'gold', left: 0, next: 1350 } as const;
+  tell({ before: silver(1195), after: gold, why: undefined }); await expect(b.locator('.end .league')).toContainText('Subiste a Ouro!+18'); await expect(b.locator('.end .league')).toContainText('faltam 137 para Diamante');
+  await button(a, 'Desforra').click(); await expect(b.getByText('Maria_Fernanda_1 quer a desforra')).toBeVisible(); await fits(b);
+  await b.setViewportSize({ width: 844, height: 390 }); await b.waitForTimeout(700); await b.screenshot({ path: `${SHOTS}/liga-fim.png` });
+  // The longest there is to say, with the village grown besides.
+  tell({ before: silver(1132), after: silver(1132), why: 'same' }); await expect(b.locator('.end .league')).toContainText('Já jogaram três vezes hoje'); await b.locator('.grown').evaluate(e => { e.textContent = 'O teu povo cresceu: Acampamento!'; }); await fits(b);
+  await b.locator('.grown').evaluate(e => { e.textContent = ''; }); await b.setViewportSize({ width: 568, height: 320 }); await b.screenshot({ path: `${SHOTS}/liga-fim-568.png` });
+  await button(b, 'Início').click(); const chip = button(b, 'Classificação: Prata · 1132 pontos'); await clear(b, chip); await b.screenshot({ path: `${SHOTS}/liga-inicio-568.png` });
+  await b.setViewportSize({ width: 844, height: 390 }); await clear(b, chip); await b.screenshot({ path: `${SHOTS}/liga-inicio.png` });
 });
 
 test('a search given up leads to no match, and one whose line breaks goes on', async ({ browser }) => {
@@ -224,6 +272,7 @@ test('with a server that never answers, the match is played on the phone and the
   const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, 'Jogar').click(); await inMatch(a); expect(await league(a)).toEqual({ online: false, rank: null, lastRated: null });
   await giveUp(a); await expect(a.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeVisible({ timeout: 15_000 });
+  await expect(a.locator('.end .league')).toBeHidden(); await fits(a); await a.setViewportSize({ width: 844, height: 390 }); await a.screenshot({ path: `${SHOTS}/liga-fim-sem-ligacao.png` });
 });
 
 test('a full server says so, and the search ends at the first screen', async ({ browser }) => {
