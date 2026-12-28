@@ -58,7 +58,7 @@ export function createKeeper(o: { store: Store; book: Book; lobby: Lobby; now: (
   function collect(): void {
     const { recs, cast } = book.changed(); castDue ||= cast;
     for (const { key, rec } of recs) { waiting.set(key, rec); for (const r of readings) if (r.key === key) r.newer = rec; }
-    for (const key of book.forgotten) { waiting.delete(key); for (const r of readings) if (r.key === key) r.newer = null; }
+    for (const key of book.forgotten) { waiting.delete(key); for (const r of readings) if (r.key === key) r.newer = null; table.forget(key); }
   }
   async function keep(key: string, rec: Rec): Promise<void> {
     await store.put(key, rec);

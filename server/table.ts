@@ -1,5 +1,6 @@
 // The league table: people, from the database, and the cast, from the book, in one list where nothing says which is
-// which. It reads no clock.
+// which: what is read of the people is kept for a while, and the cast is shown as it was then, so that both move
+// together. It reads no clock.
 
 import data from '../data/ranking.json' with { type: 'json' };
 import type { Look } from '../src/net/look';
@@ -11,6 +12,8 @@ import type { Listed, Rec, Store } from './store';
 export interface Table {
   /** The head of the table, and the lines around whoever asks when they are below it; `me`: their place, null when they have none. */
   of(key: string): Promise<{ top: Row[]; near: Row[]; me: number | null }>;
+  /** Drops what was read for somebody. */
+  forget(key: string): void;
 }
 
 /** `id`: a person's key or the id of one of the cast, which only settles the order and never leaves the server. */
@@ -23,14 +26,25 @@ const row = (l: Line, pos: number, key: string): Row => ({ pos, name: l.name, lo
 
 /** `now` is in seconds. */
 export function createTable(store: Store, book: Book, now: () => number): Table {
-  let read: { at: number; top: Promise<Listed[]> } | null = null;
+  let read: { at: number; top: Promise<Listed[]>; cast: Line[] } | null = null;
+  /** What was read for each reader below the head, oldest first: who they were, how many were ahead of `points`, and who was beside them. */
+  const answers = new Map<string, { at: number; points: number; cast: Line[]; got: Promise<[Rec | null, number, Awaited<ReturnType<Store['near']>>]> }>();
+  const castNow = (): Line[] => book.cast.members.map(({ id, name, look, points }) => ({ id, name, look, points }));
   /** The database's own head, with one to spare for whoever asks; a failed read is not kept. */
-  function people(): Promise<Listed[]> {
+  function people(): NonNullable<typeof read> {
     if (!read || now() - read.at >= fresh) {
-      const mine = read = { at: now(), top: store.top(head + 1) };
+      const mine = read = { at: now(), top: store.top(head + 1), cast: castNow() };
       mine.top.catch(() => { if (read === mine) read = null; });
     }
-    return read.top;
+    return read;
+  }
+  function beside(key: string, points: number): NonNullable<ReturnType<typeof answers.get>> {
+    for (const [k, a] of answers) { if (now() - a.at < fresh) break; answers.delete(k); }
+    const kept = answers.get(key); if (kept) return kept;
+    // Twice as many as are shown: those level with them come with those below, and may belong above.
+    const mine = { at: now(), points, cast: castNow(), got: Promise.all([store.get(key), store.ahead(points), store.near(points, key, around * 2)]) };
+    answers.set(key, mine); mine.got.catch(() => { if (answers.get(key) === mine) answers.delete(key); });
+    return mine;
   }
   /** Without whoever asks, who is shown as the book has them, and whoever is still to be removed. */
   const others = (list: Listed[], key: string): Line[] => list.filter(l => l.key !== key && !book.forgotten.includes(l.key)).map(person);
@@ -38,20 +52,18 @@ export function createTable(store: Store, book: Book, now: () => number): Table 
   const own = (key: string, r: Rec | null): Line | null => r && r.counted >= data.placement ? { id: key, name: r.name, look: r.look, points: r.points } : null;
 
   async function whole(key: string): ReturnType<Table['of']> {
-    const me = own(key, book.of(key)), cast: Line[] = book.cast.members;
-    const top = rows([...others(await people(), key), ...cast, ...(me ? [me] : [])], key);
+    const me = own(key, book.of(key)), shown = people();
+    const top = rows([...others(await shown.top, key), ...shown.cast, ...(me ? [me] : [])], key);
     if (!me) return { top, near: [], me: null };
     const listed = top.find(r => r.me);
     if (listed) return { top, near: [], me: listed.pos };
-    const [kept, more, beside] = await Promise.all([
-      store.get(key), store.ahead(me.points),
-      // Twice as many as are shown: those level with them come with those below, and may belong above.
-      store.near(me.points, key, around * 2),
-    ]);
-    const level = others(beside.below, key), lines = [...others(beside.above, key), ...level, ...cast, me].sort(order), at = lines.indexOf(me);
-    // What the database has of them may be older, and higher, than what the book has.
-    const stale = kept && kept.counted >= data.placement && kept.points > me.points ? 1 : 0;
-    const before = more - stale + level.filter(l => l.points === me.points && order(l, me) < 0).length + cast.filter(l => order(l, me) < 0).length;
+    const { points: then, cast, got } = beside(key, me.points), [kept, more, { above, below }] = await got;
+    const high = others(above, key), low = others(below, key), lines = [...high, ...low, ...cast, me].sort(order), at = lines.indexOf(me);
+    const first = (l: Line): boolean => order(l, me) < 0;
+    // What the database had of them may have been older, and higher, than what the book had.
+    const stale = kept && kept.counted >= data.placement && kept.points > then ? 1 : 0;
+    // Their points may have moved since: whoever they passed, either way, is counted on the right side.
+    const before = more - stale - high.filter(l => !first(l)).length + low.filter(first).length + cast.filter(first).length;
     // The head may be a minute old: never a place in it for somebody it does not show.
     const place = Math.max(head + 1, 1 + before), from = Math.max(0, at - around);
     return { top, near: lines.slice(from, at + around + 1).map((l, i) => row(l, place - at + from + i, key)), me: place };
@@ -59,5 +71,6 @@ export function createTable(store: Store, book: Book, now: () => number): Table 
 
   return {
     of: key => whole(key).catch(() => ({ top: rows([...book.cast.members], key), near: [], me: null })),
+    forget(key) { answers.delete(key); },
   };
 }

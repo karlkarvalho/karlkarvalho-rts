@@ -162,6 +162,13 @@ describe('the table', () => {
     const s = setup(), p = s.page(); await s.kept.put(keyFor('ana'), rec({ points: 1900 })); p.hear({ t: 'table' }); await settle(); expect(p.heard).toEqual([]);
     p.hi('ana'); p.hear({ t: 'table' }); await settle(); expect(p.last('table')).toMatchObject({ me: 1 }); expect(p.last('table')!.top[0]).toMatchObject({ name: 'ana', me: true });
   });
+  it('costs the database the same however often it is asked for, on one line or several', async () => {
+    const s = setup(), asked: string[] = []; for (const k of ['top', 'ahead', 'near'] as const) s.broken[k] = ((...a: never[]) => { asked.push(k); return (s.kept[k] as (...a: never[]) => unknown)(...a); }) as never;
+    await s.kept.put(keyFor('ana'), rec({ points: 1100 })); const p = s.page(); p.hi('ana'); await settle(); for (let i = 0; i < 20; i++) { p.hear({ t: 'table' }); await settle(); } expect(p.heard.filter(m => m.t === 'table')).toHaveLength(20); expect(asked.sort()).toEqual(['ahead', 'near', 'top']);
+    p.gone(); await s.second(5); const q = s.page(); q.hi('ana'); q.hear({ t: 'table' }); await settle(); expect(q.last('table')!.me).toBeGreaterThan(10); expect(asked).toHaveLength(3);
+    // Out of the table, nothing read of them is left: once placed again they are asked about anew.
+    q.hear({ t: 'forget' }); await s.second(); Object.assign(s.book.of(keyFor('ana'))!, { counted: 5 }); q.hear({ t: 'table' }); await settle(); expect(asked.sort()).toEqual(['ahead', 'ahead', 'near', 'near', 'top']);
+  });
   it('is answered once at a time to each', async () => {
     const s = setup(), slow = gate<[]>(), p = s.page(); s.broken.top = () => slow.wait; p.hi('ana'); await settle(); p.hear({ t: 'table' }); p.hear({ t: 'table' }); p.hear({ t: 'make' }); expect(p.last('room')).toBeDefined();
     slow.open([]); await settle(); expect(p.heard.filter(m => m.t === 'table')).toHaveLength(1); p.hear({ t: 'table' }); await settle(); expect(p.heard.filter(m => m.t === 'table')).toHaveLength(2);

@@ -89,6 +89,42 @@ describe('the table', () => {
     expect((await table.of('k0')).top[0].name).toBe('Ana'); expect(reads).toBe(1);
     clock.at = 60; expect((await table.of('k0')).top[0].name).toBe('Duda'); expect(reads).toBe(2);
   });
+  it('moves the cast in the head with the people in it, not before', async () => {
+    const { table, clock, kept, book } = await setup(three()), best = [...book.cast.members].sort((a, b) => b.points - a.points)[0], was = best.points;
+    const shown = async (key: string) => (await table.of(key)).top.find(r => r.name === best.name)?.points;
+    expect(await shown('k0')).toBe(was); best.points += 24; await kept.put('k0', rec('Ana', 1724)); clock.at = 59; expect(await shown('k1')).toBe(was);
+    clock.at = 60; expect(await shown('k1')).toBe(was + 24); expect((await table.of('k1')).top.find(r => r.name === 'Ana')!.points).toBe(1724);
+  });
+  it('moves the cast around the reader with the people there, not before', async () => {
+    const { table, clock, book } = await setup(three()), { near } = await table.of('k2'), beside = book.cast.members.find(m => m.name === near[1].name)!;
+    beside.points += 200; clock.at = 59; expect((await table.of('k2')).near).toEqual(near); clock.at = 60; expect((await table.of('k2')).near.map(r => r.name)).not.toContain(beside.name);
+  });
+  /** A table that counts what each reader costs. */
+  async function counted(people: Rec[]) {
+    const asked: string[] = [], s = await setup(people, k => ({
+      get: key => { asked.push(`get ${key}`); return k.get(key); }, ahead: n => { asked.push('ahead'); return k.ahead(n); }, near: (n, key, m) => { asked.push(`near ${key}`); return k.near(n, key, m); },
+    }));
+    return { ...s, asked };
+  }
+  it('asks the database about each reader once a minute at most, however often they look', async () => {
+    const { table, clock, asked } = await counted([...three(), rec('Duda', 1100)]);
+    await Promise.all([table.of('k2'), table.of('k2')]); for (clock.at = 1; clock.at < 60; clock.at++) await table.of('k2'); expect(asked.sort()).toEqual(['ahead', 'get k2', 'near k2']);
+    clock.at = 59; await table.of('k3'); expect(asked).toHaveLength(6); clock.at = 60; await table.of('k2'); expect(asked).toHaveLength(9); await table.of('k3'); expect(asked).toHaveLength(9);
+  });
+  it('shows their own points and place as they are now between two readings', async () => {
+    const people = [...three(), rec('Duda', 1105), rec('Edu', 1095)], { table, asked, book } = await counted(people), others = [1700, 1300, 1105, 1095]; await table.of('k2');
+    for (const points of [1112, 1088]) {
+      book.of('k2')!.points = points; const { near, me } = await table.of('k2');
+      expect(near[2]).toMatchObject({ me: true, points }); plain(near, me! - 2);
+      expect(me).toBe(1 + others.filter(n => n > points).length + castAbove(book, points) + book.cast.members.filter(m => m.points === points && m.name.localeCompare('Caio', 'pt') < 0).length);
+    }
+    expect(asked).toHaveLength(3);
+  });
+  it('does not keep a failed answer, nor that of whoever leaves the table', async () => {
+    let down = true; const { table } = await setup(three(), s => ({ ahead: n => down ? Promise.reject(new Error('down')) : s.ahead(n) }));
+    expect((await table.of('k2')).me).toBeNull(); down = false; expect((await table.of('k2')).me).not.toBeNull();
+    const c = await counted(three()); await c.table.of('k2'); c.table.forget('k2'); await c.table.of('k2'); expect(c.asked).toHaveLength(6);
+  });
   it('is the cast alone while the database fails, and tries again', async () => {
     let down = true;
     const fail = async (): Promise<never> => { throw new Error('down'); };
