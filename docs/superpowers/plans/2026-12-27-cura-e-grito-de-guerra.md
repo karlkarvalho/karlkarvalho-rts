@@ -8,6 +8,8 @@
 
 **Tech Stack:** TypeScript, Vitest (`npm run test:unit`), Playwright (`npm run test:e2e`), three.js client.
 
+> **Executed 2026-12-27/28.** This plan is kept as the record of what was ordered. Where it and the built game differ, the design's note "Emendado depois de construído" is right: only finished enemy buildings stop healing; defending the base does not end the computer's wait, which lasts 60 seconds at most; the Grito button sits beside Recuar; the buttons test runs in landscape.
+
 **Spec:** `docs/superpowers/specs/2026-12-27-cura-e-grito-de-guerra-design.md` (read it first; section numbers below refer to it).
 
 ## Global Constraints
