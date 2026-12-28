@@ -44,12 +44,13 @@ export function createTableScreen(root: HTMLElement, ask: () => void, closed: ()
     },
     show({ top, near }, mine) {
       if (!box.open) return;
-      clearTimeout(late); tell('');
+      // A table always has somebody in it: without a row, the server could not read it.
+      clearTimeout(late); tell(top.length ? '' : T.tableDown);
       // Around the player only what the head does not already show, with the places passed over made plain.
       const last = top.at(-1)?.pos ?? 0, below = near.filter(r => r.pos > last), rows = below.map(row);
       if (below[0] && below[0].pos > last + 1) rows[0].classList.add('jump');
       list.replaceChildren(...top.map(row), ...rows);
-      left.hidden = !mine || !!mine.league; if (mine && !mine.league) say(left, T.unplaced(mine.left)); find();
+      left.hidden = !top.length || !mine || !!mine.league; if (mine && !mine.league) say(left, T.unplaced(mine.left)); find();
     },
     failed,
     close() { if (box.open) box.close(); },

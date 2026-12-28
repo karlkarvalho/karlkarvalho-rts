@@ -173,8 +173,8 @@ describe('the table', () => {
     const s = setup(), slow = gate<[]>(), p = s.page(); s.broken.top = () => slow.wait; p.hi('ana'); await settle(); p.hear({ t: 'table' }); p.hear({ t: 'table' }); p.hear({ t: 'make' }); expect(p.last('room')).toBeDefined();
     slow.open([]); await settle(); expect(p.heard.filter(m => m.t === 'table')).toHaveLength(1); p.hear({ t: 'table' }); await settle(); expect(p.heard.filter(m => m.t === 'table')).toHaveLength(2);
   });
-  it('has the cast alone when the database fails, which is logged', async () => {
-    const s = setup(), p = s.page(); s.broken.top = down; p.hi('ana'); p.hear({ t: 'table' }); await settle(); expect(p.last('table')).toMatchObject({ near: [], me: null }); expect(p.last('table')!.top).toHaveLength(data.table.top); await s.second(); expect(s.logged).toHaveLength(1);
+  it('has no rows when the database fails, which is logged', async () => {
+    const s = setup(), p = s.page(); s.broken.top = down; p.hi('ana'); p.hear({ t: 'table' }); await settle(); expect(p.last('table')).toEqual({ t: 'table', top: [], near: [], me: null }); await s.second(); expect(s.logged).toHaveLength(1);
   });
   it('is not sent to whoever left meanwhile', async () => {
     const s = setup(), slow = gate<[]>(), p = s.page(); s.broken.top = () => slow.wait; p.hi('ana'); await settle(); p.hear({ t: 'table' }); p.gone(); slow.open([]); await settle(); expect(p.last('table')).toBeUndefined();

@@ -349,6 +349,14 @@ test('somebody placed finds themselves in the table, and the standing is there a
   await button(a, /^Classificação/).click(); await expect(table(a).getByText('A carregar…')).toBeVisible(); await expect(table(a).getByText(/^Sem ligação\. A classificação/)).toBeVisible({ timeout: 8000 });
 });
 
+test('a table that cannot be had is said not to be there, and comes when asked for again', async ({ browser }) => {
+  const a = await phone(browser, 'Rita'); let down = true;
+  await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); far.onMessage(m => { const said = JSON.parse(String(m)) as ToPage; ws.send(down && said.t === 'table' ? JSON.stringify({ t: 'table', top: [], near: [], me: null } satisfies ToPage) : m); }); });
+  await a.goto(home); await button(a, 'Classificação').click(); await expect(table(a).getByText('A classificação não está disponível agora. Tenta outra vez mais tarde.')).toBeVisible(); await expect(table(a).locator('ol li')).toHaveCount(0); await expect(table(a).getByText(/Por classificar/)).toBeHidden();
+  await a.setViewportSize({ width: 568, height: 320 }); expect(await sits(a, 'dialog.league-table')).toEqual([]); await a.screenshot({ path: `${SHOTS}/liga-tabela-indisponivel.png` });
+  await button(a, 'Fechar').click(); down = false; await button(a, /^Classificação/).click(); await expect(table(a).locator('ol li')).toHaveCount(10); await expect(table(a).getByText(/não está disponível/)).toBeHidden();
+});
+
 test('leaving the table is asked for twice, and leaves the player still to be placed', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita', '', true, await played('Rita')); await button(a, /^Classificação/).click(); await expect(table(a).locator('ol li')).toHaveCount(10); await expect(table(a).getByText('Por classificar: faltam 4 partidas')).toBeVisible(); await button(a, 'Fechar').click();
@@ -362,7 +370,7 @@ test('leaving the table is asked for twice, and leaves the player still to be pl
   await expect(button(a, 'Classificação: Por classificar: faltam 5 partidas')).toBeVisible();
 });
 
-const unleft = 'Não foi possível sair da classificação. Tenta outra vez daqui a pouco.';
+const unleft = 'Não conseguimos confirmar a saída da classificação. Vê se os teus pontos ainda lá estão e, se for preciso, tenta outra vez.';
 test('leaving the table with no answer is said to have failed', async ({ browser }) => {
   const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click();
