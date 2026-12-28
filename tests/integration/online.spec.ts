@@ -245,13 +245,13 @@ test('a search given up leads to no match, and one whose line breaks goes on', a
 });
 
 /** The real server, whose words wait from the first `kind` on until they are let through; `said` is all the page told it. */
-async function holding(p: Page, kind: ToPage['t']): Promise<{ said: string[]; held(): number; release(): void }> {
-  const said: string[] = [], waiting: (() => void)[] = []; let open = false;
+async function holding(p: Page, kind: ToPage['t']): Promise<{ said: string[]; held(): number; release(): void; cut(): void }> {
+  const said: string[] = [], waiting: (() => void)[] = []; let open = false, last: { close(): Promise<void> } | undefined;
   await p.routeWebSocket(/\/jogo$/, ws => {
-    const far = ws.connectToServer(); ws.onMessage(m => { said.push((JSON.parse(String(m)) as ToServer).t); far.send(m); });
+    last = ws; const far = ws.connectToServer(); ws.onMessage(m => { said.push((JSON.parse(String(m)) as ToServer).t); far.send(m); });
     far.onMessage(m => { if (!open && (waiting.length || (JSON.parse(String(m)) as ToPage).t === kind)) waiting.push(() => ws.send(m)); else ws.send(m); });
   });
-  return { said, held: () => waiting.length, release() { open = true; for (const go of waiting.splice(0)) go(); } };
+  return { said, held: () => waiting.length, release() { open = true; for (const go of waiting.splice(0)) go(); }, cut() { void last!.close(); } };
 }
 test('a match the server began before it heard of the cancelling is played all the same', async ({ browser }) => {
   test.setTimeout(60_000);
@@ -265,6 +265,89 @@ test('a room asked for right after a search is given up waits for the server to 
   const a = await phone(browser, 'Rita'), server = await holding(a, 'stopped'); await a.goto(home); await button(a, 'Jogar').click(); await expect.poll(() => server.said.length).toBeGreaterThan(0); await a.waitForTimeout(500);
   await button(a, 'Cancelar').click(); await expect.poll(server.held).toBeGreaterThan(0); await button(a, 'Partida com amigos').click(); await a.waitForTimeout(300); expect(server.said).not.toContain('make');
   server.release(); await expect(seats(a)).toHaveText(['Rita']); expect(server.said).toContain('make');
+});
+
+test('a room given up for Jogar is not made after all', async ({ browser }) => {
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'stopped'); await a.goto(home); await button(a, 'Jogar').click(); await a.waitForTimeout(500);
+  await button(a, 'Cancelar').click(); await expect.poll(server.held).toBeGreaterThan(0); await button(a, 'Partida com amigos').click(); await button(a, 'Jogar').click();
+  await expect(a.getByText('A ligar', { exact: true })).toBeHidden(); server.release(); await a.waitForTimeout(1000); expect(server.said).not.toContain('make'); expect(await scene(a)).toBe('search');
+});
+test('a match found too late takes the place of the challenge of the day', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'go'); await a.goto(home); await button(a, 'Jogar').click();
+  await expect.poll(server.held, { timeout: 20_000 }).toBeGreaterThan(0); await button(a, 'Cancelar').click(); await button(a, /^Desafio do dia/).click(); await a.locator('dialog[open] button[value=go]').click();
+  await inMatch(a); expect((await league(a)).online).toBe(false); server.release();
+  await expect.poll(async () => (await league(a)).online, { timeout: 20_000 }).toBe(true); await inMatch(a); expect(server.said).not.toContain('leave');
+});
+test('a line that breaks once somebody is found does not look again', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'go'); await a.goto(home); await button(a, 'Jogar').click();
+  await expect.poll(server.held, { timeout: 20_000 }).toBeGreaterThan(0); server.release(); await expect(a.locator('.versus .theirs')).toHaveText(/./); server.cut();
+  await expect.poll(() => server.said.filter(t => t === 'hi').length, { timeout: 15_000 }).toBe(2); await inMatch(a); expect(server.said).not.toContain('find');
+});
+
+/** What is wrong with how a window sits on the screen: off it, touching its edge, wider than it is, or with a button too small. */
+async function sits(p: Page, window: string): Promise<string[]> {
+  return p.locator(window).evaluate(box => {
+    const bad: string[] = [], b = box.getBoundingClientRect();
+    if (b.left < 8 || b.top < 4 || b.right > innerWidth - 8 || b.bottom > innerHeight - 4) bad.push(`the window: ${b.left} ${b.top} ${b.right} ${b.bottom}`);
+    for (const e of [box, ...box.querySelectorAll('ol')]) if (e.scrollWidth > e.clientWidth) bad.push(`it scrolls sideways: ${e.tagName}`);
+    for (const e of box.querySelectorAll('button')) { const r = e.getBoundingClientRect(); if (r.width < 44 || r.height < 44 || r.bottom > b.bottom || r.top < b.top) bad.push(`button: ${e.textContent} ${r.width} by ${r.height}`); }
+    return bad;
+  });
+}
+const table = (p: Page) => p.getByRole('dialog', { name: 'Classificação' });
+
+test('the chip opens the table, with ten lines that say nothing of who is who', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'), server = await holding(a, 'beat'); await a.goto(home);
+  await button(a, 'Classificação').click(); const rows = table(a).locator('ol li'); await expect(rows).toHaveCount(10);
+  expect(await rows.evaluateAll(all => all.map(li => (li as HTMLLIElement).value))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(await rows.evaluateAll(all => all.every(li => [...li.children].map(c => c.classList[0]).join() === 'pos,emblem,swatch,who,points'))).toBe(true);
+  for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/Computador/);
+  await expect(table(a).getByText('Por classificar: faltam 5 partidas')).toBeVisible();
+  for (const [w, h] of [[568, 320], [320, 568], [844, 390]]) { await a.setViewportSize({ width: w, height: h }); expect(await sits(a, 'dialog.league-table'), `${w} by ${h}`).toEqual([]); }
+  // The line was only there to ask: once the window closes, another is needed.
+  await a.keyboard.press('Escape'); await expect(table(a)).toBeHidden();
+  await button(a, /^Classificação/).click(); await expect(rows).toHaveCount(10); expect(server.said).toEqual(['hi', 'table', 'hi', 'table']);
+  await button(a, 'Fechar').click(); await expect(table(a)).toBeHidden();
+});
+
+test('somebody placed finds themselves in the table, and the standing is there after a reload', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita');
+  const row = (pos: number, name: string, me?: true) => ({ pos, name, look: { color: 'seat', flag: 'plain', village: 'plain' }, league: 'silver' as const, points: 1400 - pos, ...(me ? { me } : {}) });
+  const top = Array.from({ length: 10 }, (_, i) => row(i + 1, `Jogador_${i + 1}`)), near = [row(130, 'maria.neves'), row(131, 'Leo77'), row(132, 'Rita', true), row(133, 'Fabio_reis'), row(134, 'Vasco_Rocha_1998')];
+  const rank = { points: 1268, league: 'gold', left: 0, next: 1350 } as const;
+  await a.routeWebSocket(/\/jogo$/, ws => ws.onMessage(m => { const said = JSON.parse(String(m)) as ToServer; ws.send(JSON.stringify((said.t === 'hi' ? { t: 'hi', name: 'Rita', back: false, playing: false, rank } : { t: 'table', top, near, me: 132 }) satisfies ToPage)); }));
+  await a.goto(home); await button(a, 'Classificação').click(); const rows = table(a).locator('ol li'); await expect(rows).toHaveCount(15);
+  await expect(table(a).locator('li.me .who')).toHaveText('Tu (Rita)'); await expect(table(a).locator('li.jump .pos')).toHaveText('130'); await expect(table(a).getByText(/Por classificar/)).toBeHidden();
+  await a.screenshot({ path: `${SHOTS}/liga-tabela.png` });
+  await a.setViewportSize({ width: 568, height: 320 }); expect(await sits(a, 'dialog.league-table')).toEqual([]); await table(a).locator('li.me').scrollIntoViewIfNeeded(); await a.screenshot({ path: `${SHOTS}/liga-tabela-568.png` });
+  await a.setViewportSize({ width: 320, height: 568 }); expect(await sits(a, 'dialog.league-table')).toEqual([]);
+  await a.setViewportSize({ width: 844, height: 390 }); await a.unrouteAll(); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.reload();
+  await expect(button(a, 'Classificação: Ouro · 1268 pontos')).toBeVisible();
+  // No answer is said to be no line; one that comes later still fills the window.
+  await button(a, /^Classificação/).click(); await expect(table(a).getByText('A carregar…')).toBeVisible(); await expect(table(a).getByText(/^Sem ligação\. A classificação/)).toBeVisible({ timeout: 8000 });
+});
+
+test('leaving the table is asked for twice, and leaves the player still to be placed', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita', '', true, await played('Rita')); await button(a, /^Classificação/).click(); await expect(table(a).locator('ol li')).toHaveCount(10); await expect(table(a).getByText('Por classificar: faltam 4 partidas')).toBeVisible(); await button(a, 'Fechar').click();
+  await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); const sure = a.getByRole('dialog', { name: 'Sair da classificação' });
+  await expect(sure.getByText('Apagar os teus pontos de liga? Voltas a começar por classificar.')).toBeVisible();
+  await a.setViewportSize({ width: 568, height: 320 }); expect(await sits(a, 'dialog.ask[open]')).toEqual([]);
+  await a.screenshot({ path: `${SHOTS}/liga-sair.png` });
+  await sure.getByRole('button', { name: 'Cancelar' }).click(); await expect(sure).toBeHidden(); await expect(button(a, 'Sair da classificação')).toBeVisible();
+  await button(a, 'Sair da classificação').click(); await sure.getByRole('button', { name: 'Apagar' }).click();
+  await expect(a.getByText('Saíste da classificação')).toBeVisible(); await button(a, 'Está bem').click(); await expect(a.locator('dialog[open]')).toHaveCount(0);
+  await expect(button(a, 'Classificação: Por classificar: faltam 5 partidas')).toBeVisible();
+});
+
+test('leaving the table with no answer is said to have failed', async ({ browser }) => {
+  const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
+  await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click();
+  await expect(a.getByText(/Não foi possível ligar/)).toBeVisible({ timeout: 8000 });
 });
 
 test('with a server that never answers, the match is played on the phone and the last screen says the league did not move', async ({ browser }) => {

@@ -120,3 +120,14 @@ dialog.daily { width: min(600px, 94vw); padding: 12px 18px 14px; } .daily .page 
   .end-box { flex-direction: column; gap: 6px; } .end-words, .end[data-many=true] .end-words, .end-side { width: 264px; } .end td, .end th { padding: 0 4px; }
   .end[data-many=true] thead th { max-width: 38px; }
 }
+/* The league table: its own window, where only the lines scroll. */
+dialog.league-table { position: fixed; width: min(430px, calc(100vw - var(--l) - var(--r))); max-height: calc(100vh - var(--t) - var(--b)); padding: 10px 12px; overflow: hidden; }
+dialog.league-table[open] { display: flex; flex-direction: column; gap: 6px; } .league-table > h2 { font-size: 21px; margin: 0; min-height: 40px; display: flex; align-items: center; padding-left: 4px; } .league-table > .close { position: absolute; right: 8px; top: 8px; margin: 0; width: 44px; height: 44px; }
+.table-note, .table-left { padding: 4px; text-align: center; text-wrap: balance; color: var(--cream); font-size: 14.5px; } .table-note[hidden], .table-left[hidden] { display: none; }
+.rows { list-style: none; margin: 0; padding: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rows:empty { display: none; }
+.rows li { display: grid; grid-template-columns: 34px 24px 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; border-radius: 8px; }
+.rows .pos { text-align: right; color: var(--dim); } .rows .emblem { width: 24px; height: 24px; } .rows .swatch { width: 30px; height: 20px; border-radius: 3px; } .rows .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows li.me { background: #6a4a30; color: #ffd36a; } .rows li.me .pos { color: #ffd36a; }
+/* The places passed over. */
+.rows li.jump { position: relative; margin-top: 14px; } .rows li.jump::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; border-top: 2px dashed #ffffff4d; }

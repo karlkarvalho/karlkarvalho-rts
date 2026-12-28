@@ -41,6 +41,15 @@ test('one touch on Jogar finds an opponent and leads to a match', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('with no server the table says there is no line, and there is nothing to leave', async ({ page }) => {
+  const errors = await open(page);
+  await button(page, 'Classificação').click(); const table = page.getByRole('dialog', { name: 'Classificação' });
+  await expect(table.getByText('Sem ligação. A classificação aparece quando voltares a ter internet.')).toBeVisible(); await expect(table.locator('li')).toHaveCount(0);
+  await button(page, 'Fechar').click(); await expect(table).toBeHidden();
+  await button(page, /^Perfil/).click(); await expect(button(page, 'Fechar')).toBeVisible(); await expect(button(page, 'Sair da classificação')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('Jogar asks for a name first even with no line to a server, and then goes on by itself', async ({ page }) => {
   const errors = await open(page, 'manual=1&seed=1', false); await button(page, 'Jogar').click();
   const box = page.getByRole('textbox', { name: 'A tua alcunha' }); await expect(box).toBeVisible(); await step(page, 200); expect(await scene(page)).toBe('home');

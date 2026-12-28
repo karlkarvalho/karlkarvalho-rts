@@ -1,6 +1,6 @@
 // The league as the player reads it: the emblems, and what a match did to their points.
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { emblem, leagueGain, leagueLine } from '../../../src/client/league';
+import { createStanding, emblem, leagueGain, leagueLine, unplaced } from '../../../src/client/league';
 import { T } from '../../../src/client/strings';
 import { LEAGUES, type Standing } from '../../../src/net/protocol';
 import { standing } from '../../../server/rating';
@@ -52,4 +52,20 @@ test('every league, and none, has its own drawing, hidden from screen readers', 
   for (const e of all) expect(e.getAttribute('aria-hidden')).toBe('true');
   const shapes = all.map(e => e.innerHTML.match(/<path class="rim" d="([^"]+)"/)![1]);
   expect(new Set(shapes).size).toBe(LEAGUES.length + 1); // told apart by outline, not by colour alone
+});
+
+const shelf = (kept: string | null = null) => { let v = kept; return { getItem: () => v, setItem: (_: string, x: string) => { v = x; } }; };
+
+test('where somebody stands is kept for the next page', () => {
+  const store = shelf();
+  expect(createStanding(store).read()).toBeNull();
+  for (const s of [at(1132), at(1600), toPlace(3, 980), unplaced()]) { createStanding(store).keep(s); expect(createStanding(store).read()).toEqual(s); }
+  expect(unplaced()).toEqual(standing({ points: 1000, counted: 0 }));
+});
+
+test('what is damaged or missing on the phone is not known', () => {
+  for (const kept of ['', 'x', 'null', '7', '[]', '{}', '{"points":"9","league":null,"left":5,"next":null}', '{"points":1000,"league":"tin","left":0,"next":null}', '{"points":1000,"league":null,"left":-1,"next":null}', '{"points":1000,"league":null,"left":0,"next":null}', '{"points":1000,"league":"gold","left":2,"next":null}', '{"points":1000,"league":"gold","left":0,"next":"x"}'])
+    expect(createStanding(shelf(kept)).read(), kept).toBeNull();
+  const broken = createStanding({ getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } });
+  expect(broken.read()).toBeNull(); expect(() => broken.keep(at(1132))).not.toThrow();
 });

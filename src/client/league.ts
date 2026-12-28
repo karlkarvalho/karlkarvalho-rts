@@ -25,6 +25,25 @@ export function emblem(league: League | null): HTMLElement {
   return s;
 }
 
+const KEPT = 'tres-eras.liga';
+/** Where somebody stands with nothing kept of them. */
+export const unplaced = (): Standing => ({ points: data.start, league: null, left: data.placement, next: null });
+/** The last the server said of where the player stands, kept on the phone; null when not known. */
+export function createStanding(store: Pick<Storage, 'getItem' | 'setItem'>): { read(): Standing | null; keep(s: Standing): void } {
+  const whole = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+  return {
+    read() {
+      try {
+        const x = JSON.parse(store.getItem(KEPT) ?? 'null') as Standing | null;
+        // Still to be placed: no league, and matches left; placed: a league, and none.
+        if (!x || !whole(x.points) || !whole(x.left) || !(x.next === null || whole(x.next)) || !(x.league === null ? x.left > 0 : LEAGUES.includes(x.league) && x.left === 0)) return null;
+        return { points: x.points, league: x.league, left: x.left, next: x.next };
+      } catch { return null; }
+    },
+    keep(s) { try { store.setItem(KEPT, JSON.stringify(s)); } catch { /* known for this visit only */ } },
+  };
+}
+
 /** Where somebody stands, in one line. */
 export function leagueLine(s: Standing): string { return s.league ? `${T.leagues[s.league]} · ${T.leaguePoints(s.points)}` : T.unplaced(s.left); }
 
