@@ -390,6 +390,26 @@ describe('the points of a match', () => {
       b.back(); wait(l, 2); expect(told(b)).toEqual([]); expect(b.last('hi')!.rank).toEqual(standing(rec()));
     }
   });
+  it('are never won by a page that only says who it is and looks for a match', () => {
+    // Against the cast: whatever the stand-in does with the place, over many matches.
+    let ends = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const book = createBook(newCast(0), 0); book.learn(keyFor(token(0)), rec()); for (const m of book.cast.members) m.level = 0;
+      const l = createLobby(makeRng(seed), book), a = seek(new Friend(l, token(0), 'Ana')); while (!a.last('go')) l.tick(); while (l.size.matches) l.tick();
+      for (const m of told(a)) { ends++; expect(m.after.points).toBeLessThanOrEqual(m.before.points); } expect(of(book, a)).toMatchObject({ won: 9 }); expect(of(book, a).points).toBeLessThanOrEqual(1000);
+    }
+    expect(ends).toBe(6);
+    // Against a person who gives up, either way.
+    for (const how of ['leave', 'resign'] as const) {
+      const { l, book, f: [a, b] } = table([], [rec(), rec()]); meet(l, a, b); b.say({ t: 'loaded' }); wait(l, 160 * SECOND); finish(l, b, how);
+      expect(told(a)).toEqual([{ t: 'rated', before: standing(rec()), after: standing(rec()), why: 'away' }]); expect(of(book, a)).toMatchObject({ points: 1000, counted: 20 }); expect(of(book, b).points).toBeLessThan(1000);
+    }
+  }, 120_000);
+  it('are won by whoever takes their place back from the stand-in before the end', () => {
+    for (const how of ['leave', 'resign'] as const) {
+      const { l, book, f: [a, b] } = table([], [rec(), rec()]); meet(l, a, b); b.say({ t: 'loaded' }); wait(l, 160 * SECOND); a.say({ t: 'loaded' }); wait(l, 2); finish(l, b, how); expect(of(book, a).points).toBeGreaterThan(1000);
+    }
+  });
   it('are lost by the first to go when both stay away', () => {
     const { l, book, a, b } = duo(rec(), rec()); l.gone(b); wait(l, 1); l.gone(a); wait(l, 179.5 * SECOND); expect(of(book, b).counted).toBe(20); wait(l, 5 * SECOND);
     expect(l.size).toMatchObject({ matches: 0, people: 0 }); expect(book.changed().recs.filter(x => x.rec.counted > 20).map(x => x.key)).toEqual([keyFor(b.token)]);

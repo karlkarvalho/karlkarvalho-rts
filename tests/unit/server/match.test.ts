@@ -134,6 +134,13 @@ describe('a match that counts', () => {
     m.back(0); m.away(1); m.step();
     expect(m.awayAtEnd(0)).toBe(true); expect(m.awayAtEnd(1)).toBe(false);
   });
+  it('takes whoever never had the match on the screen for away, until they take their place', () => {
+    for (const late of [false, true]) {
+      const m = createMatch({ seed: 4, rated: true, seats: [{ team: 0, bot: false }, { team: 1, bot: false }] }); m.loaded(1); run(m, 31 * SECOND); expect(m.botPlays(0)).toBe(true);
+      if (late) m.loaded(0);
+      m.order(1, 1, { t: 'resign' }); m.step(); expect(m.state.result).toBeTruthy(); expect(m.awayAtEnd(0)).toBe(!late); expect(m.awayAtEnd(1)).toBe(false);
+    }
+  });
   it('never calls the computer away', () => {
     const m = solo(true); m.order(0, 1, { t: 'resign' }); m.step();
     expect(m.state.result).toBeTruthy(); expect(m.awayAtEnd(1)).toBe(false); expect(m.awayAtEnd(0)).toBe(false);

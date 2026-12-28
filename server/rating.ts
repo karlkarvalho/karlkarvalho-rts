@@ -29,8 +29,8 @@ export function settle(two: [Side, Side], e: Ended): [Moved, Moved] {
   const move = (i: 0 | 1): Moved => {
     const me = two[i], other = two[1 - i];
     const won = e.winner === i;
-    // Nothing for quitting early to hand over, nor for a win the stand-in got while the player was gone.
-    const why: Why | undefined = same ? 'same' : short && e.resigned !== i ? 'short' : won && e.awayAtEnd[i] ? 'away' : undefined;
+    // Nothing for quitting early to hand over, nor for what the stand-in got, short of a defeat, while the player was gone.
+    const why: Why | undefined = same ? 'same' : short && e.resigned !== i ? 'short' : e.awayAtEnd[i] && e.winner !== 1 - i ? 'away' : undefined;
     if (why) return { points: me.points, counts: false, won: false, why };
     const expected = 1 / (1 + 10 ** ((other.points - me.points) / data.scale));
     const result = e.winner === null ? 0.5 : won ? 1 : 0;

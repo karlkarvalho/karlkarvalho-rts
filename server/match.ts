@@ -30,7 +30,7 @@ export interface ServerMatch {
   quit(p: PlayerId): void;
   /** Seconds in a row that a person who has not quit has been away; 0 when there. */
   awayFor(p: PlayerId): number;
-  /** The person was away when the result came. */
+  /** The person was away when the result came, or a stand-in still had their place. */
   awayAtEnd(p: PlayerId): boolean;
   /** A tenth of a second of real time. */
   step(): void;
@@ -49,7 +49,7 @@ export function createMatch(o: { seed: number; rated?: boolean; seats: { team: n
   const brain = (p: PlayerId, level?: number): void => { if (!bots.has(p)) bots.set(p, newBot(PLANS[Math.floor(rng() * PLANS.length)], o.seed + p, level)); };
   o.seats.forEach((seat, p) => { if (seat.bot) brain(p, seat.level); else people.set(p, { ready: false, here: true, gone: false, away: 0, seen: 0, waiting: [], refused: [], packer: createPacker() }); });
   let started = false, waited = 0, empty = 0, over = false;
-  let absent: ReadonlySet<PlayerId> | null = null; // who was away when the result came
+  let absent: ReadonlySet<PlayerId> | null = null; // who was away when the result came, or had a stand-in
   const resigning: PlayerId[] = [];
 
   return {
@@ -94,7 +94,7 @@ export function createMatch(o: { seed: number; rated?: boolean; seats: { team: n
         }
       }
       step(s, orders).slice(first).forEach((bad, i) => { if (bad) given[i].x.refused.push([given[i].n, bad]); });
-      if (s.result) absent ??= new Set([...people].filter(([, x]) => !x.here).map(([p]) => p));
+      if (s.result) absent ??= new Set([...people].filter(([p, x]) => !x.here || bots.has(p)).map(([p]) => p));
       for (const p of s.players) if (p.bot && p.alive) brain(p.id); // gave up on a partner
       for (const [p, x] of people) if (s.players[p].bot && s.players[p].alive) x.gone = true;
     },

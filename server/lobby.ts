@@ -145,7 +145,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     const winner = left !== null ? other(left) : result?.winners.length === 1 ? result.winners[0] as 0 | 1 : null;
     const resigned = winner !== null && (left !== null || result?.reason === 'resign') ? other(winner) : null;
     // With no result yet, the match cannot say who is away.
-    const away = (i: number): boolean => left === null ? g.match.awayAtEnd(i) : !!g.who[i] && !g.who[i].line;
+    const away = (i: number): boolean => left === null ? g.match.awayAtEnd(i) : !!g.who[i] && (!g.who[i].line || g.match.botPlays(i));
     const stand = (): (Standing | null)[] => g.who.map(p => p && standing(recordOf(p)));
     const before = stand(), [a, b] = g.ids;
     const moved = book.end(a, b, { winner, resigned, seconds: tick * TICK, awayAtEnd: [away(0), away(1)], day: book.cast.day });

@@ -32,6 +32,10 @@ describe('the sums of the league', () => {
     const [a, b] = settle([side(1000), side(1000, 20, 'b')], ended({ awayAtEnd: [true, false] }));
     expect(a).toMatchObject({ points: 1000, counts: false, why: 'away' }); expect(b.points).toBe(988);
   });
+  it('empate do substituto também não dá nem conta', () => {
+    const [a, b] = settle([side(1000), side(1400, 20, 'b')], ended({ winner: null, awayAtEnd: [true, false] }));
+    expect(a).toMatchObject({ points: 1000, counts: false, why: 'away' }); expect(b).toMatchObject({ points: 1390, counts: true });
+  });
   it('derrota com o jogador fora conta', () => { expect(settle([side(1000), side(1000, 20, 'b')], ended({ winner: 1, awayAtEnd: [true, false] }))[0]).toMatchObject({ points: 988, counts: true }); });
   it('o peso fixo do elenco vale mais do que o das primeiras partidas', () => { expect(settle([side(1000), { ...side(1000, 0, 'b'), weight: 12 }], ended())[1].points).toBe(994); });
   it('ligas e classificação', () => {
