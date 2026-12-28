@@ -321,6 +321,7 @@ test('Grito: there with an army, 44 px, counts down, and comes back', async ({ p
   const errors = await open(page), cry = page.locator('.cry'), toast = page.locator('.toast'), words = cry.locator('span:not(.icon)');
   await expect(cry).toBeHidden(); // only villagers yet
   await open(page, 'village'); await expect(cry).toBeVisible(); await expect(words).toHaveText('Grito'); await expect(cry).not.toHaveClass(/\bwaiting\b/);
+  await expect(cry.locator('small')).toHaveText(['+25%', '+20%']); await expect(cry).toHaveAttribute('aria-description', '+25% dano, +20% velocidade');
   const box = (await cry.boundingBox())!, bright = await cry.evaluate(e => getComputedStyle(e).opacity); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
   await button(page, 'Grito').click(); await expect(toast).toHaveText('Grito de guerra!'); await step(page, 1);
   await expect(words).toHaveText('60'); await expect(cry).toHaveClass(/\bwaiting\b/); expect(Number(await cry.evaluate(e => getComputedStyle(e).opacity))).toBeLessThan(Number(bright));

@@ -1,10 +1,12 @@
 // What the player reads on the map: rings under the units, bars over the hurt, the relic.
 
 import * as THREE from 'three';
+import feel from '../../../data/sound_feel.json';
 import { balance } from '../../sim/balance';
 import { maxHealth } from '../../sim/map';
 import type { EntityId, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
+import { cryers } from '../feel';
 import { center } from './buildings';
 import type { Drawn } from './units';
 import { PLAYER_COLORS } from './paint';
@@ -18,6 +20,17 @@ const SIGNED = 1536; // room for a bar and both signs over four full armies, and
 const LINE = 0.3, HEALING = '#7dff6a', HEALED = 1; // tiles long; seconds the sign outlasts the last rise
 /** With more units than this on the screen, each gets a plain dark disc instead of a cast shadow. */
 export const CROWD = 45;
+
+const FURY = '#ff9a1f', RAYS = 9; // the light under whoever has the war cry
+/** A ring on the ground with points of light around it. */
+function sunburst(): THREE.BufferGeometry {
+  const at: number[] = [], put = (r: number, a: number): void => { at.push(Math.cos(a) * r, 0, -Math.sin(a) * r); };
+  for (let i = 0; i < RAYS; i++) {
+    const a = i / RAYS * Math.PI * 2, w = Math.PI / RAYS;
+    put(0.62, a - w); put(0.86, a - w); put(0.86, a + w); put(0.62, a - w); put(0.86, a + w); put(0.62, a + w); put(0.9, a - w * 0.5); put(1.3, a); put(0.9, a + w * 0.5);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+}
 
 /** Copies of one flat shape, each with a colour of its own. */
 class Marks {
@@ -46,8 +59,10 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
   const zone = new Marks(group, flat(0.965, 64), 1, 0.7, false, 8), claim = new Marks(group, new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), 1, 0.25, false, 8);
   const back = new Marks(group, new THREE.PlaneGeometry(1, 1), 10, 0.65, true, SIGNED), fill = new Marks(group, new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), 11, 1, true, SIGNED);
   const blob = new Marks(group, new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), 0, 0.28, false);
-  const layers = [blob, ...rings, ...chosen, zone, claim, back, fill];
-  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), none = new THREE.Quaternion(), right = new THREE.Vector3(), up = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion();
+  const fury = new Marks(group, sunburst(), 1, 0.85, false, 512), wave = new Marks(group, flat(0.86, 20), 1, 0.7, false, 512); fury.mesh.name = 'fury'; wave.mesh.name = 'wave';
+  const began = new Map<number, number>(); // when each player's war cry was first seen
+  const layers = [fury, wave, blob, ...rings, ...chosen, zone, claim, back, fill];
+  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), none = new THREE.Quaternion(), right = new THREE.Vector3(), up = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), sky = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion();
   const health = new Map<EntityId, { hp: number; rose: number }>(); // of the player's own
 
   const cup = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: '#ffcf3d', emissive: '#7a4a00' }), marble = new THREE.MeshLambertMaterial({ color: '#d9d4c5' });
@@ -60,7 +75,9 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
     draw(v, units, sel, camera, seconds, onScreen) {
       for (const l of layers) l.begin();
       right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
-      const own = v.units.filter(u => u.owner === v.me.id), cries = new Set(v.others.filter(o => o.crying).map(o => o.id)); if (v.me.cry.left > 0) cries.add(v.me.id);
+      const own = v.units.filter(u => u.owner === v.me.id), cries = cryers(v);
+      for (const id of began.keys()) if (!cries.has(id)) began.delete(id);
+      for (const id of cries) if (!began.has(id)) began.set(id, seconds);
       for (const u of own) { const was = health.get(u.id); health.set(u.id, { hp: u.hp, rose: was && u.hp > was.hp ? seconds : was?.rose ?? -Infinity }); }
       if (health.size > own.length) { const here = new Set(own.map(u => u.id)); for (const id of health.keys()) if (!here.has(id)) health.delete(id); }
       const sign = (lines: number[][], at: Vec, height: number, css: string): void => {
@@ -83,7 +100,11 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
         const full = u.owner === v.me.id ? maxHealth(v.me, u.kind) : balance.units[u.kind].hp, share = Math.min(1, u.hp / full);
         if (share < 0.999) bar(at, height + 0.25, r * 2, share);
         if (seconds - (health.get(u.id)?.rose ?? -Infinity) < HEALED) sign(PLUS, at, height + 0.65, HEALING);
-        if (u.kind !== 'villager' && cries.has(u.owner)) sign(CHEVRON, at, height + 1.1, PLAYER_COLORS[u.owner]);
+        if (u.kind !== 'villager' && cries.has(u.owner)) {
+          sign(CHEVRON, at, height + 1.1, PLAYER_COLORS[u.owner]);
+          turn.setFromAxisAngle(sky, seconds * 1.6 + u.id); fury.add(pos.set(at.x, 0.04, at.y), turn, scale.setScalar(r * (1.75 + 0.18 * Math.sin(seconds * 8 + u.id))), FURY);
+          const { seconds: long, size } = feel.war_cry.wave, t = (seconds - began.get(u.owner)!) / long; if (t < 1) wave.add(pos.set(at.x, 0.06, at.y), none, scale.setScalar(r + size * Math.sqrt(t)), FURY);
+        }
       }
       for (const b of v.buildings) {
         const at = center(b), size = balance.buildings[b.kind].size;

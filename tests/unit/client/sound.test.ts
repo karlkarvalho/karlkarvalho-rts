@@ -47,7 +47,7 @@ function listening() {
 const ear = { x: 20, y: 20 };
 const nobody = { tick: 0, units: [], me: { id: 0 } } as unknown as PlayerView;
 const event = (t: GameEvent['t'], kind: UnitKind, more: Partial<GameEvent> = {}): GameEvent => ({ t, kind, at: { ...ear }, player: 1, ...more });
-const NEW: Sound[] = ['bow', 'thunk', 'launch', 'ram', 'grunt', 'cry', 'neigh', 'wreck', 'shout', 'hoof', 'step', 'creak', 'fire', 'attackCall', 'retreatCall'];
+const NEW: Sound[] = ['bow', 'thunk', 'launch', 'ram', 'grunt', 'cry', 'neigh', 'wreck', 'shout', 'hoof', 'step', 'creak', 'fire', 'attackCall', 'retreatCall', 'warCry'];
 
 describe('the sounds of a battle', () => {
   it('give the ram a blow of its own, deep even before the recordings arrive', () => {
@@ -289,6 +289,23 @@ describe('the horns of the army orders', () => {
   });
 });
 
+describe('the army\'s shout when the war cry is given', () => {
+  const cry = (player: number, at = ear): GameEvent => ({ t: 'cry', player, at: { ...at } });
+  const shouts = (h: ReturnType<typeof listening>) => h.names().filter(n => n === 'shout').length;
+  it('is many voices over a drum, at once', () => {
+    const heard = listening(); heard.sounds.play('warCry');
+    expect(shouts(heard)).toBe(1 + feel.war_cry.more.length); expect(heard.names()).toContain('drum'); expect(heard.asked[0].t).toBe(0);
+  });
+  it('is not heard a second time when the match tells of our own', () => {
+    const heard = listening(); heard.sounds.play('warCry'); const n = shouts(heard);
+    heard.ctx.currentTime = 0.3; heard.sounds.hear([cry(0)], 0, ear, nobody); expect(shouts(heard)).toBe(n);
+  });
+  it('is heard from another\'s army where it is, and not from too far', () => {
+    const near = listening(); near.sounds.hear([cry(1)], 0, ear, nobody); expect(shouts(near)).toBeGreaterThan(0);
+    const far = listening(); far.sounds.hear([cry(1, { x: 60, y: 60 })], 0, ear, nobody); expect(shouts(far)).toBe(0);
+  });
+});
+
 describe('the war cry', () => {
   const ours = { id: 7, owner: 0, kind: 'spearman', pos: { ...ear }, order: { t: 'attackMove', to: ear } } as unknown as Unit;
   const at = (tick: number) => ({ tick, units: [ours], me: { id: 0 } }) as unknown as PlayerView;
@@ -302,6 +319,11 @@ describe('the war cry', () => {
     expect(shouts(heard)).toBe(1);
     fight(heard, 15, 150);
     expect(shouts(heard)).toBe(1);
+  });
+
+  it('does not go up on top of the cry the player has just given', () => {
+    const heard = listening(); heard.ctx.currentTime = 10; heard.sounds.play('warCry'); const n = shouts(heard);
+    fight(heard, 10 + feel.war_cry.hush - 0.1, 100); expect(shouts(heard)).toBe(n);
   });
 
   it('gets a voice before the blows of a crowded moment', () => {

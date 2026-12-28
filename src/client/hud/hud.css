@@ -45,7 +45,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 /* Beside Attack and above Train, out of the row, so that nothing moves when it comes and goes. */
 .fall-back { position: absolute; right: calc(100% + 16px); bottom: 78px; border-color: var(--brass); }
 /* On the far side of Retreat, always in the same place: under Attack there is no room on a small phone. Dimmed while it recharges. */
-.cry { position: absolute; right: calc(100% + 82px); bottom: 78px; border-color: #ffb199; } .cry.waiting { opacity: .8; border-color: var(--edge); } .cry.waiting .icon { opacity: .4; } .cry.waiting > span:not(.icon) { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cry { position: absolute; right: calc(100% + 82px); bottom: 78px; border-color: #ffb199; gap: 0; padding-bottom: 4px; } .cry > .icon { font-size: 8.5px; } .cry > span:not(.icon) { line-height: 12.5px; }
+/* What it gives, small, under its name. */
+.cry small { display: flex; align-items: center; gap: 1px; height: 10.5px; font-size: 10px; line-height: 10.5px; color: #ffe2b0; font-variant-numeric: tabular-nums; } .cry small .icon { font-size: 6px; } .cry small b { font-weight: 700; letter-spacing: -.2px; } .cry.waiting { opacity: .8; border-color: var(--edge); } .cry.waiting > .icon { opacity: .4; } .cry.waiting > span:not(.icon) { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .chosen { display: flex; gap: 4px; padding: 3px; border-radius: 12px; }
 .kind { min-width: 46px; height: 46px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #ffffff14; padding: 0 6px 0 1px; } .kind img { width: 36px; height: 36px; } .kind b { font-size: 15px; } .drop { background: none; padding: 0; }
 

@@ -41,8 +41,8 @@ const HUSH = online.speak * 1000 + 300; // milliseconds
 export interface HudExtras {
   /** Says something to the others; not there in the challenge of the day. */
   speak?(what: Saying, at: Vec): void;
-  /** An army order was taken, with where its horn sounds from. */
-  called?(kind: 'attack' | 'retreat', at: Vec): void;
+  /** An army order was taken, with where its horn sounds from; or the war cry was given. */
+  called?(kind: 'attack' | 'retreat' | 'cry', at: Vec): void;
 }
 
 /** The player's own points. */
@@ -101,7 +101,8 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const trainButton = big('mid drill', T.train, 'helmet', () => open('train')), allButton = big('small everyone', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
   const attackButton = big('big war', T.attack, 'swords', () => { const bad = armyCall('attack', s.view(), () => s.send({ t: 'attackNearest' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
   const retreatButton = big('small fall-back', T.retreat, 'back', () => { const bad = armyCall('retreat', s.view(), () => s.send({ t: 'retreat' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.goingHome); }); retreatButton.hidden = true;
-  const cryButton = big('small cry', T.cry, 'sound', () => { const bad = s.send({ t: 'warCry' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.warCry); }), cryText = cryButton.lastElementChild as HTMLElement; cryButton.hidden = true;
+  const cryButton = big('small cry', T.cry, 'sound', () => { const bad = s.send({ t: 'warCry' }); if (!bad) extras.called?.('cry', { ...cam.center }); toast(bad ? why(bad, { needs: 'tropas' }) : T.warCry); }), cryText = cryButton.lastElementChild as HTMLElement; cryButton.hidden = true;
+  const gains = T.cryGains(balance.warCry.damage, balance.warCry.speed); cryButton.append(...gains.map((g, i) => el('small', '', '', icon(i ? 'fast' : 'sword'), el('b', '', g.split(' ')[0])))); cryButton.setAttribute('aria-description', gains.join(', '));
   const chosen = el('div', 'chosen panel'); chosen.hidden = true;
   const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton, retreatButton, cryButton)));
 

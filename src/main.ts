@@ -296,7 +296,7 @@ function begin(session: Session, names: string[], friends: boolean, looks: Look[
   // The computer never answers, but whoever plays it can speak as to anybody. The challenge of the day is openly against it.
   // One's own words show at once in every match, so that no wait tells who is there; without a line nobody would get them, and they do not.
   const far = online?.session === session, speak = (what: Saying, at: Vec): void => { if (!far || link?.send({ t: 'say', what, ...(PLAN.includes(what) ? { at } : {}) })) heard(session.me, what, POINTING.includes(what) ? at : undefined); };
-  const horn = (kind: 'attack' | 'retreat', at: Vec): void => { sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); scene.call(at, kind); };
+  const horn = (kind: 'attack' | 'retreat' | 'cry', at: Vec): void => { if (kind === 'cry') { sounds.play('warCry'); return; } sounds.play(kind === 'attack' ? 'attackCall' : 'retreatCall'); scene.call(at, kind); };
   match = { session, aims, guide, seen: -1, counted: false, gaveUp: false, fall: null, day, charges: createCharges(), scene, hands, names, friends, hud: createHud(ui, session, scene.camera, hands, pictures!, names, () => screens.menu(), day ? { called: horn } : { speak, called: horn }), over: 0, fallen: false };
   last = clock.now(); go('match'); screens.aims(aims.list, !guide); if (guide) teach(match, guide); draw(0);
 }

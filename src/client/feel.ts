@@ -137,3 +137,8 @@ export function rallySeen(v: PlayerView): Vec {
   const { base } = v.me, x = v.size / 2 - base.x, y = v.size / 2 - base.y, d = Math.hypot(x, y), far = balance.formation.rally;
   return d ? { x: base.x + x / d * far, y: base.y + y / d * far } : { x: base.x + far, y: base.y };
 }
+
+/** The players whose war cry is having its effect, as far as this view tells. */
+export function cryers(v: PlayerView): Set<number> {
+  const all = new Set<number>(v.others.filter(o => o.crying).map(o => o.id)); if (v.me.cry.left > 0) all.add(v.me.id); return all;
+}

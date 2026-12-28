@@ -59,7 +59,7 @@ export function dress<M extends THREE.Material>(material: M, poses?: THREE.DataT
         ${poses ? BONES_VERTEX : ''}
         attribute float _team;
         #ifdef USE_INSTANCING
-          attribute vec2 aLook; // the player's number, and extra brightness
+          attribute vec2 aLook; // the player's number, and extra brightness; below zero, the golden light of a war cry
         #endif
         uniform vec3 uTeams[5]; uniform vec3 uTowns[5]; uniform float uTime; varying vec3 vTint; varying vec2 vGround;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -71,7 +71,7 @@ export function dress<M extends THREE.Material>(material: M, poses?: THREE.DataT
         vec4 onMap = vec4(transformed, 1.0); vTint = vec3(1.0);
         #ifdef USE_INSTANCING
           onMap = instanceMatrix * onMap;
-          vTint = mix(${poses ? 'vec3(1.0)' : 'uTowns[int(aLook.x + 0.5)]'}, uTeams[int(aLook.x + 0.5)], _team) * (1.0 + aLook.y);
+          vTint = mix(${poses ? 'vec3(1.0)' : 'uTowns[int(aLook.x + 0.5)]'}, uTeams[int(aLook.x + 0.5)], _team) * (aLook.y < 0.0 ? mix(vec3(1.0), vec3(3.2, 1.9, 0.55), -aLook.y) : vec3(1.0 + aLook.y));
         #endif
         vGround = (modelMatrix * onMap).xz;`);
     s.fragmentShader = s.fragmentShader

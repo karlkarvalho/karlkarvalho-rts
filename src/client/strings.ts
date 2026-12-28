@@ -25,7 +25,7 @@ export const T = {
   advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
   advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
   lastAge: 'Era dos Castelos', ageNeeds: (next: number, n: number): string => next === 1 ? 'Falta um Quartel' : `Requer ${n} feudais`, ageIn: (s: number): string => `${T.lack(s)} ${s} s`, lack: (n: number): string => n === 1 ? 'Falta' : 'Faltam',
-  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos', retreat: 'Recuar', cry: 'Grito', cryIn: (s: number): string => `Grito, ${s} s`,
+  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos', retreat: 'Recuar', cry: 'Grito', cryIn: (s: number): string => `Grito, ${s} s`, /** What the war cry gives, from shares such as 0.25. */ cryGains: (damage: number, speed: number): string[] => [`+${Math.round(damage * 100)}% dano`, `+${Math.round(speed * 100)}% velocidade`],
   close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
   deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',
   buildings: {

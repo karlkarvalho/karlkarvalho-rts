@@ -7,6 +7,7 @@ import { type EntityId, type GameEvent, type NodeKind, type Unit, UNIT_KINDS, ty
 import type { PlayerView } from '../../sim/vision';
 import { type Assets, PARTS } from '../assets';
 import { Batch } from './batch';
+import { cryers } from '../feel';
 import type { CameraRig } from './camera';
 import { rowAt } from './figure';
 import { CROWD } from './marks';
@@ -53,7 +54,7 @@ export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<Came
       const dt = Math.max(0, Math.min(0.2, seconds - lastTime)), stepped = now.tick !== lastTick, out: Drawn[] = [];
       lastTime = seconds; lastTick = now.tick;
       const before = new Map(prev.units.map(u => [u.id, u])), nodes = new Map(now.nodes.map(n => [n.id, n])), buildings = new Map(now.buildings.map(b => [b.id, b])), others = new Map(now.units.map(u => [u.id, u]));
-      copies = [];
+      copies = []; const cries = cryers(now);
       for (const u of now.units) {
         const old = before.get(u.id) ?? u, dx = u.pos.x - old.pos.x, dy = u.pos.y - old.pos.y, speed = Math.hypot(dx, dy) / TICK;
         const at = { x: old.pos.x + dx * alpha, y: old.pos.y + dy * alpha };
@@ -71,7 +72,9 @@ export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<Came
         if (clip !== b.clip) { b.clip = clip; b.since = clip === 'attack' ? b.swing : seconds; }
         if (moving) b.gait += dt * speed / WALK_AT[u.kind];
         if (!onScreen(at)) continue;
-        put(u.kind, u.owner, at, 0, b.face, clip, clip === 'walk' ? b.gait : clip === 'attack' ? seconds - b.swing : seconds - b.since, holds, Math.max(0, 1 - Math.abs(seconds - b.hurt) / FLASH) * 1.1);
+        // A blow's flash comes before the light of the war cry, which breathes slowly.
+        const flash = Math.max(0, 1 - Math.abs(seconds - b.hurt) / FLASH) * 1.1, fury = u.kind !== 'villager' && cries.has(u.owner) ? -0.75 - 0.25 * Math.sin(seconds * 7) : 0;
+        put(u.kind, u.owner, at, 0, b.face, clip, clip === 'walk' ? b.gait : clip === 'attack' ? seconds - b.swing : seconds - b.since, holds, flash || fury);
         out.push({ unit: u, at, height: a.heights[u.kind], moving, busy: u.kind === 'villager' && target && !moving ? { clip, at: target } : null });
       }
       for (const [id, b] of bodies) if (seconds - b.seen > 1) bodies.delete(id);

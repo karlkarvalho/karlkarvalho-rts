@@ -115,6 +115,10 @@ põe um sinal simples).
 - Quem vê as tropas vê o Grito: cada tropa desse jogador fica com um pequeno galão na sua cor [P]
   enquanto dura, para amigos e para inimigos que as tenham à vista, mesmo que só as vejam a meio. Sai também um
   acontecimento, para o som e o efeito do projeto 2. O tempo de recarga dos outros não se vê.
+- **Som, luz e legenda [D, 2026-12-28]:** o exército grita no próprio toque, sem esperar pelo servidor;
+  o grito de outro ouve-se de onde está. Enquanto dura, as tropas ganham um brilho dourado, brasas e uma
+  luz no chão, e ao começar sai de cada uma um anel. O botão mostra, em pequeno, uma espada com "+25%"
+  (dano) e umas setas com "+20%" (velocidade), lidos dos números do jogo.
 - Aviso ao tocar: "Grito de guerra!".
 
 Para que serve, dito ao jogador numa frase (guia do jogo): "O Grito dá 8 segundos de força e

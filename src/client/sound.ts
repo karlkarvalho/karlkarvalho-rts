@@ -21,12 +21,12 @@ export const nearness = (at: Vec, ear: Vec): number => Math.max(0, 1 - Math.hypo
 const VOICES = 7, WINDOW = 0.12; // sounds that may start in so many seconds
 const LOUD = 0.5;
 const HORN = 4; // the recorded horn next to the one made in code
-const UNCOUNTED = new Set<Sound>(['attackCall', 'retreatCall', 'alarm', 'shout']); // what the player must hear, however loud the battle
+const UNCOUNTED = new Set<Sound>(['attackCall', 'retreatCall', 'alarm', 'shout', 'warCry']); // what the player must hear, however loud the battle
 /** The note `midi` for `horn`, which plays it on the recording. */
 const called = (midi: number): number => 440 * 2 ** ((midi - 57) / 12);
 
 /** One sound's name. */
-export type Sound = 'tap' | 'order' | 'hit' | 'bow' | 'thunk' | 'launch' | 'boulder' | 'ram' | 'grunt' | 'death' | 'cry' | 'neigh' | 'wreck' | 'shout' | 'hoof' | 'step' | 'creak' | 'fire' | 'attackCall' | 'retreatCall' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
+export type Sound = 'tap' | 'order' | 'hit' | 'bow' | 'thunk' | 'launch' | 'boulder' | 'ram' | 'grunt' | 'death' | 'cry' | 'neigh' | 'wreck' | 'shout' | 'hoof' | 'step' | 'creak' | 'fire' | 'attackCall' | 'retreatCall' | 'warCry' | 'built' | 'collapse' | 'alarm' | 'age' | 'relic' | 'victory' | 'defeat' | 'refused' | 'chop' | 'pick' | 'hammer' | 'bird' | 'message';
 /** The game's sounds. */
 export interface Sounds {
   readonly on: boolean;
@@ -98,6 +98,11 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
     // The drum under the attack has nothing made in code to stand for it.
     attackCall: (t, v) => { call('attack', t, v); const { beats, gap, volume } = feel.calls.drum; for (let i = 0; i < beats; i++) recordings.play('drum', t + i * gap, volume * v, out); },
     retreatCall: (t, v) => { call('retreat', t, v); },
+    // The whole army: the same shout over itself, deeper and higher, a moment apart.
+    warCry: (t, v) => {
+      const { more, drum } = feel.war_cry; real('shout', t, v); for (const m of more) real('shout', t + m.after, v * m.volume, m.rate);
+      for (let i = 0; i < drum.beats; i++) recordings.play('drum', t + i * drum.gap, drum.volume * v, out);
+    },
     death: (t, v) => { if (real('thud', t, v * 0.35, 0.85)) { real('fall', t + 0.12, v * 0.35, 0.9); return; } tone(t, 190, 90, 0.22, 0.2 * v, 'triangle'); noise(t + 0.08, 400, 160, 0.16, 0.25 * v); },
     built: (t, v) => { if (real('hammer', t, v * 0.7)) { real('hammer', t + 0.16, v * 0.7); real('bell', t + 0.34, v * 0.3); return; } for (const k of [0, 0.13]) noise(t + k, 1100, 700, 0.06, 0.4 * v, 4); tone(t + 0.26, 784, 784, 0.28, 0.16 * v, 'triangle'); },
     collapse: (t, v) => { if (real('creak', t, v * 0.7, 0.8)) for (const [k, name] of (['planks', 'thud', 'planks', 'pick', 'planks', 'planks'] as const).entries()) real(name, t + 0.12 + k * 0.13, v * (1 - k * 0.1), 0.72); noise(t, 700, 90, 1.1, 0.75 * v, 0.6, 'lowpass'); tone(t, 95, 35, 0.8, 0.5 * v); },
@@ -179,7 +184,7 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
       if (v.tick < heard) encounter = createEncounter(); // or the last one's calm would hush the first cry of this one
       heard = v.tick;
       // Before the blows, so that they leave it a voice.
-      if (ctx && encounter(ctx.currentTime, events, v)) this.play('shout', feel.encounter.volume);
+      if (ctx && encounter(ctx.currentTime, events, v) && ctx.currentTime - (lastOf.get('warCry') ?? -Infinity) >= feel.war_cry.hush) this.play('shout', feel.encounter.volume);
       for (const e of events) if (e.t === 'hit' || e.t === 'shot' || e.t === 'collapse') heat = Math.min(1, heat + (e.t === 'collapse' ? 0.2 : 0.022) * Math.max(0.25, 1 - Math.hypot(e.at.x - ear.x, e.at.y - ear.y) / HEAR / 1.5));
       for (const e of events) {
         const near = nearness(e.at, ear);
@@ -196,6 +201,7 @@ export function createSounds(make: () => AudioContext = audioContext, record: ty
           this.play(voice, near);
         }
         else if (e.t === 'collapse') this.play('collapse', Math.max(near, e.player === me ? 0.5 : 0)); else if (e.t === 'built') { if (e.player === me) this.play('built', Math.max(0.35, near)); }
+        else if (e.t === 'cry') { if (e.player !== me) this.play('warCry', near); } // our own was heard at the touch
         else if (e.t === 'age') this.play('age', e.player === me ? 1 : 0.4); else if (e.t === 'relic' || e.t === 'fortune' || e.t === 'prize') this.play('relic', e.t === 'prize' && e.player !== me ? 0.5 : 1);
       }
     },

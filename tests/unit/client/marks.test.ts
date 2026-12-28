@@ -12,13 +12,19 @@ const HEALING = '#7dff6a';
 /** The marks of one match as player 0 sees it; `draw` gives the colours painted over each unit's place. */
 function marksOf(s: GameState) {
   const root = new THREE.Group(), marks = createMarks(root), camera = new THREE.PerspectiveCamera(); camera.updateMatrixWorld();
-  return (seconds: number, shown: (u: Unit) => boolean = () => true): ((at: Vec) => string[]) => {
+  const look = (seconds: number, shown: (u: Unit) => boolean = () => true): ((at: Vec) => string[]) => {
     s.tick = Math.round(seconds * 10); const v = viewFor(s, 0);
     marks.draw(v, v.units.filter(shown).map(unit => ({ unit, at: unit.pos, height: 1, moving: false, busy: null })), new Set(), camera, seconds, () => true);
     const painted: { css: string; x: number; z: number }[] = [], m = new THREE.Matrix4(), c = new THREE.Color();
     root.traverse(o => { if (o instanceof THREE.InstancedMesh && o.renderOrder >= 10) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); o.getColorAt(i, c); painted.push({ css: `#${c.getHexString()}`, x: m.elements[12], z: m.elements[14] }); } });
     return at => painted.filter(p => Math.hypot(p.x - at.x, p.z - at.y) < 1).map(p => p.css);
   };
+  /** How many of the marks called `name` lie under a place, as last drawn. */
+  const under = (name: string, at: Vec): number => {
+    const o = root.getObjectByName(name) as THREE.InstancedMesh, m = new THREE.Matrix4(); let n = 0;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); if (Math.hypot(m.elements[12] - at.x, m.elements[14] - at.y) < 0.1) n++; } return n;
+  };
+  return Object.assign(look, { under });
 }
 
 describe('the sign of healing', () => {
@@ -51,6 +57,17 @@ describe('the sign of the war cry', () => {
     const seen = look(1); // the very first look, with both cries under way
     expect(seen(mine.pos)).toContain(PLAYER_COLORS[0]); expect(seen(foe.pos)).toContain(PLAYER_COLORS[1]);
     expect(seen(worker.pos)).toEqual([]); expect(seen(quiet.pos)).toEqual([]);
+  });
+  it('lights the ground under each of those soldiers while it lasts, and a wave leaves them as it begins', () => {
+    const s = arena(), at = (x: number): Vec => ({ x, y: 10 }), look = marksOf(s);
+    const [mine, worker, foe] = [addUnit(s, 0, 'spearman', at(10)), addUnit(s, 0, 'villager', at(14)), addUnit(s, 1, 'archer', at(18))];
+    look(1); expect(look.under('fury', mine.pos)).toBe(0);
+    s.players[0].cry = { left: 8, ready: 60 }; look(2);
+    expect(look.under('fury', mine.pos)).toBe(1); expect(look.under('wave', mine.pos)).toBe(1);
+    for (const u of [worker, foe]) for (const n of ['fury', 'wave']) expect(look.under(n, u.pos)).toBe(0);
+    s.players[0].cry = { left: 5, ready: 57 }; look(5); expect(look.under('fury', mine.pos)).toBe(1); expect(look.under('wave', mine.pos)).toBe(0);
+    s.players[0].cry = { left: 0, ready: 52 }; look(10); expect(look.under('fury', mine.pos)).toBe(0);
+    s.players[0].cry = { left: 8, ready: 60 }; look(62); expect(look.under('wave', mine.pos)).toBe(1); // and again with the next
   });
   it('ends with the cry, though it still recharges', () => {
     const s = arena(), u = addUnit(s, 0, 'spearman', { x: 10, y: 10 }), look = marksOf(s); s.players[0].cry = { left: 0, ready: 52 };

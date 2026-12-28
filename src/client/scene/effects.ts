@@ -7,7 +7,7 @@ import { MOUNTED } from '../assets';
 import { balance } from '../../sim/balance';
 import type { BuildingKind, GameEvent, UnitKind, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
-import { dustLeft, marchers } from '../feel';
+import { cryers, dustLeft, marchers } from '../feel';
 import type { Assets } from '../assets';
 import { Batch } from './batch';
 import { center } from './buildings';
@@ -49,6 +49,7 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
   const ruins = new Batch(parent, a.prop('building_destroyed'), material, { shadow: true });
   const bits: Bit[] = [], shots: Shot[] = [], rings: { at: Vec; born: number; css: string; size: number; life: number }[] = [], fallen: { at: Vec; size: number; born: number }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), ahead = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
+  let cried = new Set<number>(); // whose war cry was under way a picture ago
   let now = 0, last = 0, marching = 0; // specks of march dust alive
   const toCamera = new THREE.Vector3().setFromMatrixColumn(cam.camera.matrixWorld, 2); // it never turns
   /** The nearer to the middle of the screen, the harder the ground shakes. */
@@ -106,6 +107,13 @@ export function createEffects(parent: THREE.Object3D, a: Assets, material: THREE
         burst(at, n * 0.55, 1, SOOT, { wide: n * 0.25, speed: 0.3, rise: 1.5, size: 0.2, life: 1.8, fall: -0.3, grow: 1.4 });
         if (share < EMBER) burst(at, n * 0.4, 3, FIRE, { wide: n * 0.35, speed: 0.2, rise: 1.5, size: 0.17, life: 0.6, fall: -1 });
       }
+
+      // Embers fly from whoever has the war cry: a handful as it begins, then a few at a time. They leave the blows their room.
+      const cries = cryers(v), { up: from, most, first, speck: ember } = feel.war_cry.embers;
+      if (cries.size) for (const u of units) if (u.unit.kind !== 'villager' && cries.has(u.unit.owner) && bits.length < most) {
+        if (!cried.has(u.unit.owner)) burst(u.at, from, first, FIRE, ember); else if (beat && dt > 0 && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, from, 1, FIRE, ember);
+      }
+      cried = cries;
 
       // Hooves and wheels raise dust.
       if (beat && dt > 0) for (const u of units) if ((MOUNTED.has(u.unit.kind) || u.unit.kind === 'ram' || u.unit.kind === 'catapult') && u.moving && u.unit.id % 2 === Math.floor(now * 4) % 2) burst(u.at, 0.08, 2, DUST, { wide: 0.3, speed: 0.5, size: 0.11, life: 0.8, fall: 0.3, grow: 1.4 });
