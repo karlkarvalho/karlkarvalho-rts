@@ -92,7 +92,7 @@ describe('the sounds of a battle', () => {
     expect(rider.names()).toEqual(['thud', 'fall', 'cry', 'neigh']);
     const engine = listening();
     engine.sounds.hear([event('death', 'catapult')], 0, ear, nobody);
-    expect(engine.names()).toEqual(['wreck']);
+    expect(engine.names()).toEqual(['planks', 'thud']);
   });
 
   it('keep voices for what is near, and not too many of them', () => {
@@ -105,6 +105,15 @@ describe('the sounds of a battle', () => {
     for (let i = 0; i < 8; i++) { near.ctx.currentTime = i * 0.2; near.sounds.hear([event('hit', 'spearman')], 0, ear, nobody); }
     expect(near.names().filter(n => n === 'hit')).toHaveLength(8);
     expect(near.asked.filter(a => a.name === 'grunt').map(a => a.t)).toEqual([0, expect.closeTo(0.8)]);
+  });
+
+  it('keep a villager quiet as it fights, and leave the next grunt to a soldier', () => {
+    const heard = listening();
+    heard.sounds.hear([event('hit', 'villager')], 0, ear, nobody);
+    expect(heard.names()).toEqual(['hit']);
+    heard.ctx.currentTime = 1;
+    heard.sounds.hear([event('hit', 'spearman')], 0, ear, nobody);
+    expect(heard.names()).toContain('grunt');
   });
 
   it('make nothing before the first touch or when turned off', () => {
@@ -142,6 +151,21 @@ describe('the sounds of a battle', () => {
     const n = log.starts.length;
     sounds.play('pick');
     expect(log.starts.length).toBeGreaterThan(n);
+  });
+
+  it('let the war cry through when every voice is taken', () => {
+    const heard = listening();
+    for (const s of ['tap', 'order', 'hit', 'bow', 'ram', 'chop', 'pick', 'shout'] as const) heard.sounds.play(s);
+    expect(heard.names()).toContain('shout');
+  });
+
+  it('give no voice, nor any wait, to a sound that made none', () => {
+    const asked: string[] = [];
+    const recordings: Recordings = { play: name => { asked.push(name); return name !== 'neigh'; } };
+    const { sounds } = woken(() => recordings);
+    for (const s of ['tap', 'order', 'hit', 'bow', 'ram', 'chop', 'neigh', 'neigh', 'pick'] as const) sounds.play(s);
+    expect(asked.filter(n => n === 'neigh')).toHaveLength(2);
+    expect(asked).toContain('pick');
   });
 
   it('count a sound still to come when it starts, not when it is asked for', () => {
@@ -191,6 +215,23 @@ describe('an army on the move', () => {
 
   it('is not heard once the match is decided and everyone is frozen mid step', () => {
     expect(watch(walking('knight', 3), [], { winners: [0] }).of('hoof')).toEqual([]);
+  });
+
+  it('is not heard when the match stops advancing, as with a lost connection', () => {
+    const heard = watch(walking('knight', 3)), last = Math.floor(119 / 60 / TICK);
+    const frozen = view(last, [1, 2, 3].map(id => unit(id, 'knight', ear.x + last * TICK)));
+    const frames = (from: number, to: number) => { for (let frame = from; frame < to; frame++) { heard.ctx.currentTime = frame / 60; heard.sounds.live(frozen, ear, 1 / 60); } };
+    frames(120, 180);
+    const n = heard.of('hoof').length;
+    frames(180, 300);
+    expect(heard.of('hoof').length).toBe(n);
+  });
+
+  it('does not take the places of the last match for movement in a new one', () => {
+    const heard = listening(), at = (tick: number, x: number) => view(tick, [unit(1, 'knight', x)]);
+    heard.sounds.live(at(900, ear.x - 3), ear, 1 / 60);
+    heard.sounds.live(at(0, ear.x), ear, 1 / 60);
+    expect(heard.names()).not.toContain('hoof');
   });
 
   it('comes back with no burst after the page was away', () => {

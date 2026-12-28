@@ -3,7 +3,8 @@
 // sound begins. What goes in is data/sound_catalog.json. There, a file is its name, or
 //   { "file": name, "from"?: seconds, "mix"?: name, "mixAt"?: seconds }
 // 'from' cuts into a longer recording at exactly that point; 'mix' lays a second recording over
-// the first, 'mixAt' seconds after the start of the cut.
+// the first, 'mixAt' seconds after the start of the cut when 'from' is given, otherwise after the
+// start of the file (leading silence is trimmed after mixing).
 //   node tools/asset-pipeline/build-sounds.mjs
 // Needs a Mac (afconvert) and Chrome. Fails when the result passes 1 MB.
 import { execFileSync } from 'node:child_process';

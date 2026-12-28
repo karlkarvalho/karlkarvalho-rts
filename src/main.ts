@@ -13,7 +13,7 @@ import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
 import { drawCard } from './client/sharecard';
 import { summary } from './client/summary';
-import { createSounds, HEAR } from './client/sound';
+import { createSounds, nearness } from './client/sound';
 import { createCharges } from './client/feel';
 import { createBuzz } from './client/buzz';
 import { createLink } from './client/link';
@@ -302,7 +302,7 @@ function draw(dt: number): void {
   if (v.tick !== match.seen) {
     match.seen = v.tick; if (v.tick - noted >= BEAT || v.tick < noted) note();
     // Once a step, as a ride is judged step by step.
-    for (const at of match.charges(v.tick * TICK, v, events)) { scene.charge(at); sounds.play('neigh', Math.max(0, 1 - Math.hypot(at.x - scene.camera.center.x, at.y - scene.camera.center.y) / HEAR)); }
+    for (const at of match.charges(v.tick * TICK, v, events)) { scene.charge(at); sounds.play('neigh', nearness(at, scene.camera.center)); }
     for (const a of match.aims.look(v)) if (!match.guide) { hud.toast(T.met(T.challenge[a.id](a.goal, a.by ?? 0))); sounds.play('message'); }
     if (match.guide && (match.guide.look(v) || !screens.newcomer || v.result)) { if (v.result) { match.guide = null; hud.hint(null); screens.lesson(null); } else { if (match.guide.now) sounds.play('built', 0.5); teach(match, match.guide); } }
   }
