@@ -31,6 +31,8 @@ segundos, sem contas nem instruções.
 ### Fora desta versão [P]
 Contas, classificações, loja, conversa livre, barcos, muralhas, monges, Maravilha, modo sem internet, matchmaking para 4.
 
+As classificações entraram depois: ver o [desenho da classificação e ligas](2026-12-27-classificacao-ligas-design.md). As contas continuam de fora.
+
 ### O que seria falhar, mesmo funcionando
 - Precisar de registo, tutorial obrigatório ou explicação para começar.
 - Obrigar a gerir aldeões um a um num ecrã pequeno.
@@ -60,6 +62,8 @@ mas nunca a meio de voltar a uma partida ou sala. Sem alcunha, o início mostra 
 ([desenho novo](2026-12-27-populacao-chat-convites-design.md), 3.3).
 
 ### Jogar [D]
+Com ligação, a partida corre sempre no servidor, conta para a liga, e a espera, o adversário e a desforra são os do [desenho da classificação e ligas](2026-12-27-classificacao-ligas-design.md) (secção 6). Os passos abaixo são os da primeira versão: valem onde esse desenho não diz outra coisa.
+
 1. Entra na fila de 1 contra 1 e vê uma contagem de até 15 segundos, com "Cancelar".
 2. Aparece um oponente: a partida começa logo.
 3. Aos 15 segundos sem oponente: entra um bot. Aparece com um nome de jogador, diferente
@@ -366,6 +370,8 @@ Aliados partilham visão, não se ferem e não partilham recursos.
 Um servidor sempre ligado, numa região europeia, entregue como contentor para poder mudar de
 fornecedor. O fornecedor e o custo escolhem-se com o dono antes de publicar. Até lá corre no
 computador e testa-se com telemóveis na mesma rede.
+
+A classificação trouxe uma base de dados e mudou quando o servidor fica ligado, e o que isso custa: ver o [desenho da classificação e ligas](2026-12-27-classificacao-ligas-design.md) (secção 7).
 
 ## 9. Ordem de construção
 

@@ -9,6 +9,27 @@ Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, q
 modelos; 3. profundidade estratégica; 4. classificação e ligas (este). Os projetos 2 e 3 correm em
 paralelo: este não toca em `src/sim/`, `src/bot/` nem em `data/game_balance.json`.
 
+## Emendado depois de construído
+
+O que ficou diferente do que aqui se desenhou. O texto abaixo já está corrigido onde dizia outra coisa.
+
+- **O lugar** do jogador vem só na tabela: a mensagem do fim da partida não o traz.
+- **Encontrar uma pessoa:** não há janela de 150 pontos. Duas pessoas à procura encontram-se quando
+  acaba a espera de qualquer das duas, se a outra já esperou pelo menos 5 segundos; entre várias,
+  ganha a mais próxima em pontos, seja qual for a diferença.
+- **O computador também "carrega":** demora um tempo ao acaso entre 1,5 e 6 segundos a ter a partida
+  no ecrã, e até lá ela não anda.
+- **Adversário por classificar:** mostra-se com a liga dos pontos que tem. Só o próprio jogador vê
+  "Por classificar".
+- **Desforra:** os lados do mapa são sorteados de novo, também entre duas pessoas.
+- **Cancelar** no instante em que a partida começa leva o jogador para essa partida.
+- **Sem ligação:** a página só joga no telemóvel depois de 4 segundos sem ligação ao servidor. Um
+  servidor lento a acordar ainda dá uma partida que conta.
+- **O servidor fica acordado** alguns minutos depois de sair o último jogador (`--no-cpu-throttling`
+  em `deploy.sh`), para as partidas abandonadas contarem como derrota. Esse tempo é pago.
+
+Os limites que se ficaram a conhecer estão na secção 9.
+
 ## 1. Intenção
 
 Dar aos jogadores uma razão para voltar e competir: uma liga que sobe e desce com os resultados e
@@ -76,7 +97,8 @@ Ao lado do botão do perfil, um botão com o emblema da liga e os pontos (ou "Po
 Abre a tabela. Pelo menos 44 px, fora das zonas seguras.
 
 ### Procura e encontro
-Como hoje. Quando aparece o adversário, mostra-se o emblema dele junto do nome e da civilização.
+Como hoje. Quando aparece o adversário, mostra-se o emblema dele junto do nome e da civilização; um
+adversário ainda por classificar mostra o da liga dos pontos que tem.
 
 ### Fim da partida
 Uma linha nova por cima das figuras:
@@ -174,26 +196,32 @@ Passa a ser o servidor a decidir tudo [P]:
 1. O telemóvel pede uma partida e mostra a procura, como hoje.
 2. O servidor sorteia para esse jogador um tempo de espera (entre 5 e 11 segundos, os valores de
    hoje em `data/opponents.json`).
-3. Se nesse tempo houver outra pessoa à procura, juntam-se: primeiro só com pontos próximos (até
-   150 de diferença), e a diferença aceite cresce até não haver limite no fim da espera. **Nenhuma
-   partida começa antes de os dois terem esperado 5 segundos**: um encontro imediato diria que é
-   uma pessoa. Se o tempo de quem já esperava acabar antes de o recém-chegado cumprir os 5
-   segundos, o servidor estica-o até lá, desde que não passe dos 11; se passasse, segue para o
-   ponto 4. A primeira partida de sempre de um jogador nunca é contra uma pessoa; as restantes de
-   classificação podem ser.
+3. Duas pessoas à procura juntam-se quando acaba a espera de qualquer das duas, se a outra já esperou
+   pelo menos 5 segundos; entre várias, a mais próxima em pontos, sem limite de diferença.
+   **Nenhuma partida começa antes de os dois terem esperado 5 segundos**: um encontro imediato diria
+   que é uma pessoa. Se o tempo de quem já esperava acabar antes de o recém-chegado cumprir os 5
+   segundos, o servidor estica-o até um momento ao acaso depois disso, desde que não passe dos 11; se
+   passasse, segue para o ponto 4. A primeira partida de sempre de um jogador nunca é contra uma
+   pessoa; as restantes de classificação podem ser.
 4. Acabado o tempo sem ninguém, o servidor escolhe um do elenco: ao acaso entre os 5 de pontos mais
    próximos que o jogador não tenha encontrado nas últimas 10 partidas. Um jogador por classificar
    recebe adversários de força crescente (0 na primeira partida, depois à volta dos seus pontos).
 5. A partida começa com a mesma mensagem (`go`) nos dois casos, e corre no servidor nos dois
-   casos, com as mesmas regras de ligação perdida.
+   casos, com as mesmas regras de ligação perdida. Só anda quando os dois a têm no ecrã: um do
+   elenco demora para isso um tempo ao acaso entre 1,5 e 6 segundos.
+
+"Cancelar" no instante em que a partida começa já não a desfaz: o jogador entra nela. O servidor tem
+a última palavra, e de outro modo contava uma derrota numa partida que o jogador nunca viu.
 
 A **desforra** contra um do elenco passa a ser representada pelo servidor (uns pedem, uns demoram,
 uns saem: os números de `data/progress.json`, `rematch`), com as mesmas mensagens `wants` e `alone`
-que uma pessoa provoca.
+que uma pessoa provoca. Na desforra os lados do mapa são sorteados de novo, contra o elenco como
+entre duas pessoas.
 
 **Sem ligação nenhuma ao servidor:** o "Jogar" faz o que faz hoje, uma partida no telemóvel, com
 nome sorteado no telemóvel e sem emblema; a liga não mexe e o ecrã final di-lo (secção 3). O
-telemóvel nunca inventa pontos nem ligas.
+telemóvel nunca inventa pontos nem ligas. A página só passa a isto depois de 4 segundos sem ligação:
+um servidor lento a acordar ainda dá uma partida que conta.
 
 **Servidor cheio:** não há partida. O jogador vê a mensagem que já existe ("Há demasiada gente a
 jogar agora. Tenta daqui a pouco.").
@@ -233,18 +261,25 @@ a servir as partidas sem ligação.
   usa-se essa com uma coleção própria.
 - **Servidor:** hoje uma partida contra o computador não custa nada; passa a manter o servidor
   ligado. O gratuito do Cloud Run cobre cerca de 50 horas por mês de servidor ligado; acima disso,
-  perto de 9 cêntimos de dólar por hora, haja uma partida ou trinta. Valores da tabela da Google, a
+  perto de 9 cêntimos de dólar por hora, haja uma partida ou trinta. Fica ainda acordado alguns
+  minutos depois de sair o último jogador (`--no-cpu-throttling` em `deploy.sh`), para as partidas
+  abandonadas contarem como derrota, e esse tempo também é pago. Valores da tabela da Google, a
   confirmar antes de publicar.
-- **Lotação:** hoje o servidor aceita 12 partidas ao mesmo tempo (`data/online.json`). Com todas
-  as partidas do "Jogar" lá, é pouco. Mede-se quanto custa um passo de partida com o computador a
-  jogar e sobe-se o limite para o que um processador aguenta com folga (alvo: 40 [P]).
+- **Lotação:** o servidor aceita **12 partidas** ao mesmo tempo (`data/online.json`); o alvo de 40 não
+  foi alcançado. Medido num Apple M1 Pro, com outras coisas a correr: 40 partidas de uma pessoa contra
+  o computador mais forte custam em média 15 a 17 ms por passo (um passo são 100 ms), mas o pior
+  passo foi de 121 a 175 ms, acima dos 100 aceites; com 32 ficou entre 49 e 97 ms; com 12, 4 ms em
+  média e 24 a 82 ms no pior. O que fixa o 12 é a regra que já havia: todos os lugares ocupados por
+  partidas de 4 têm de caber num processador com metade da velocidade deste (uma dessas partidas custa
+  cerca de 3,9 ms por passo, e 13 já não cabem). As salas de amigos e o "Jogar" dividem o mesmo
+  limite; separá-los, ou rever essa regra, é uma decisão por tomar.
 
 ## 8. Regras de construção
 
 - **Mensagens:** `PROTOCOL` sobe para 8. Novidades: a resposta ao `hi` traz a liga do jogador; o
   `go` traz a liga de cada um; no fim de uma partida que conta, uma mensagem com os pontos antes e
-  depois, a liga, o lugar e a razão quando não mexeram; pedir e receber a tabela; sair da
-  classificação. Os projetos 2 e 3 podem também subir `PROTOCOL`: ao juntar os ramos fica o número
+  depois, a liga e a razão quando não mexeram; pedir e receber a tabela (só ela traz o lugar); sair
+  da classificação. Os projetos 2 e 3 podem também subir `PROTOCOL`: ao juntar os ramos fica o número
   seguinte ao maior.
 - **O servidor nunca acredita no telemóvel:** pontos, liga, lugar, adversário e resultado nascem
   todos no servidor. O telemóvel só pede.
@@ -269,6 +304,13 @@ a servir as partidas sem ligação.
   elenco pode encolher sem mudar mais nada.
 - **Publicar uma versão nova** termina as partidas a decorrer, como hoje; essas não contam.
 - **Sem ligação joga-se, mas não se sobe.**
+- **Ao longo de muitas partidas**, os tempos de procura e o que o adversário faz com a desforra podem
+  dar uma pista estatística de que é o computador. Nenhuma partida sozinha o diz.
+- **O computador nunca desiste.** Um adversário que perde a vila toda de uma vez e desiste é uma
+  pessoa. Mudá-lo é mexer no bot, fora deste projeto.
+- **Quem sai da classificação** pode continuar a ser visto pelos outros na tabela até um minuto.
+- **Firestore e Cloud Run** só foram testados contra uma imitação local: na primeira publicação há
+  que confirmar que os registos se gravam, que a tabela aparece e que uma partida abandonada conta.
 
 ## 10. Fica a quem constrói
 
