@@ -131,12 +131,26 @@ test('nothing on the screens or in the match says bot', async ({ page }) => {
 
 test('the first match is guided, one thing at a time, and only the first', async ({ page }) => {
   await open(page); await play(page); const tip = page.locator('.tip');
-  await expect(tip).toContainText('Passo 1 de 7'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'villager'); await page.screenshot({ path: 'production/qa/evidence/30-guia.png' });
+  await expect(tip).toContainText('Passo 1 de 8'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'villager'); await page.screenshot({ path: 'production/qa/evidence/30-guia.png' });
   await button(page, 'Aldeões').click(); await page.locator('.card[data-kind=villager]').click(); await step(page, 2);
-  await expect(tip).toContainText('Passo 2 de 7'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'house');
+  await expect(tip).toContainText('Passo 2 de 8'); await expect(page.locator('.hud')).toHaveAttribute('data-hint', 'house');
   await button(page, 'Fechar').click(); await button(page, 'Saltar a explicação').click(); await step(page, 2); await expect(tip).toBeHidden(); await expect(page.locator('.hud')).not.toHaveAttribute('data-hint', /./);
   await page.reload(); await back(page); await expect(tip).toBeHidden(); await giveUp(page); await button(page, 'Outro adversário').click(); await meet(page); await expect(tip).toBeHidden(); await expect(page.locator('.aims li')).toHaveCount(3); await page.screenshot({ path: 'production/qa/evidence/31-desafios.png' });
   await step(page, 100); await expect(page.locator('.aims')).toBeHidden(); await button(page, 'Menu').click(); await expect(page.locator('dialog .aim-list li')).toHaveCount(3);
+});
+
+test('a page opened anew in the middle of a cry shows its countdown from the first picture', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tres-eras.dicas', 'vistas'));
+  await open(page); await play(page); const cry = page.locator('.cry'), words = cry.locator('span:not(.icon)');
+  await button(page, 'Construir').click(); await page.locator('.card[data-kind=barracks]').click(); await step(page, 1); await button(page, 'Construir aqui').click();
+  const army = (): Promise<number> => page.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.filter(u => u.owner === v.me.id && u.kind !== 'villager').length; });
+  const ready = (): Promise<boolean> => page.evaluate(() => { const v = window.game!.state as PlayerView; return v.buildings.some(b => b.owner === v.me.id && b.kind === 'barracks' && b.progress >= 1); });
+  for (let i = 0; i < 60 && !await ready(); i++) await step(page, 20);
+  await button(page, 'Treinar').click(); await page.locator('.card[data-kind=spearman]').click(); await button(page, 'Fechar').click();
+  for (let i = 0; i < 20 && !await army(); i++) await step(page, 20);
+  await cry.click(); await step(page, 30); await expect(words).toHaveText('57');
+  await page.reload(); await back(page); // before any step
+  await expect(cry).toHaveClass(/\bwaiting\b/); await expect(words).toHaveText('57'); expect(await page.evaluate(() => (window.game!.state as PlayerView).me.cry.left)).toBeCloseTo(5);
 });
 
 const giveUp = async (page: Page): Promise<void> => { await button(page, 'Menu').click(); await button(page, 'Desistir').click(); await button(page, 'Desistir').click(); await step(page, 40); };

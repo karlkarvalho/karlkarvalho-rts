@@ -7,6 +7,7 @@ import { slotsFor, spotOf } from './formation';
 import { isBlocked } from './map';
 import { clear, inSight, moveToward } from './movement';
 import type { Building, EntityId, GameState, March, MarchEnd, Unit, Vec } from './types';
+import { crying } from './warcry';
 
 const ARRIVE = 0.35;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -122,7 +123,8 @@ function advance(s: GameState, m: March, us: Unit[]): void {
   }
   if (ready(s, m, us) >= balance.formation.keepReady - 1e-9) m.clock = 0;
   else if (!waited(m)) { m.clock += TICK; return; }
-  const from = { ...m.guide }, speed = Math.min(...us.map(u => balance.units[u.kind].speed)) * balance.formation.pace;
+  const cry = crying(s.players[m.owner]) ? 1 + balance.warCry.speed : 1;
+  const from = { ...m.guide }, speed = Math.min(...us.map(u => balance.units[u.kind].speed)) * balance.formation.pace * cry;
   if (moveToward(s, { pos: m.guide, speed }, m.goal, ARRIVE)) { m.arrived = true; m.clock = 0; return; }
   turn(m, { x: m.guide.x - from.x, y: m.guide.y - from.y });
 }

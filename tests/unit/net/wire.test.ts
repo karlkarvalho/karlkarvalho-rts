@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { botOrders, newBot, PLANS } from '../../../src/bot/bot';
 import { createPacker, unpack } from '../../../src/net/wire';
 import { TICK } from '../../../src/sim/balance';
+import { applyCommand } from '../../../src/sim/commands';
 import { addBuilding, addUnit } from '../../../src/sim/map';
 import { startGame, step } from '../../../src/sim/step';
 import type { GameState } from '../../../src/sim/types';
+import { stepWarCry } from '../../../src/sim/warcry';
 import { type PlayerView, updateVision, viewFor } from '../../../src/sim/vision';
 import { arena } from '../sim/helpers';
 
@@ -69,6 +71,33 @@ describe('what a player is sent', () => {
     const s = arena(); s.players[0].visible.fill(0); addUnit(s, 0, 'villager', { x: 10, y: 10 }); for (const id of [900, 901]) s.nodes.set(id, { id, kind: 'mine', at: { x: 50, y: id - 850 }, left: 800 });
     updateVision(s); const packer = createPacker(); packer.pack(viewFor(s, 0)); s.nodes.get(900)!.left = 100; s.nodes.delete(901); packer.reset();
     expect(unpack(null, over(packer.pack(viewFor(s, 0)))).nodes.map(n => n.left)).toEqual([800, 800]);
+  });
+
+  /** Two players with a soldier each in sight of one another. */
+  const facing = (): GameState => { const s = arena(); addUnit(s, 0, 'spearman', { x: 10, y: 10 }); addUnit(s, 1, 'spearman', { x: 14, y: 10 }); updateVision(s); return s; };
+  const cry = (s: GameState): void => { for (const p of [0, 1]) expect(applyCommand(s, p, { t: 'warCry' })).toBeNull(); };
+
+  it('carries a player\'s own countdowns and the others\' cries', () => {
+    const during = facing(); cry(during);
+    const first = unpack(null, over(createPacker().pack(viewFor(during, 0))));
+    expect(first.me.cry).toEqual(viewFor(during, 0).me.cry); expect(first.me.cry.left).toBeGreaterThan(0);
+    expect(first.others.map(o => o.crying)).toEqual([true]);
+
+    const s = facing(), packer = createPacker(); let got = unpack(null, over(packer.pack(viewFor(s, 0))));
+    const next = (): void => { got = unpack(got, over(packer.pack(viewFor(s, 0)))); expect(got.me.cry).toEqual(viewFor(s, 0).me.cry); };
+    expect(got.others.map(o => o.crying)).toEqual([false]);
+    cry(s); next(); expect(got.me.cry.left).toBeGreaterThan(0); expect(got.others.map(o => o.crying)).toEqual([true]);
+    const left = got.me.cry.left; stepWarCry(s); next(); expect(got.me.cry.left).toBeLessThan(left);
+    while (s.players[0].cry.left > 0) stepWarCry(s);
+    next(); expect(got.me.cry.left).toBe(0); expect(got.me.cry.ready).toBeGreaterThan(0); expect(got.others.map(o => o.crying)).toEqual([false]);
+  });
+
+  it('a view packed afresh in the middle of a cry has it', () => {
+    const s = facing(), packer = createPacker(); cry(s); stepWarCry(s);
+    packer.pack(viewFor(s, 0)); packer.reset(); // nothing has moved on since: all of it must be told again all the same
+    const got = unpack(null, over(packer.pack(viewFor(s, 0))));
+    expect(got.me.cry).toEqual(viewFor(s, 0).me.cry); expect(got.me.cry.left).toBeGreaterThan(0);
+    expect(got.others.map(o => o.crying)).toEqual([true]);
   });
 
   it('starts from nothing for whoever comes back', () => {

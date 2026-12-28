@@ -13,6 +13,10 @@ O ataque em formação, os alvos preferidos e o botão "Recuar" (versão 6 das r
 [desenho do ataque em formação](2026-12-27-ataque-em-formacao-design.md). A simulação de equilíbrio (`npm run sim`) ainda não foi corrida para
 estas regras: está em falta antes de publicar.
 
+A cura em casa e o botão "Grito de guerra" (versão 7 das regras) juntaram-se a seguir: ver o
+[desenho da cura e do Grito](2026-12-27-cura-e-grito-de-guerra-design.md). `npm run sim` também não foi
+corrido para estas regras, e os números novos são provisórios.
+
 ## 1. Intenção
 
 Um jogo no browser, instalável no telemóvel, inspirado no Age of Empires: recolher
@@ -105,7 +109,7 @@ Telemóvel deitado [D], com esta disposição, aprovada em esboço:
 
                        mapa isométrico
                                                        (Todos)
-(Construir) (Aldeões)            (Recuar)
+(Construir) (Aldeões)    (Grito) (Recuar)
                                            (Treinar) (Atacar)
 ```
 
@@ -119,6 +123,9 @@ Telemóvel deitado [D], com esta disposição, aprovada em esboço:
 - "Recuar" só aparece enquanto houver tropas nossas a atacar, por cima de "Treinar", na diagonal de "Atacar".
   Manda todas as tropas, cada uma à sua velocidade e sem parar para lutar, para a frente do Centro da Vila
   ([desenho](2026-12-27-ataque-em-formacao-design.md), 3.6).
+- "Grito" (o Grito de guerra, secção 5) [D, o botão] fica à esquerda de "Recuar", sempre no mesmo sítio, a
+  partir da primeira tropa. A recarregar fica esbatido e mostra os segundos que faltam; tocar-lhe
+  avisa "Ainda a recarregar" [P] ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.2).
 - Tocar duas vezes numa tropa escolhe todas as do mesmo tipo no ecrã, para mandar os
   lanceiros contra a cavalaria ou deixar as catapultas atrás.
 - Tocar no mini-mapa salta para lá. Um ataque à base mostra um alerta que leva ao local.
@@ -237,6 +244,21 @@ Uma vez por partida cada, 25 segundos:
 - Armazém: +20% recolha (100 comida + 100 madeira); segundo nível, +20% na era dos Castelos
   (200 comida + 200 madeira).
 
+### Cura em casa
+As tropas, as máquinas de cerco e os aldeões recuperam vida em casa [D]; os números e os pormenores são
+[P] ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.1):
+- a 7 casas, ou menos, de um Centro da Vila ou de um Castelo acabado, próprio ou de um parceiro;
+- sem nenhuma tropa inimiga (aldeões não contam) nem edifício inimigo já acabado a 9 casas, ou menos;
+- 3% da vida máxima por segundo, de graça e sem ordem nenhuma. Um "+" verde assinala quem está a
+  recuperar.
+
+### Grito de guerra
+Um botão, "Grito" [D]; os números e os pormenores são [P] ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.2):
+- durante 8 segundos, todas as tropas e máquinas do jogador causam mais 25% de dano e andam 20% mais
+  depressa; aldeões e edifícios não;
+- recarrega em 60 segundos, contados desde o toque; não custa recursos e há desde o início;
+- quem vê essas tropas vê um galão, na cor do jogador, por cima de cada uma enquanto dura.
+
 ### Relíquia
 No centro exato do mapa. Quem tiver tropas a menos de 4 casas, sem inimigos nessa zona,
 durante 8 segundos fica a controlá-la, e mantém o controlo até outro a tomar. Dá 1 de ouro
@@ -289,6 +311,10 @@ Aliados partilham visão, não se ferem e não partilham recursos.
   nunca recursos extra. Em Jogar, o nível acompanha os resultados do jogador, para que ganhe
   cerca de metade das vezes, e nada no ecrã o mostra. A primeira partida é sempre a mais mansa.
   Com amigos usa-se sempre o nível do meio (`bot.usual`). Reagem às tropas que viram do adversário e defendem a base.
+- Curam-se e dão o Grito pelas mesmas ordens [P]: depois de recuar, esperam em casa até a vida média
+  chegar a 80% da máxima, no máximo 60 segundos, salvo em partida longa ou com o exército cheio; o
+  Grito é dado em luta, e os dois níveis mais fáceis não o usam
+  ([desenho](2026-12-27-cura-e-grito-de-guerra-design.md), 3.3).
 - Havendo mais pessoas ligadas, quem perde a ligação é substituído por um bot ao fim de 10 segundos. Pode voltar até ao
   fim da partida, no mesmo telemóvel, e retoma o controlo de imediato.
 - Se nenhuma pessoa estiver ligada, a partida fica em pausa até 3 minutos, em vez de passar para

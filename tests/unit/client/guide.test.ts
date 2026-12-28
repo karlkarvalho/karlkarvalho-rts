@@ -13,7 +13,7 @@ describe('the guided first match', () => {
   it('goes on as each thing is done, through all of them', () => {
     const s = start(), g = createGuide(), seen: (string | null)[] = [], p = s.players[0], look = (): void => { g.look(viewFor(s, 0)); seen.push(g.now); }; look();
     p.stats.villagers = 1; look(); addBuilding(s, 0, 'house', { x: 4, y: 4 }); look(); addBuilding(s, 0, 'barracks', { x: 4, y: 8 }); look();
-    p.stats.soldiers = 3; look(); p.ageLeft = 20; look(); s.relic.owner = 0; look(); p.stats.defeated = 1; look();
+    p.stats.soldiers = 3; look(); p.ageLeft = 20; look(); s.relic.owner = 0; look(); p.stats.defeated = 1; look(); p.cry.ready = 60; look();
     expect(seen).toEqual([...LESSONS, null]);
   });
   it('passes over what was already done, and never goes back', () => {
@@ -26,7 +26,16 @@ describe('the guided first match', () => {
     const u = addUnit(s, 0, 'spearman', { x: p.base.x + (p.base.x < s.size / 2 ? far : -far), y: p.base.y });
     g.look(viewFor(s, 0)); expect(g.now).toBe('attack');
     u.order = t === 'march' ? { t, march: 1, slot: { x: 0, y: 0 }, end: end as 'base' | 'target' | 'stand' } : { t, to };
-    g.look(viewFor(s, 0)); expect(g.now).toBe(learnt ? null : 'attack');
+    g.look(viewFor(s, 0)); expect(g.now).toBe(learnt ? 'cry' : 'attack');
+  });
+  it('ends with what the war cry is for', () => {
+    expect(LESSONS.at(-1)).toBe('cry');
+    expect(T.lessons.cry).toBe('O Grito dá 8 segundos de força e velocidade às tuas tropas. Escolhe bem o momento: demora um minuto a voltar.');
+  });
+  it('does not teach the war cry to who gave it before its turn came, however long ago', () => {
+    const s = start(), g = createGuide(), p = s.players[0]; p.cry.ready = 60; g.look(viewFor(s, 0)); p.cry.ready = 0;
+    p.stats.villagers = 1; p.stats.soldiers = 3; p.age = 1; s.relic.owner = 0; p.stats.defeated = 1; addBuilding(s, 0, 'house', { x: 4, y: 4 }); addBuilding(s, 0, 'barracks', { x: 4, y: 8 });
+    g.look(viewFor(s, 0)); expect(g.now).toBeNull();
   });
   /** When the other side's first soldier comes near, in seconds; the length of the look when none does. */
   const near = (level: number, plan: number, until = 3600): number => {

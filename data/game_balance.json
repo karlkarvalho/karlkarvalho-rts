@@ -1,5 +1,5 @@
 {
-  "rules": 6,
+  "rules": 7,
   "tick_seconds": 0.1,
   "pop_max": 80,
   "villagers_max": 40,
@@ -62,6 +62,8 @@
     "muster_seconds": 8, "muster_ready": 0.8, "keep_ready": 0.6, "keep_within": 3,
     "share_within": 10, "march_from": 10, "calm_seconds": 2, "rally": 6,
     "rows": ["spearman", "archer", "ram", "catapult"], "flanks": ["knight"] },
+  "heal": { "rate": 0.03, "radius": 7, "calm_radius": 9, "at": ["town_center", "castle"] },
+  "war_cry": { "seconds": 8, "cooldown": 60, "damage": 0.25, "speed": 0.2 },
   "trade": { "give": 100, "gold": 40, "at": "warehouse", "age": 1 },
   "relic": { "radius": 4, "seconds": 8, "gold_per_second": 1, "points_per_second": 0.5 },
   "fortune": {
@@ -73,13 +75,14 @@
   "score": { "per_resource": 0.1, "per_kill_cost": 0.2, "per_building_cost": 0.2, "per_age": 150, "town_center": 300 },
   "bot": {
     "levels": [
-      { "reaction": 5, "orders": 1, "every": 5, "peace": 390, "more_first_wave": 6, "more_villagers": -8 },
-      { "reaction": 5, "orders": 1, "every": 4, "peace": 240, "more_first_wave": 4, "more_villagers": -6 },
-      { "reaction": 4, "orders": 2, "every": 2, "peace": 60, "more_first_wave": 0, "more_villagers": -1 },
-      { "reaction": 3, "orders": 2, "every": 1, "peace": 0, "more_first_wave": 0, "more_villagers": 0 },
-      { "reaction": 1, "orders": 5, "every": 1, "peace": 0, "more_first_wave": 4, "more_villagers": 0 },
-      { "reaction": 0, "orders": 8, "every": 1, "peace": 0, "more_first_wave": 6, "more_villagers": 2 }
+      { "reaction": 5, "orders": 1, "every": 5, "peace": 390, "more_first_wave": 6, "more_villagers": -8, "cry": false },
+      { "reaction": 5, "orders": 1, "every": 4, "peace": 240, "more_first_wave": 4, "more_villagers": -6, "cry": false },
+      { "reaction": 4, "orders": 2, "every": 2, "peace": 60, "more_first_wave": 0, "more_villagers": -1, "cry": true },
+      { "reaction": 3, "orders": 2, "every": 1, "peace": 0, "more_first_wave": 0, "more_villagers": 0, "cry": true },
+      { "reaction": 1, "orders": 5, "every": 1, "peace": 0, "more_first_wave": 4, "more_villagers": 0, "cry": true },
+      { "reaction": 0, "orders": 8, "every": 1, "peace": 0, "more_first_wave": 6, "more_villagers": 2, "cry": true }
     ],
+    "cry": { "own": 4, "foes": 3, "within": 8 }, "healed": 0.8, "mend_seconds": 60,
     "usual": 3, "press_after": 570, "grow_after": 900, "full_wave": 32, "trade": { "gold_under": 150, "keep": 500 },
     "plans": {
       "rush": { "villagers": [20, 24, 34], "soldiers_before_feudal": 0, "feudal_at": 0, "castle_at": 20, "first_wave": 8, "wave_step": 6, "siege": 0 },

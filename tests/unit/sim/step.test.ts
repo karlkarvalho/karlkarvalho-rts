@@ -10,12 +10,16 @@ describe('step', () => {
   it('gives the same match for the same seed and orders', () => {
     const play = (): string => {
       const s = duel(4);
+      const army = [31, 33].map(x => addUnit(s, 0, 'spearman', { x, y: 32 }));
+      for (const u of army) u.hp = 20;
       for (let i = 0; i < 3000; i++) {
         const orders: { player: number; command: Command }[] = [];
         if (i % 100 === 0) for (const player of [0, 1]) orders.push({ player, command: { t: 'train', kind: 'villager' } }, { player, command: { t: 'buildFarm' } });
+        if (i === 100) orders.push({ player: 0, command: { t: 'retreat' } });
         if (i === 1500) orders.push({ player: 0, command: { t: 'priority', value: 'gold' } });
         step(s, orders);
       }
+      for (const u of army) expect(u.hp).toBeGreaterThan(20); // home again, and healed there
       return snapshot(s);
     };
     expect(play()).toBe(play());

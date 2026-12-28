@@ -101,8 +101,9 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
   const trainButton = big('mid drill', T.train, 'helmet', () => open('train')), allButton = big('small everyone', T.everyone, 'flag', () => { ui.army(); if (!ui.sel.size) toast(why('requirement', { needs: 'tropas' })); });
   const attackButton = big('big war', T.attack, 'swords', () => { const bad = armyCall('attack', s.view(), () => s.send({ t: 'attackNearest' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.toBattle); });
   const retreatButton = big('small fall-back', T.retreat, 'back', () => { const bad = armyCall('retreat', s.view(), () => s.send({ t: 'retreat' }), extras.called); toast(bad ? why(bad, { needs: 'tropas' }) : T.goingHome); }); retreatButton.hidden = true;
+  const cryButton = big('small cry', T.cry, 'sound', () => { const bad = s.send({ t: 'warCry' }); toast(bad ? why(bad, { needs: 'tropas' }) : T.warCry); }), cryText = cryButton.lastElementChild as HTMLElement; cryButton.hidden = true;
   const chosen = el('div', 'chosen panel'); chosen.hidden = true;
-  const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton, retreatButton)));
+  const bottom = el('div', 'bottom', '', el('div', 'side', '', buildButton, workButton), chosen, el('div', 'side right', '', trainButton, el('div', 'stack', '', allButton, attackButton, retreatButton, cryButton)));
 
   // Over the bottom row: an open menu, or the bar for putting a building in place.
   const title = el('h2'), shut = button('round close', T.close, () => close(), icon('close')), body = el('div', 'sheet-body');
@@ -190,6 +191,10 @@ export function createHud(root: HTMLElement, s: Session, cam: CameraRig, ui: Con
     showChosen();
     // Only while some of the player's own are attacking; a partner's are in the view too.
     retreatButton.hidden = !!v.result || !v.me.alive || !v.units.some(u => u.owner === v.me.id && attacking(u));
+    // There from the first soldier on; while it recharges it counts the seconds.
+    cryButton.hidden = !!v.result || !v.me.alive || !v.units.some(u => u.owner === v.me.id && u.kind !== 'villager');
+    const left = Math.ceil(v.me.cry.ready - 1e-6); cryButton.classList.toggle('waiting', left > 0);
+    if (cryText.textContent !== (left > 0 ? String(left) : T.cry)) { say(cryText, left > 0 ? String(left) : T.cry); cryButton.setAttribute('aria-label', left > 0 ? T.cryIn(left) : T.cry); }
     const p = ui.placing;
     placing.hidden = !p; if (p) { bottom.hidden = true; say(placeName, T.buildings[p.kind]); say(placeNote, p.ok ? T.drag : T.badPlace); yes.disabled = !p.ok; } else bottom.hidden = !!menu;
   }

@@ -12,6 +12,10 @@ import { PLAYER_COLORS } from './paint';
 const SIDES = [28, 4, 3, 6]; // each player's ring has its own shape, not only its own colour
 const RADIUS = { villager: 0.34, spearman: 0.38, archer: 0.36, knight: 0.55, ram: 0.7, catapult: 0.7, crossbow: 0.36, berserker: 0.4, paladin: 0.57, horseArcher: 0.55 } as const;
 const BAR = 0.11; // tiles thick
+/** Signs over a unit, as lines: from where, across and up, at what angle, in tiles and radians. */
+const PLUS = [[-0.15, 0, 0], [0, -0.15, Math.PI / 2]], CHEVRON = [[0, 0.1, -Math.PI / 4], [0, 0.1, -Math.PI * 3 / 4]];
+const SIGNED = 1536; // room for a bar and both signs over four full armies, and bars over their buildings
+const LINE = 0.3, HEALING = '#7dff6a', HEALED = 1; // tiles long; seconds the sign outlasts the last rise
 /** With more units than this on the screen, each gets a plain dark disc instead of a cast shadow. */
 export const CROWD = 45;
 
@@ -27,7 +31,7 @@ class Marks {
     if (this.n >= this.mesh.instanceMatrix.count) return;
     this.mesh.setMatrixAt(this.n, this.m.compose(pos, q, scale)); this.mesh.setColorAt(this.n++, this.c.set(css));
   }
-  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; }
+  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } }
 }
 
 /** Rings, bars and the relic of one match. */
@@ -40,10 +44,11 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
   const rings = SIDES.map(s => new Marks(group, flat(0.72, s), 1, 0.85, false));
   const chosen = SIDES.map(s => new Marks(group, flat(0.8, s), 2, 1, false));
   const zone = new Marks(group, flat(0.965, 64), 1, 0.7, false, 8), claim = new Marks(group, new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), 1, 0.25, false, 8);
-  const back = new Marks(group, new THREE.PlaneGeometry(1, 1), 10, 0.65, true), fill = new Marks(group, new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), 11, 1, true);
+  const back = new Marks(group, new THREE.PlaneGeometry(1, 1), 10, 0.65, true, SIGNED), fill = new Marks(group, new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), 11, 1, true, SIGNED);
   const blob = new Marks(group, new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), 0, 0.28, false);
   const layers = [blob, ...rings, ...chosen, zone, claim, back, fill];
-  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), none = new THREE.Quaternion(), right = new THREE.Vector3();
+  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), none = new THREE.Quaternion(), right = new THREE.Vector3(), up = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion();
+  const health = new Map<EntityId, { hp: number; rose: number }>(); // of the player's own
 
   const cup = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: '#ffcf3d', emissive: '#7a4a00' }), marble = new THREE.MeshLambertMaterial({ color: '#d9d4c5' });
   const profile = [[0, 0], [0.32, 0], [0.3, 0.08], [0.08, 0.16], [0.07, 0.42], [0.2, 0.52], [0.36, 0.78], [0.38, 1.05], [0.32, 1.05], [0.26, 0.7], [0, 0.6]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -54,7 +59,17 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
   return {
     draw(v, units, sel, camera, seconds, onScreen) {
       for (const l of layers) l.begin();
-      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
+      const own = v.units.filter(u => u.owner === v.me.id), cries = new Set(v.others.filter(o => o.crying).map(o => o.id)); if (v.me.cry.left > 0) cries.add(v.me.id);
+      for (const u of own) { const was = health.get(u.id); health.set(u.id, { hp: u.hp, rose: was && u.hp > was.hp ? seconds : was?.rose ?? -Infinity }); }
+      if (health.size > own.length) { const here = new Set(own.map(u => u.id)); for (const id of health.keys()) if (!here.has(id)) health.delete(id); }
+      const sign = (lines: number[][], at: Vec, height: number, css: string): void => {
+        for (const [x, y, angle] of lines) {
+          const cos = Math.cos(angle), sin = Math.sin(angle), half = LINE / 2; turn.setFromAxisAngle(front, angle).premultiply(camera.quaternion);
+          fill.add(pos.set(at.x, height, at.y).addScaledVector(right, x).addScaledVector(up, y), turn, scale.set(LINE, BAR, 1), css);
+          back.add(pos.addScaledVector(right, cos * half).addScaledVector(up, sin * half), turn, scale.set(LINE + 0.1, BAR + 0.1, 1), '#101418');
+        }
+      };
       const bar = (at: Vec, height: number, wide: number, share: number, css = share > 0.6 ? '#5fe05a' : share > 0.3 ? '#ffd23d' : '#ff5340'): void => {
         pos.set(at.x, height, at.y);
         back.add(pos, camera.quaternion, scale.set(wide + 0.08, BAR + 0.08, 1), '#101418');
@@ -67,6 +82,8 @@ export function createMarks(parent: THREE.Object3D): MarkLayer {
         if (on) chosen[shape].add(pos.set(at.x, 0.05, at.y), none, scale.setScalar(r * 1.32), '#ffffff');
         const full = u.owner === v.me.id ? maxHealth(v.me, u.kind) : balance.units[u.kind].hp, share = Math.min(1, u.hp / full);
         if (share < 0.999) bar(at, height + 0.25, r * 2, share);
+        if (seconds - (health.get(u.id)?.rose ?? -Infinity) < HEALED) sign(PLUS, at, height + 0.65, HEALING);
+        if (u.kind !== 'villager' && cries.has(u.owner)) sign(CHEVRON, at, height + 1.1, PLAYER_COLORS[u.owner]);
       }
       for (const b of v.buildings) {
         const at = center(b), size = balance.buildings[b.kind].size;

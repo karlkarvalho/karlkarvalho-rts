@@ -78,6 +78,19 @@ describe('catapults', () => {
   });
 });
 
+describe('blows during a war cry', () => {
+  it('are a quarter harder, the splash of a shot too', () => {
+    const s = arena();
+    const c = addUnit(s, 0, 'catapult', { x: 20, y: 20 }), spear = addUnit(s, 0, 'spearman', { x: 20, y: 40 });
+    const foes = [0, 1.2].map(d => addUnit(s, 1, 'knight', { x: 27 + d, y: 20 })), near = addUnit(s, 1, 'villager', { x: 20.8, y: 40 });
+    c.order = { t: 'attack', target: foes[0].id }; spear.order = { t: 'attack', target: near.id };
+    s.players[0].cry = { left: 8, ready: 60 };
+    stepCombat(s, new Map());
+    expect(near.hp).toBe(balance.units.villager.hp - 10);
+    for (const f of foes) expect(f.hp).toBeCloseTo(balance.units.knight.hp - damage('catapult', 'knight', plain) * 1.25);
+  });
+});
+
 describe('soldiers left alone', () => {
   it('attack who comes into sight, give up 8 tiles away, and come back', () => {
     const s = arena(), a = addUnit(s, 0, 'spearman', { x: 30, y: 30 }), bait = addUnit(s, 1, 'knight', { x: 35, y: 30 });

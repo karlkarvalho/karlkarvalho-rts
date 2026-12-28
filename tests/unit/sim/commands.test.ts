@@ -57,6 +57,16 @@ describe('applyCommand', () => {
     expect(checkCommand(s, 1, { t: 'train', kind: 'villager' })).toBe('gameOver');
   });
 
+  it('starts both countdowns of the war cry, and refuses another until it has recharged', () => {
+    const s = arena({ keepBases: true });
+    addUnit(s, 0, 'spearman', { x: 20, y: 20 });
+    expect(applyCommand(s, 0, { t: 'warCry' })).toBeNull();
+    expect(s.players[0].cry).toEqual({ left: balance.warCry.seconds, ready: balance.warCry.cooldown });
+    const before = snapshot(s);
+    expect(applyCommand(s, 0, { t: 'warCry' })).toBe('notReady');
+    expect(snapshot(s)).toBe(before);
+  });
+
   it('spreads a moving group of villagers out over different spots', () => {
     const s = arena(), us = Array.from({ length: 9 }, () => addUnit(s, 0, 'villager', { x: 20, y: 20 }));
     applyCommand(s, 0, { t: 'move', units: us.map(u => u.id), to: { x: 30, y: 30 } });

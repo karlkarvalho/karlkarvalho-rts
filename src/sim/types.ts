@@ -100,6 +100,8 @@ export interface Player {
   res: Record<Resource, number>;
   age: Age; ageLeft: number | null; upgrades: Upgrade[]; researching: { up: Upgrade; left: number }[];
   priority: Priority; alive: boolean;
+  /** The war cry: seconds of its effect left, and seconds until it can be given again. */
+  cry: { left: number; ready: number };
   /** The middle of the starting Town Centre; everyone knows where the bases are. */
   base: Vec;
   score: { economy: number; military: number; ages: number; relic: number };
@@ -113,7 +115,7 @@ export type FortuneKind = 'cart' | 'chest' | 'blessing';
 export interface Prize { id: EntityId; kind: 'cart' | 'chest'; at: Vec; claim: { by: PlayerId; left: number } | null; left: number }
 /** What happened in a step, for sounds and effects. */
 export interface GameEvent {
-  t: 'hit' | 'shot' | 'death' | 'built' | 'collapse' | 'age' | 'relic' | 'underAttack' | 'fortune' | 'prize';
+  t: 'hit' | 'shot' | 'death' | 'built' | 'collapse' | 'age' | 'relic' | 'underAttack' | 'fortune' | 'prize' | 'cry';
   at: Vec; to?: Vec; player?: PlayerId; entity?: EntityId; kind?: UnitKind | BuildingKind;
   /** What began, or what somebody took. */
   what?: FortuneKind;
@@ -138,7 +140,7 @@ export interface GameState {
 
 /** Why an order was refused. */
 export type Reason = 'resources' | 'age' | 'requirement' | 'population' | 'villagers' | 'queueFull' | 'blocked'
-  | 'limit' | 'notYours' | 'notVisible' | 'alreadyDone' | 'gameOver' | 'invalid';
+  | 'limit' | 'notYours' | 'notVisible' | 'alreadyDone' | 'notReady' | 'gameOver' | 'invalid';
 
 /** Everything a player can ask for. */
 export type Command =
@@ -147,6 +149,8 @@ export type Command =
   | { t: 'attackNearest' }
   /** The whole army back to its own base, without stopping to fight. */
   | { t: 'retreat' }
+  /** For a while the whole army hits harder and goes faster. */
+  | { t: 'warCry' }
   | { t: 'gather'; units: EntityId[]; node: EntityId }
   | { t: 'build'; kind: BuildingKind; at: Vec }
   | { t: 'buildFarm' }

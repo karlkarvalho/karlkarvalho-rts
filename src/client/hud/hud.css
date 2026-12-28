@@ -44,6 +44,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .side { display: flex; align-items: flex-end; gap: 10px; } .stack { position: relative; display: grid; gap: 8px; justify-items: center; }
 /* Beside Attack and above Train, out of the row, so that nothing moves when it comes and goes. */
 .fall-back { position: absolute; right: calc(100% + 16px); bottom: 78px; border-color: var(--brass); }
+/* On the far side of Retreat, always in the same place: under Attack there is no room on a small phone. Dimmed while it recharges. */
+.cry { position: absolute; right: calc(100% + 82px); bottom: 78px; border-color: #ffb199; } .cry.waiting { opacity: .8; border-color: var(--edge); } .cry.waiting .icon { opacity: .4; } .cry.waiting > span:not(.icon) { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .chosen { display: flex; gap: 4px; padding: 3px; border-radius: 12px; }
 .kind { min-width: 46px; height: 46px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #ffffff14; padding: 0 6px 0 1px; } .kind img { width: 36px; height: 36px; } .kind b { font-size: 15px; } .drop { background: none; padding: 0; }
 
@@ -85,7 +87,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .hud:has(.who:not(:empty)) .scores { display: none; }
 .watching .bottom, .watching .sheet, .watching .placing, .watching .age { display: none; }
 /* What a lesson speaks of glows. */
-.hud[data-hint=house] .build, .hud[data-hint=barracks] .build, .hud[data-hint=villager] .work, .hud[data-hint=spearmen] .drill, .hud[data-hint=feudal] .age, .hud[data-hint=relic] .everyone, .hud[data-hint=attack] .war, .hud[data-hint=house] .card[data-kind=house], .hud[data-hint=barracks] .card[data-kind=barracks], .hud[data-hint=villager] .card[data-kind=villager], .hud[data-hint=spearmen] .card[data-kind=spearman] { outline: 4px solid #ffe27a; outline-offset: 2px; animation: hint 1.1s ease-in-out infinite alternate; }
+.hud[data-hint=house] .build, .hud[data-hint=barracks] .build, .hud[data-hint=villager] .work, .hud[data-hint=spearmen] .drill, .hud[data-hint=feudal] .age, .hud[data-hint=relic] .everyone, .hud[data-hint=attack] .war, .hud[data-hint=cry] .cry, .hud[data-hint=house] .card[data-kind=house], .hud[data-hint=barracks] .card[data-kind=barracks], .hud[data-hint=villager] .card[data-kind=villager], .hud[data-hint=spearmen] .card[data-kind=spearman] { outline: 4px solid #ffe27a; outline-offset: 2px; animation: hint 1.1s ease-in-out infinite alternate; }
 .cards:has(.card) { padding-block: 9px; } @keyframes hint { to { outline-color: #ffe27a33; outline-offset: 6px; } } .card { outline-offset: 0; } .hud[data-hint] .card { animation-name: hint-in; } @keyframes hint-in { to { outline-color: #ffe27a33; } }
 @media (prefers-reduced-motion: reduce) { .hud[data-hint] * { animation: none !important; } }
 .menu-button:disabled { opacity: .5; }

@@ -25,7 +25,7 @@ export const T = {
   advanceTo: ['', 'Avançar para a era Feudal', 'Avançar para a era dos Castelos'],
   advancing: ['', 'A avançar para a era Feudal', 'A avançar para a era dos Castelos'],
   lastAge: 'Era dos Castelos', ageNeeds: (next: number, n: number): string => next === 1 ? 'Falta um Quartel' : `Requer ${n} feudais`, ageIn: (s: number): string => `${T.lack(s)} ${s} s`, lack: (n: number): string => n === 1 ? 'Falta' : 'Faltam',
-  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos', retreat: 'Recuar',
+  build: 'Construir', villagers: 'Aldeões', train: 'Treinar', attack: 'Atacar', everyone: 'Todos', retreat: 'Recuar', cry: 'Grito', cryIn: (s: number): string => `Grito, ${s} s`,
   close: 'Fechar', placeHere: 'Construir aqui', dontPlace: 'Não construir', drag: 'Arrasta para o lugar certo', badPlace: 'Aqui não cabe',
   deselect: 'Largar a seleção', minimap: 'Mini-mapa', menu: 'Menu', points: 'Pontos',
   buildings: {
@@ -48,7 +48,7 @@ export const T = {
   repair: 'Reparar', cancelBuild: 'Cancelar obra', building: 'Em construção', queue: 'Em treino',
   needFarms: 'Falta comida por perto: constrói quintas', needGold: 'Sem ouro por perto: constrói um Armazém junto a uma mina',
   underAttack: 'Estás a ser atacado',
-  toBattle: 'Ao ataque!', goingHome: 'A recuar para a base', built: (b: string): string => `${b}: pronto`,
+  toBattle: 'Ao ataque!', goingHome: 'A recuar para a base', warCry: 'Grito de guerra!', built: (b: string): string => `${b}: pronto`,
   newAge: (mine: boolean, age: string, foe: string): string => mine ? `Chegaste à ${age}` : `${foe} chegou à ${age}`,
   relic: (mine: boolean, foe: string): string => mine ? 'A relíquia é tua: +1 ouro por segundo' : `${foe} tomou a relíquia`,
   fortune: {
@@ -80,6 +80,7 @@ export const T = {
     villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',
     spearmen: (civ: Civ | null): string => `Quando o Quartel estiver pronto, toca em Treinar e pede 3 ${T.troops[kindFor(civ, 'spearman')]}.`, feudal: 'Junta 300 de comida e toca em Era Feudal, em cima. Ganhas tropas e edifícios novos.',
     relic: 'Toca em Todos e depois na taça dourada, a meio do mapa. Dá ouro e pontos a quem a segurar.', attack: 'Tens tropas? Toca em Atacar. Derruba o Centro da Vila adversário e ganhas.',
+    cry: 'O Grito dá 8 segundos de força e velocidade às tuas tropas. Escolhe bem o momento: demora um minuto a voltar.',
   } satisfies Record<Lesson, string | ((civ: Civ | null) => string)>, lessonOf: (n: number, all: number): string => `Passo ${n} de ${all}`, skip: 'Saltar', skipGuide: 'Saltar a explicação',
   rematch: { open: 'Desforra', asked: (n: string): string => `À espera de ${n}`, wanted: 'Aceitar desforra', wants: (n: string): string => `${n} quer a desforra`, gone: (n: string): string => `${n} saiu` }, another: 'Outro adversário',
   realms: { camp: 'Acampamento', hamlet: 'Aldeia', town: 'Vila', stronghold: 'Fortaleza', city: 'Cidade', county: 'Condado', duchy: 'Ducado', kingdom: 'Reino', empire: 'Império' } satisfies Record<RealmId, string>, realmNext: (name: string, level: number): string => `${name} no nível ${level}`, realmNow: (name: string): string => `O teu povo cresceu: ${name}`,
@@ -130,6 +131,7 @@ export function why(reason: Reason, o: { cost?: Cost; have?: Record<Resource, nu
     case 'limit': return 'Já tens o máximo';
     case 'alreadyDone': return T.done;
     case 'notVisible': return 'Já não se vê';
+    case 'notReady': return 'Ainda a recarregar';
     case 'gameOver': return 'A partida acabou';
     default: return 'Não é possível';
   }

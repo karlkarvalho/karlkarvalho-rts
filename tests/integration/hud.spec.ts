@@ -317,6 +317,64 @@ test('Retreat stays inside every phone and clear of what is round it', async ({ 
   }
 });
 
+test('Grito: there with an army, 44 px, counts down, and comes back', async ({ page }) => {
+  const errors = await open(page), cry = page.locator('.cry'), toast = page.locator('.toast'), words = cry.locator('span:not(.icon)');
+  await expect(cry).toBeHidden(); // only villagers yet
+  await open(page, 'village'); await expect(cry).toBeVisible(); await expect(words).toHaveText('Grito'); await expect(cry).not.toHaveClass(/\bwaiting\b/);
+  const box = (await cry.boundingBox())!, bright = await cry.evaluate(e => getComputedStyle(e).opacity); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+  await button(page, 'Grito').click(); await expect(toast).toHaveText('Grito de guerra!'); await step(page, 1);
+  await expect(words).toHaveText('60'); await expect(cry).toHaveClass(/\bwaiting\b/); expect(Number(await cry.evaluate(e => getComputedStyle(e).opacity))).toBeLessThan(Number(bright));
+  await step(page, 100); await expect(words).toHaveText('50'); expect(await cry.boundingBox()).toEqual(box);
+  await cry.click(); await expect(toast).toHaveText('Ainda a recarregar'); await step(page, 1); await expect(words).toHaveText('50');
+  await step(page, 497); await expect(words).toHaveText('1');
+  await step(page, 1); await expect(words).toHaveText('Grito'); await expect(cry).not.toHaveClass(/\bwaiting\b/); await expect(button(page, 'Grito')).toBeVisible();
+  // Once the match is over there is nobody to call out to.
+  await button(page, 'Menu').click(); await button(page, 'Desistir').first().click(); await button(page, 'Desistir').last().click(); await step(page, 3);
+  expect(await page.evaluate(() => !!(window.game!.state as PlayerView).result)).toBe(true); await expect(cry).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('the four army buttons fit a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 }); await open(page, 'castles'); await button(page, 'Atacar').click(); await step(page, 1);
+  for (const chosen of [false, true]) {
+    if (chosen) { await button(page, 'Todos').click(); await step(page, 1); await expect(page.locator('.chosen')).toBeVisible(); }
+    for (const p of PHONES) {
+      await phone(page, p); const [width, height, side] = p, boxes: { n: string; l: number; t: number; r: number; b: number }[] = [];
+      for (const n of ['.everyone', '.war', '.fall-back', '.cry', '.drill', '.work', '.build', '.corner', ...chosen ? ['.chosen'] : []]) { await expect(page.locator(n)).toBeVisible(); const b = (await page.locator(n).boundingBox())!; boxes.push({ n, l: b.x, t: b.y, r: b.x + b.width, b: b.y + b.height }); }
+      for (const a of boxes.slice(0, 4)) {
+        const name = `${p.join()}${chosen ? ', chosen' : ''}: ${a.n}`;
+        expect(Math.min(a.r - a.l, a.b - a.t), name).toBeGreaterThanOrEqual(44);
+        // With several kinds chosen the whole row is too wide for the smallest phone, which is not these buttons' doing. Every other phone has room.
+        if (!chosen || width > 568) { expect(a.l, name).toBeGreaterThanOrEqual(side); expect(a.r, name).toBeLessThanOrEqual(width - side); expect(a.t, name).toBeGreaterThanOrEqual(8); expect(a.b, name).toBeLessThanOrEqual(height - 10); }
+        for (const b of boxes) if (a !== b) expect(Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0, `${name} over ${b.n}`).toBe(false);
+      }
+    }
+  }
+});
+
+test('pictures of the cry and of healing, from matches played', async ({ page }) => {
+  test.skip(!process.env.EVIDENCE, 'only for the pictures'); test.setTimeout(120_000);
+  type Soldier = { id: number; x: number; y: number; hp: number };
+  const soldiers = (): Promise<Soldier[]> => page.evaluate(() => { const v = window.game!.state as PlayerView; return v.units.filter(u => u.owner === v.me.id && u.kind !== 'villager').map(u => ({ id: u.id, ...u.pos, hp: u.hp })); });
+  /** Those of them who are healing, after a second more of the match. */
+  const healing = async (): Promise<Soldier[]> => { const before = new Map((await soldiers()).map(u => [u.id, u.hp])); await step(page, 10); return (await soldiers()).filter(u => u.hp > (before.get(u.id) ?? Infinity)); };
+  /** Brings the middle of some soldiers to the middle of the screen, by dragging the map. */
+  const follow = async (some: Soldier[]): Promise<void> => { for (let i = 0; i < 20; i++) {
+    const c = await page.evaluate(at => window.game!.toScreen!(at), { x: some.reduce((n, u) => n + u.x, 0) / some.length, y: some.reduce((n, u) => n + u.y, 0) / some.length });
+    const dx = Math.max(-200, Math.min(200, 400 - c.x)), dy = Math.max(-80, Math.min(80, 220 - c.y)); if (Math.hypot(dx, dy) < 15) return;
+    await page.mouse.move(400, 170); await page.mouse.down(); await page.mouse.move(400 + dx, 170 + dy, { steps: 6 }); await page.mouse.up(); await step(page, 1);
+  } };
+  const shoot = async (name: string): Promise<void> => { await page.waitForTimeout(300); await step(page, 1); await page.screenshot({ path: `production/qa/evidence/${name}.png` }); };
+  await open(page, 'battle'); await page.locator('.tip button').click(); await follow(await soldiers()); await shoot('grito-pronto');
+  await button(page, 'Grito').click(); const cries = (): Promise<boolean> => page.evaluate(() => (window.game!.state as PlayerView).others[0].crying);
+  for (let i = 0; i < 30 && !await cries(); i++) await step(page, 1);
+  expect(await cries()).toBe(true); await shoot('grito-a-recarregar');
+  // The fight goes on, and those still standing come home wounded.
+  await step(page, 100); await button(page, 'Recuar').click(); let better: Soldier[] = [];
+  for (let i = 0; i < 60 && better.length < 5; i++) better = await healing();
+  expect(better.length).toBeGreaterThanOrEqual(5); await page.mouse.move(400, 170); for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100); await follow(better); await shoot('cura-em-casa');
+});
+
 /** The words that leave their card or button, or lie over other words of it. */
 const spilled = (page: Page): Promise<string[]> => page.evaluate(() => {
   const bad: string[] = [];

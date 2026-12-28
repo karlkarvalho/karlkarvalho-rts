@@ -5,6 +5,7 @@ import { balance, TICK } from './balance';
 import { groundOf } from './ground';
 import { footprint, isBlocked } from './map';
 import type { GameState, Unit, Vec } from './types';
+import { speedOf } from './warcry';
 
 /** The cost of one step, and the extra cost of a blocked tile: a goal behind a wall leads to the wall's nearest side. */
 const STRAIGHT = 10, DIAGONAL = 14, WALL = 600;
@@ -17,7 +18,7 @@ const ROUNDS = 3; // how often a step eases the crowd apart
 const KEEP = 96; // fields remembered at once
 
 /** Whatever walks: a unit, at its kind's speed, or something with a speed of its own. */
-type Walker = { pos: Vec; kind?: Unit['kind']; speed?: number };
+type Walker = { pos: Vec } & (Pick<Unit, 'kind' | 'owner'> & { speed?: undefined } | { speed: number });
 interface Field { cost: Int32Array; rect: { x0: number; y0: number; x1: number; y1: number } | null }
 interface Paths { fields: Map<number, Field> }
 // Kept outside the state: it is worked out from it, and never saved or sent.
@@ -145,7 +146,7 @@ export function moveToward(s: GameState, u: Walker, goal: Vec, reach: number): b
 /** One step straight at a point; true when something keeps the unit where it is. */
 function walk(s: GameState, u: Walker, aim: Vec): boolean {
   const x0 = u.pos.x, y0 = u.pos.y;
-  const dx = aim.x - u.pos.x, dy = aim.y - u.pos.y, d = Math.hypot(dx, dy), step = Math.min((u.speed ?? balance.units[u.kind!].speed) * TICK, d);
+  const dx = aim.x - u.pos.x, dy = aim.y - u.pos.y, d = Math.hypot(dx, dy), step = Math.min((u.speed !== undefined ? u.speed : speedOf(s, u)) * TICK, d);
   if (d > 0) slide(s, u, dx / d * step, dy / d * step);
   return u.pos.x === x0 && u.pos.y === y0;
 }
