@@ -1,6 +1,9 @@
 // People on their own phones, against the real server: rooms, matches, and lost connections.
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { type ChildProcess, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { WebSocket } from 'ws';
+import { PROTOCOL, type ToPage, type ToServer } from '../../src/net/protocol';
 import type { PlayerView } from '../../src/sim/vision';
 
 // Up to four pages draw at once: too much for a processor alone, so these use the graphics card where there is one.
@@ -19,10 +22,10 @@ const errors: string[] = [];
 test.beforeEach(() => { errors.length = 0; });
 // Every phone is put away after its test: left on, they fill the places one address has on the server, and the next are turned away.
 test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map(c => c.close())); expect(errors).toEqual([]); });
-/** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. */
-async function phone(browser: Browser, name: string, at = '', chosen = true): Promise<Page> {
+/** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. `token`: who the server already knows them as. */
+async function phone(browser: Browser, name: string, at = '', chosen = true, token = ''): Promise<Page> {
   const c = await browser.newContext({ viewport: { width: 844, height: 390 } });
-  await c.addInitScript(([n, chosen]) => { if (n && !localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); if (chosen) localStorage.setItem('tres-eras.alcunha-escolhida', '1'); localStorage.setItem('tres-eras.dicas', 'vistas'); const luck = Math.random; Math.random = () => (window as { luck?: number }).luck ?? luck(); }, [name, chosen] as const);
+  await c.addInitScript(([n, chosen, token]) => { if (token) localStorage.setItem('tres-eras.eu', token); if (n && !localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); if (chosen) localStorage.setItem('tres-eras.alcunha-escolhida', '1'); localStorage.setItem('tres-eras.dicas', 'vistas'); }, [name, chosen, token] as const);
   const p = await c.newPage(); p.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await p.goto(home + at); return p;
 }
@@ -30,11 +33,22 @@ const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name,
 const scene = (p: Page): Promise<string> => p.evaluate(() => window.game!.scene);
 const view = (p: Page): Promise<{ tick: number; me: number; alive: boolean; units: number; size: number; result: PlayerView['result']; others: number }> => p.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, me: v.me.id, alive: v.me.alive, units: v.units.filter(u => u.owner === v.me.id).length, size: v.size, result: v.result, others: v.others.length }; });
 const inMatch = async (...all: Page[]): Promise<void> => { for (const p of all) { await expect.poll(() => scene(p), { timeout: 40_000 }).toBe('match'); await expect.poll(async () => (await view(p)).tick, { timeout: 40_000 }).toBeGreaterThan(3); } };
-/** Two people press Jogar together. How long one looks is up to chance, from 5 seconds up; here it is the longest, or a busy computer could give each of them the game's own opponent. */
-async function strangers(a: Page, b: Page): Promise<void> {
-  const luck = (n?: number) => Promise.all([a, b].map(p => p.evaluate(n => { (window as { luck?: number }).luck = n; }, n)));
-  await luck(0.99); await Promise.all([a, b].map(p => button(p, 'Jogar').click())); await expect.poll(() => scene(b)).not.toBe('home'); await luck();
+/** Somebody who has played before, as nobody's first match is against a person: one match, given up at once without a page. */
+async function played(name: string): Promise<string> {
+  const token = randomBytes(16).toString('hex'), line = new WebSocket(`${home.replace('http', 'ws')}jogo`, { origin: home.slice(0, -1) }), say = (m: ToServer): void => line.send(JSON.stringify(m));
+  await new Promise<void>((done, fail) => {
+    line.on('error', fail); line.on('open', () => say({ t: 'hi', v: PROTOCOL, token, name, then: { t: 'find' } }));
+    line.on('message', raw => { const m = JSON.parse(String(raw)) as ToPage; if (m.t === 'go') say({ t: 'leave' }); else if (m.t === 'out') done(); });
+  });
+  line.close(); return token;
 }
+/** Rita and Bruno, who have both played before. */
+async function regulars(browser: Browser): Promise<[Page, Page]> { return Promise.all([phone(browser, 'Rita', '', true, await played('Rita')), phone(browser, 'Bruno', '', true, await played('Bruno'))]); }
+/** Two people press Jogar together. */
+async function strangers(a: Page, b: Page): Promise<void> { await Promise.all([a, b].map(p => button(p, 'Jogar').click())); }
+/** Seconds from now until this page shows who was found. */
+async function found(p: Page): Promise<number> { const from = Date.now(); await expect(p.locator('.versus .theirs')).toHaveText(/./, { timeout: 20_000 }); return (Date.now() - from) / 1000; }
+const league = (p: Page) => p.evaluate(() => { const { online, rank, lastRated } = window.game!; return { online, rank, lastRated }; });
 async function party(browser: Browser, names: string[]): Promise<Page[]> {
   const host = await phone(browser, names[0]); await button(host, 'Partida com amigos').click();
   const code = host.locator('output.code'); await expect(code).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
@@ -116,7 +130,7 @@ test('a match that ends while a friend is away leaves them in the room, not in a
 
 test('a short break in the line does not stop the match', async ({ browser }) => {
   test.setTimeout(90_000);
-  const b = await phone(browser, 'Bruno'), line = await wired(b); await b.goto(home); const a = await phone(browser, 'Rita'); await strangers(a, b); await inMatch(a, b);
+  const [a, b] = await regulars(browser), line = await wired(b); await b.goto(home); await strangers(a, b); await inMatch(a, b);
   line.cut(); await expect(b.getByText(/Sem ligação/)).toBeVisible();
   await button(b, 'Mensagens').click(); await button(b, 'Boa sorte!').click(); await expect(button(b, 'Mensagens')).toBeDisabled(); await expect(b.locator('.heard .word')).toHaveCount(0); // nobody would get it
   line.mend(); await expect(b.getByText(/Sem ligação/)).toBeHidden({ timeout: 15_000 }); for (const p of [a, b]) await expect(p.locator('.heard .word')).toHaveCount(0);
@@ -125,7 +139,7 @@ test('a short break in the line does not stop the match', async ({ browser }) =>
 
 test('what a player says shows at once, before the server answers, and only once', async ({ browser }) => {
   test.setTimeout(90_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]), held: (() => void)[] = [];
+  const [a, b] = await regulars(browser), held: (() => void)[] = [];
   // The server's word on what was said waits here until it is let through.
   await a.routeWebSocket(/\/jogo$/, ws => { const far = ws.connectToServer(); far.onMessage(m => { if (String(m).includes('"said"')) held.push(() => ws.send(m)); else ws.send(m); }); });
   await a.goto(home); await strangers(a, b); await inMatch(a, b);
@@ -146,27 +160,53 @@ test('an order shows its effect at once, and stays', async ({ browser }) => {
 
 test('Jogar brings two people together when both are looking', async ({ browser }) => {
   test.setTimeout(90_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await strangers(a, b);
-  await expect(a.locator('.versus .theirs')).toHaveText('Bruno', { timeout: 10_000 }); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
+  const [a, b] = await regulars(browser); await strangers(a, b);
+  for (const s of await Promise.all([a, b].map(found))) { expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13); } // no sooner than the computer would be found
+  await expect(a.locator('.versus .theirs')).toHaveText('Bruno'); await expect(b.locator('.versus .theirs')).toHaveText('Rita'); await inMatch(a, b);
   await giveUp(a); await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(button(b, 'Desforra')).toBeVisible();
 });
 
 test('two strangers can have a rematch, and are told when the other is gone', async ({ browser }) => {
   test.setTimeout(120_000);
-  const [a, b] = await Promise.all([phone(browser, 'Rita'), phone(browser, 'Bruno')]); await strangers(a, b); await inMatch(a, b);
+  const [a, b] = await regulars(browser); await strangers(a, b); await inMatch(a, b);
   for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
   await button(a, 'Mensagens').click(); for (const plan of ['Ajuda!', 'Ataca aqui!', 'Vou a caminho']) await expect(button(a, plan)).toHaveCount(0);
   await button(a, 'Boa sorte!').click(); for (const p of [a, b]) await expect(p.locator('.heard')).toContainText('RitaBoa sorte!'); await expect(button(a, 'Mensagens')).toBeDisabled(); await expect(button(a, 'Mensagens')).toBeEnabled({ timeout: 4000 });
   await giveUp(a); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
-  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); expect((await view(b)).result).toBeNull(); for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
+  for (const p of [a, b]) expect((await league(p)).lastRated).not.toBeNull();
+  await button(a, 'Desforra').click(); await expect(b.getByText('Rita quer a desforra')).toBeVisible(); await button(b, 'Aceitar desforra').click(); await inMatch(a, b); for (const p of [a, b]) expect(await league(p)).toMatchObject({ online: true, lastRated: null }); expect((await view(b)).result).toBeNull(); for (const p of [a, b]) await expect(button(p, 'Mensagens')).toBeVisible();
   await giveUp(b); for (const p of [a, b]) await expect(p.locator('.end h1')).toBeVisible({ timeout: 15_000 });
   await button(b, 'Início').click(); await expect(a.getByText('Bruno saiu')).toBeVisible(); await expect(button(a, 'Jogar outra vez')).toBeVisible();
 });
 
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
-  const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); await inMatch(a); expect((await view(a)).others).toBe(1);
+  const a = await phone(browser, 'Rita'); await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThan(4); expect(s).toBeLessThan(13);
+  await inMatch(a); expect((await view(a)).others).toBe(1); expect(await league(a)).toMatchObject({ online: true, rank: { points: 1000, league: null, left: 5 }, lastRated: null });
   await button(a, 'Mensagens').click(); await button(a, 'Boa sorte!').click(); await expect(a.locator('.heard')).toContainText('RitaBoa sorte!');
+  await giveUp(a); await expect(a.locator('.end h1')).toHaveText('Derrota', { timeout: 15_000 }); await expect(a.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeHidden();
+  const after = await league(a); expect(after.lastRated).toMatchObject({ before: { points: 1000 }, after: { left: 4 } }); expect(after.rank).toEqual(after.lastRated!.after); expect(after.rank!.points).toBeLessThan(1000);
+});
+
+test('a search given up leads to no match, and one whose line breaks goes on', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const a = await phone(browser, 'Rita'), line = await wired(a); await a.goto(home);
+  await button(a, 'Jogar').click(); await a.waitForTimeout(2000); await button(a, 'Cancelar').click(); await expect.poll(() => scene(a)).toBe('home');
+  await a.waitForTimeout(12_000); expect(await scene(a)).toBe('home');
+  await button(a, 'Jogar').click(); await a.waitForTimeout(2000); line.cut(); await a.waitForTimeout(500); line.mend(); await inMatch(a); expect((await league(a)).online).toBe(true);
+});
+
+test('with a server that never answers, the match is played on the phone and the last screen says the league did not move', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
+  await button(a, 'Jogar').click(); await inMatch(a); expect(await league(a)).toEqual({ online: false, rank: null, lastRated: null });
+  await giveUp(a); await expect(a.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeVisible({ timeout: 15_000 });
+});
+
+test('a full server says so, and the search ends at the first screen', async ({ browser }) => {
+  const a = await phone(browser, 'Rita');
+  await a.routeWebSocket(/\/jogo$/, ws => { ws.onMessage(() => { for (const m of [{ t: 'hi', name: 'Rita', back: false, playing: false, rank: null }, { t: 'no', why: 'busy', back: false }] satisfies ToPage[]) ws.send(JSON.stringify(m)); }); });
+  await a.goto(home); await button(a, 'Jogar').click(); await expect(a.getByText(/Há demasiada gente a jogar/)).toBeVisible({ timeout: 15_000 }); expect(await scene(a)).toBe('home');
 });
 
 test('a wrong code says so, a name can be changed, and an insult cannot', async ({ browser }) => {

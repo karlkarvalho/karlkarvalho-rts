@@ -36,7 +36,7 @@ export interface Screens {
   /** The menus' pictures are ready. */
   pictures(p: Pictures): void;
   /** The last screen; `names` by player number, `friends` when they go back to their room. */
-  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean, /** After a challenge of the day: days in a row. */ run?: number): void;
+  end(v: PlayerView, names: readonly string[], friends: boolean, gain: Gain, aims: readonly Standing[], gaveUp: boolean, /** After a challenge of the day: days in a row. */ run?: number, /** A match from Jogar played without a line: the league knows nothing of it. */ offline?: boolean): void;
   /** How asking `rival` for a rematch stands. */
   rematch(state: RematchState, rival: string): void;
   /** The end for whoever gave up while the others go on. */
@@ -108,8 +108,8 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const table = el('table'), feats = el('div', 'feats'), side = el('div', 'end-side'), tabs = (['sum', 'feats'] as const).map(t => button('tab', '', () => tab(t)));
   const tab = (t: 'sum' | 'feats'): void => { table.hidden = t !== 'sum'; feats.hidden = t !== 'feats'; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === (t === 'sum')))); };
   side.append(el('div', 'tabs', '', ...tabs), table, feats);
-  const result = el('h1'), reason = el('p');
-  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
+  const result = el('h1'), reason = el('p'), unranked = el('p', 'unranked');
+  const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, unranked, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
   const turn = el('div', 'turn', '', el('div', 'turn-phone'), el('h2', '', T.rotate), el('p', '', T.rotateWhy));
   for (const x of [home, look, wait, end]) x.hidden = true;
 
@@ -147,17 +147,17 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     sorry(text) { say(news, text); show(newsBox); },
     fallen() { show(out); },
     note(text) { say(line, text); line.hidden = !text; },
-    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
+    gaveUp() { words('lost', T.defeat, T.ending.resign.lost); say(unranked, ''); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },
     showScreen(name) { room.el.hidden = name !== 'room'; home.hidden = name !== 'home'; look.hidden = name !== 'search'; wait.hidden = name !== 'loading'; end.hidden = name !== 'end'; if (name !== 'match') tip.hidden = aimBox.hidden = true; if (name === 'home') { profile.refresh(); daily.refresh(); } },
     loading(share) { fill.style.width = `${Math.round(share * 100)}%`; },
     failed() { waitText.textContent = T.loadFailed; again.hidden = false; },
     search(seconds, found, civ) { say(foeCiv, civ ? T.civs[civ] : ''); say(lookText, found ? T.found : T.searching); say(clock, `0:${String(Math.floor(seconds)).padStart(2, '0')}`); say(foeName, found); look.classList.toggle('met', !!found); cancel.hidden = !!found; },
     pictures(p) { civs.pictures(p); daily.pictures(p); },
-    end(v, names, friends, gain, list, gaveUp, run) {
+    end(v, names, friends, gain, list, gaveUp, run, offline = false) {
       const r = v.result!, won = r.winners.includes(v.me.id), draw = !r.winners.length;
       words(draw ? 'draw' : won ? 'won' : 'lost', draw ? T.draw : won ? T.victory : T.defeat, draw ? T.drawWhy : T.ending[endedBy(r.reason, won, gaveUp)][won ? 'won' : 'lost']);
       const retry = run === undefined ? T.rematch.open : T.dailyAgain; say(againText, retry); again2.setAttribute('aria-label', retry); other.hidden = friends || run !== undefined;
-      if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false;
+      if (run !== undefined) say(asks, list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(run)}.` : T.dailyMissed); side.hidden = gainBox.hidden = false; say(unranked, offline ? T.leagueOffline : '');
       const realm = realmOf(gain.to.level).now, grown = realm.id !== realmOf(gain.from.level).now.id; say(gainLevel, `${T.realms[realm.id]}, ${T.level(gain.to.level).toLowerCase()}`); say(gainWords, T.xp(gain.xp)); say(gainRealm, grown ? `${T.realmNow(T.realms[realm.id])}!` : ''); gainBar.replaceChildren(levelBar(gain.to)); gainBox.classList.toggle('up', gain.to.level > gain.from.level);
       aims = list; const met = aims.filter(a => a.done).length, aimRows = el('ul', 'aim-list'); listAims(aimRows); tabs[0].textContent = T.summary; tabs[1].textContent = T.challengesTab(met, aims.length); tabs[1].classList.toggle('news', gain.opened.length + gain.records.length > 0);
       feats.replaceChildren(aimRows, ...gain.records.map(r => el('p', 'record', '', icon('crown'), el('span', '', T.newRecord[r]))), ...(gain.opened.length ? [el('p', 'record', T.opened), el('div', 'look-row', '', ...gain.opened.map(o => el('div', 'look-choice', '', swatch(o.part, o.id, act.profile.now.look), el('small', '', T.looks[o.part][o.id]))))] : []));

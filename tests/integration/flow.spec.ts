@@ -69,7 +69,7 @@ test('resigning asks first, then shows the defeat and starts another map', async
   await expect(page.getByText('Desistir da partida?')).toBeVisible();
   await button(page, 'Desistir').click();
   await step(page, 40);
-  await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Derrota' })).toBeVisible(); await expect(page.getByText('Sem ligação: os teus pontos de liga não mudaram')).toBeVisible();
   for (const row of ['Pontos', 'Recursos recolhidos', 'Tropas treinadas', 'Inimigos derrotados', 'Edifícios construídos']) await expect(page.getByRole('rowheader', { name: row })).toBeVisible();
   if (process.env.EVIDENCE) await page.screenshot({ path: 'production/qa/evidence/etapa1-fim.png' });
   await button(page, 'Outro adversário').click(); await meet(page);

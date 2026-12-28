@@ -75,6 +75,7 @@ export const T = {
   figures: { total: 'Pontos', gathered: 'Recursos recolhidos', villagers: 'Aldeões treinados', soldiers: 'Tropas treinadas', defeated: 'Inimigos derrotados', lost: 'Unidades perdidas', built: 'Edifícios construídos', razed: 'Edifícios destruídos' },
   makeCard: 'Cartão para partilhar', makeCardShort: 'Cartão', card: { won: 'Vitória', wonMany: 'Vitória da equipa', lost: 'Derrota', gathered: 'recursos', defeated: 'inimigos', length: 'duração' },
   share: 'Partilhar', download: 'Descarregar', making: 'A desenhar o cartão', cardFailed: 'Não foi possível criar o cartão. Tenta outra vez.', cardAlt: 'Cartão da partida, com o vencedor e os derrotados',
+  leagueOffline: 'Sem ligação: os teus pontos de liga não mudaram',
   again: 'Jogar outra vez', home: 'Início',
   lessons: {
     villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',
