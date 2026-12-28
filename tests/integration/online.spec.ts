@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
+import { leagueOf } from '../../server/rating';
 import { PROTOCOL, type ToPage, type ToServer } from '../../src/net/protocol';
 import type { PlayerView } from '../../src/sim/vision';
 
@@ -241,6 +242,14 @@ test('the league is read whole when the server is late with it and the other wan
   await b.setViewportSize({ width: 844, height: 390 }); await clear(b, chip); await b.screenshot({ path: `${SHOTS}/liga-inicio.png` });
 });
 
+test('the league line is there even when the line breaks and is back between the end and the last screen', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [a, b] = await regulars(browser), server = await holding(b, 'beat'); server.release(); await b.goto(home); await strangers(a, b); await inMatch(a, b); await giveUp(a);
+  await expect.poll(async () => (await league(b)).lastRated, { timeout: 15_000, intervals: [50] }).not.toBeNull(); const greeted = server.said.filter(t => t === 'hi').length; server.cut();
+  await expect.poll(() => server.said.filter(t => t === 'hi').length, { intervals: [50] }).toBe(greeted + 1); await expect.poll(async () => (await league(b)).online, { intervals: [50] }).toBe(false); expect(await scene(b)).toBe('match');
+  await expect(b.locator('.end h1')).toHaveText('Vitória', { timeout: 15_000 }); await expect(b.locator('.end .league')).toContainText('Por classificar: faltam 4 partidas');
+});
+
 test('a search given up leads to no match, and one whose line breaks goes on', async ({ browser }) => {
   test.setTimeout(90_000);
   const a = await phone(browser, 'Rita'), line = await wired(a); await a.goto(home);
@@ -321,17 +330,21 @@ test('the chip opens the table, with ten lines that say nothing of who is who', 
 test('somebody placed finds themselves in the table, and the standing is there after a reload', async ({ browser }) => {
   test.setTimeout(60_000);
   const a = await phone(browser, 'Rita');
-  const row = (pos: number, name: string, me?: true) => ({ pos, name, look: { color: 'seat', flag: 'plain', village: 'plain' }, league: 'silver' as const, points: 1400 - pos, ...(me ? { me } : {}) });
-  const top = Array.from({ length: 10 }, (_, i) => row(i + 1, `Jogador_${i + 1}`)), near = [row(130, 'maria.neves'), row(131, 'Leo77'), row(132, 'Rita', true), row(133, 'Fabio_reis'), row(134, 'Vasco_Rocha_1998')];
-  const rank = { points: 1268, league: 'gold', left: 0, next: 1350 } as const;
+  const row = (pos: number, name: string, points: number, me?: true) => ({ pos, name, look: { color: 'seat', flag: 'plain', village: 'plain' }, league: leagueOf(points), points, ...(me ? { me } : {}) });
+  const top = [1684, 1651, 1622, 1590, 1561, 1533, 1507, 1492, 1476, 1463].map((points, i) => row(i + 1, `Jogador_${i + 1}`, points)), near = [row(130, 'maria.neves', 1141), row(131, 'Leo77', 1139), row(132, 'Rita', 1132, true), row(133, 'Fabio_reis', 1130), row(134, 'Vasco_Rocha_1998', 1127)];
+  const rank = { points: 1132, league: 'silver', left: 0, next: 1200 } as const;
   await a.routeWebSocket(/\/jogo$/, ws => ws.onMessage(m => { const said = JSON.parse(String(m)) as ToServer; ws.send(JSON.stringify((said.t === 'hi' ? { t: 'hi', name: 'Rita', back: false, playing: false, rank } : { t: 'table', top, near, me: 132 }) satisfies ToPage)); }));
   await a.goto(home); await button(a, 'Classificação').click(); const rows = table(a).locator('ol li'); await expect(rows).toHaveCount(15);
   await expect(table(a).locator('li.me .who')).toHaveText('Tu (Rita)'); await expect(table(a).locator('li.jump .pos')).toHaveText('130'); await expect(table(a).getByText(/Por classificar/)).toBeHidden();
-  await a.screenshot({ path: `${SHOTS}/liga-tabela.png` });
-  await a.setViewportSize({ width: 568, height: 320 }); expect(await sits(a, 'dialog.league-table')).toEqual([]); await table(a).locator('li.me').scrollIntoViewIfNeeded(); await a.screenshot({ path: `${SHOTS}/liga-tabela-568.png` });
+  // Their own line is in sight without a touch, with those beside them, and only the list has moved.
+  const still = (): Promise<number[]> => a.evaluate(() => [scrollY, document.querySelector('#ui')!.scrollTop, document.querySelector('dialog.league-table')!.scrollTop]);
+  const seen = async (): Promise<void> => { for (const i of [11, 12, 13]) await expect(rows.nth(i)).toBeInViewport({ ratio: 1 }); expect(await still()).toEqual([0, 0, 0]); };
+  await seen(); await a.screenshot({ path: `${SHOTS}/liga-tabela.png` });
+  await button(a, 'Fechar').click(); await a.setViewportSize({ width: 568, height: 320 }); await button(a, /^Classificação/).click(); await expect(rows).toHaveCount(15); await seen();
+  expect(await sits(a, 'dialog.league-table')).toEqual([]); await a.screenshot({ path: `${SHOTS}/liga-tabela-568.png` });
   await a.setViewportSize({ width: 320, height: 568 }); expect(await sits(a, 'dialog.league-table')).toEqual([]);
   await a.setViewportSize({ width: 844, height: 390 }); await a.unrouteAll(); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.reload();
-  await expect(button(a, 'Classificação: Ouro · 1268 pontos')).toBeVisible();
+  await expect(button(a, 'Classificação: Prata · 1132 pontos')).toBeVisible();
   // No answer is said to be no line; one that comes later still fills the window.
   await button(a, /^Classificação/).click(); await expect(table(a).getByText('A carregar…')).toBeVisible(); await expect(table(a).getByText(/^Sem ligação\. A classificação/)).toBeVisible({ timeout: 8000 });
 });
@@ -349,10 +362,20 @@ test('leaving the table is asked for twice, and leaves the player still to be pl
   await expect(button(a, 'Classificação: Por classificar: faltam 5 partidas')).toBeVisible();
 });
 
+const unleft = 'Não foi possível sair da classificação. Tenta outra vez daqui a pouco.';
 test('leaving the table with no answer is said to have failed', async ({ browser }) => {
   const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click();
-  await expect(a.getByText(/Não foi possível ligar/)).toBeVisible({ timeout: 8000 });
+  await expect(a.getByText(unleft)).toBeVisible({ timeout: 8000 }); await expect(a.getByText(/Não foi possível ligar/)).toBeHidden();
+});
+test('leaving the table that fails during a match is told on the last screen', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
+  await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click(); await button(a, 'Jogar').click();
+  // Not over the search nor the match, which it would only be in the way of.
+  await a.waitForTimeout(5500); await expect(a.getByText(unleft)).toBeHidden(); await inMatch(a); await expect(a.getByText(unleft)).toBeHidden();
+  await giveUp(a); await expect(a.locator('.end h1')).toHaveText('Derrota', { timeout: 15_000 }); await expect(a.getByText(unleft)).toBeVisible();
+  await button(a, 'Está bem').click(); await a.waitForTimeout(500); await expect(a.getByText(unleft)).toBeHidden();
 });
 
 test('with a server that never answers, the match is played on the phone and the last screen says the league did not move', async ({ browser }) => {

@@ -59,6 +59,8 @@ export interface Screens {
   askName(then?: () => void, refused?: boolean): void;
   /** Bad news, with a way back. */
   sorry(text: string): void;
+  /** Something is still being told that way. */
+  readonly telling: boolean;
   /** Out of a match that goes on: stay and watch, or leave. */
   fallen(): void;
   /** A line over everything, while it lasts; '' takes it away. */
@@ -170,7 +172,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   return {
     named, code: room.askCode, askName: room.askName,
     room(r) { room.show(r); this.showScreen('room'); },
-    sorry(text) { say(news, text); show(newsBox); },
+    sorry(text) { say(news, text); show(newsBox); }, get telling() { return newsBox.open; },
     fallen() { show(out); },
     note(text) { say(line, text); line.hidden = !text; },
     gaveUp() { words('lost', T.defeat, T.ending.resign.lost); say(unranked, ''); showRated(null); side.hidden = gainBox.hidden = other.hidden = cardButton.hidden = true; say(againText, T.backToRoom); again2.setAttribute('aria-label', T.backToRoom); this.closeAll(); this.showScreen('end'); },

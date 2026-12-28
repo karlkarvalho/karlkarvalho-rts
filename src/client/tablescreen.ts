@@ -31,6 +31,11 @@ export function createTableScreen(root: HTMLElement, ask: () => void, closed: ()
     li.value = r.pos; li.children[1].setAttribute('aria-label', T.leagues[r.league]); li.children[1].setAttribute('role', 'img'); li.children[1].removeAttribute('aria-hidden');
     return li;
   }
+  /** Brings the player's own line to the middle of the list. The list alone moves: `scrollIntoView` would move all that is behind it too. */
+  function find(): void {
+    const mine = list.querySelector('.me'); if (!mine) return;
+    const l = list.getBoundingClientRect(), r = mine.getBoundingClientRect(); list.scrollTop += r.top + r.height / 2 - l.top - l.height / 2;
+  }
   function failed(): void { clearTimeout(late); if (!list.children.length) tell(T.tableOffline); }
   return {
     open() {
@@ -44,7 +49,7 @@ export function createTableScreen(root: HTMLElement, ask: () => void, closed: ()
       const last = top.at(-1)?.pos ?? 0, below = near.filter(r => r.pos > last), rows = below.map(row);
       if (below[0] && below[0].pos > last + 1) rows[0].classList.add('jump');
       list.replaceChildren(...top.map(row), ...rows);
-      left.hidden = !mine || !!mine.league; if (mine && !mine.league) say(left, T.unplaced(mine.left));
+      left.hidden = !mine || !!mine.league; if (mine && !mine.league) say(left, T.unplaced(mine.left)); find();
     },
     failed,
     close() { if (box.open) box.close(); },

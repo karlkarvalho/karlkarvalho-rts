@@ -77,7 +77,7 @@ export const T = {
   share: 'Partilhar', download: 'Descarregar', making: 'A desenhar o cartão', cardFailed: 'Não foi possível criar o cartão. Tenta outra vez.', cardAlt: 'Cartão da partida, com o vencedor e os derrotados',
   leagueOffline: 'Sem ligação: os teus pontos de liga não mudaram',
   tableYou: 'Tu', tableLoading: 'A carregar…', tableOffline: 'Sem ligação. A classificação aparece quando voltares a ter internet.',
-  leaveTable: 'Sair da classificação', leaveSure: 'Apagar os teus pontos de liga? Voltas a começar por classificar.', leaveYes: 'Apagar', leaveDone: 'Saíste da classificação',
+  leaveTable: 'Sair da classificação', leaveSure: 'Apagar os teus pontos de liga? Voltas a começar por classificar.', leaveYes: 'Apagar', leaveDone: 'Saíste da classificação', leaveFailed: 'Não foi possível sair da classificação. Tenta outra vez daqui a pouco.',
   table: 'Classificação', leagues: { iron: 'Ferro', bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', diamond: 'Diamante', legend: 'Lenda' } satisfies Record<League, string>,
   unplaced: (n: number): string => n === 1 ? 'Por classificar: falta 1 partida' : `Por classificar: faltam ${n} partidas`, leaguePoints: (n: number): string => `${n.toLocaleString('pt-PT')} pontos`, toLeague: (n: number, league: string): string => `faltam ${n.toLocaleString('pt-PT')} para ${league}`, leagueUp: (league: string): string => `Subiste a ${league}!`, leagueDown: (league: string): string => `Desceste a ${league}`,
   leagueWhy: { short: 'Partida curta de mais: os pontos não mudaram', same: 'Já jogaram três vezes hoje: os pontos não mudaram', away: 'Estavas fora quando acabou: os pontos não mudaram', off: 'Não foi possível guardar: os pontos não mudaram' } satisfies Record<Why, string>,

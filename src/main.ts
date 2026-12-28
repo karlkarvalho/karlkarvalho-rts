@@ -66,6 +66,7 @@ const standings = createStanding(localStorage);
 let rank: Standing | null = standings.read(), lastRated: Extract<ToPage, { t: 'rated' }> | null = null; // how they stand in the league, and what the last match did to it
 let awaiting = false; // the last screen is of a match the server may still have to score
 let wanted = false, leaving: ReturnType<typeof setTimeout> | undefined; // the table is on the screen; leaving it is yet to be answered
+let untold = false; // it was not done, and the player has yet to hear so
 let lent = false; // the line is up only to ask for those, and goes once they are done with
 const renderer = createRenderer(canvas), sounds = createSounds();
 type Match = { session: Session; scene: Scene; hands: Controls; hud: Hud; names: string[]; over: number; fallen: boolean; friends: boolean; aims: Challenges; guide: Guide | null; seen: number; counted: boolean; gaveUp: boolean; /** Where the last Town Centre fell, for the view to go there. */ fall: Vec | null; /** The challenge of the day being played. */ day: DayChallenge | null };
@@ -133,13 +134,15 @@ function stand(s: Standing): void { rank = s; standings.keep(s); screens.rank(s)
 function forget(): void {
   if (!link || leaving !== undefined) return;
   if (!self.name) { forgotten(); return; } // nobody was ever let in without one: the server has nothing of them
-  leaving = setTimeout(unmet, UNMET); if (link.state !== 'open') screens.note(T.connecting);
+  untold = false; leaving = setTimeout(unmet, UNMET); if (link.state !== 'open') screens.note(T.connecting);
   reach({ t: 'forget' });
 }
 /** Leaving is over, one way or the other. */
 function settled(): void { clearTimeout(leaving); leaving = undefined; if (!errand) screens.note(''); }
-function unmet(): void { settled(); if (name !== 'match') screens.sorry(T.sorry.offline); spare(); }
-function forgotten(): void { settled(); lastRated = null; stand(unplaced()); if (name !== 'match') screens.sorry(T.leaveDone); spare(); }
+function unmet(): void { settled(); untold = true; spare(); }
+/** Says that leaving the table failed, on a screen where that can be read: not over a match, nor on the way to one. */
+function confess(): void { if (!untold || screens.telling || name === 'match' || name === 'loading' || name === 'search') return; untold = false; screens.sorry(T.leaveFailed); }
+function forgotten(): void { settled(); untold = false; lastRated = null; stand(unplaced()); if (name !== 'match') screens.sorry(T.leaveDone); spare(); }
 /** Goes to the server for something: a room, or a way into one. */
 function run(m: ToServer): void {
   if (!link) { screens.sorry(T.sorry.offline); return; }
@@ -204,7 +207,7 @@ function hear(m: ToPage): void {
       break;
     }
     case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; count(true); name = 'end'; screens.gaveUp(); } break;
-    case 'moved': inRoom = stopping = lent = false; online = null; errand = null; settled(); link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
+    case 'moved': inRoom = stopping = lent = false; online = null; errand = null; if (leaving !== undefined) unmet(); link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
   }
 }
 /** Shows what somebody said: the player at once, the others when the server tells. */
@@ -335,7 +338,8 @@ function draw(dt: number): void {
   if (v.result && name === 'match') {
     if (!match.over) sounds.play(v.result.winners.includes(session.me) ? 'victory' : 'defeat');
     match.over += dt; if (match.over >= AFTERMATH) {
-      awaiting = !!online && !match.friends; const rated = awaiting ? lastRated : null;
+      awaiting = !!foe && !foe.here && !match.friends; // even if the line broke, and came back, since the end
+      const rated = awaiting ? lastRated : null;
       const gain = count(false)!; screens.end(v, match.names, match.friends, gain, match.aims.list, match.gaveUp, match.day ? daily.of(match.day.day).run : undefined, rated, !!foe?.here && !match.friends && !match.day); name = 'end'; if (gain.to.level > gain.from.level || rated && leagueGain(rated).moved === 'up') sounds.play('age');
       if (!match.friends && !match.day) { rematch ??= createRematch(foe?.here ?? true, manual ? () => 0.5 : Math.random); if (foe && !foe.here && link?.state !== 'open') rematch.hear('alone'); part(match); }
       if (online) { online = null; screens.note(''); if (!match.friends) self.busy(false); }
@@ -372,7 +376,7 @@ function frame(): void {
   last = now;
   if (document.hidden) return;
   (match ?? backdrop)?.session.update(dt);
-  look(Math.min(dt, 0.25)); resume(dt); arrive(); draw(Math.min(dt, 0.1));
+  look(Math.min(dt, 0.25)); resume(dt); arrive(); draw(Math.min(dt, 0.1)); confess();
   // A phone that cannot keep up gets a softer picture rather than a slower one.
   spent += dt;
   if (++frames < SAMPLE) return;
