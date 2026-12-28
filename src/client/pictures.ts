@@ -2,7 +2,7 @@
 // so a menu never shows anything that does not look like what appears on the map.
 
 import * as THREE from 'three';
-import { BUILDING_KINDS, type BuildingKind, UNIT_KINDS, type UnitKind } from '../sim/types';
+import { BUILDING_KINDS, type BuildingKind, type Civ, UNIT_KINDS, type UnitKind } from '../sim/types';
 import { type Assets, MOUNTED } from './assets';
 import { Batch } from './scene/batch';
 import { rowAt } from './scene/figure';
@@ -16,16 +16,16 @@ export interface Pictures { units: Record<UnitKind, string>; buildings: Record<B
 /** Draws one unit or building in a player's colour, large. */
 export type Portraits = (kind: UnitKind | BuildingKind, player: number) => Promise<HTMLCanvasElement>;
 /** For pictures one at a time, when they are asked for. */
-export function portraits(renderer: THREE.WebGLRenderer, a: Assets): Portraits {
+export function portraits(renderer: THREE.WebGLRenderer, a: Assets, civ: Civ | null = null): Portraits {
   return async (kind, player) => {
-    const s = studio(renderer, a, LARGE); s.take(kind, player); s.dispose();
+    const s = studio(renderer, a, LARGE, civ); s.take(kind, player); s.dispose();
     return s.flat;
   };
 }
 
-/** Takes all the menus' pictures, in the colours of one player. */
-export function takePictures(renderer: THREE.WebGLRenderer, a: Assets, player = 0): Pictures {
-  const s = studio(renderer, a, SIDE), out: Pictures = { units: {} as Pictures['units'], buildings: {} as Pictures['buildings'] };
+/** Takes all the menus' pictures, in the colours of one player and the clothes of a civilization. */
+export function takePictures(renderer: THREE.WebGLRenderer, a: Assets, player = 0, civ: Civ | null = null): Pictures {
+  const s = studio(renderer, a, SIDE, civ), out: Pictures = { units: {} as Pictures['units'], buildings: {} as Pictures['buildings'] };
   for (const k of BUILDING_KINDS) { s.take(k, player); out.buildings[k] = s.flat.toDataURL('image/png'); }
   for (const k of UNIT_KINDS) { s.take(k, player); out.units[k] = s.flat.toDataURL('image/png'); }
   s.dispose();
@@ -33,7 +33,7 @@ export function takePictures(renderer: THREE.WebGLRenderer, a: Assets, player = 
 }
 
 /** A lit corner with a camera; what it last took is in `flat`. The renderer comes back as it was. */
-function studio(renderer: THREE.WebGLRenderer, a: Assets, SIDE: number): { flat: HTMLCanvasElement; take(kind: UnitKind | BuildingKind, player: number): void; dispose(): void } {
+function studio(renderer: THREE.WebGLRenderer, a: Assets, SIDE: number, civ: Civ | null): { flat: HTMLCanvasElement; take(kind: UnitKind | BuildingKind, player: number): void; dispose(): void } {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50), target = new THREE.WebGLRenderTarget(SIDE, SIDE, { samples: 4 });
   target.texture.colorSpace = THREE.SRGBColorSpace;
   scene.add(new THREE.HemisphereLight('#ffffff', '#8a8468', 2.2));
@@ -57,7 +57,7 @@ function studio(renderer: THREE.WebGLRenderer, a: Assets, SIDE: number): { flat:
     shoot(Math.max(wide * 1.32, tall * 0.88 + wide * 0.6), tall * 0.46);
     b.dispose();
   }, unit = (k: UnitKind, player: number): void => {
-    const f = a.units[k], mat = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), b = new Batch(scene, f.geometry, mat, { posed: true });
+    const f = a.dressed(k, civ), mat = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), b = new Batch(scene, f.geometry, mat, { posed: true });
     const horse = MOUNTED.has(k), size = horse ? 5.2 : k === 'ram' || k === 'catapult' ? 3.6 : 2.9;
     b.begin(); b.add(m.makeRotationY(horse || k === 'ram' || k === 'catapult' ? 1 : 0.35), player, 0, rowAt(f.clips.idle, 0), k === 'villager' ? 1 : 0); b.end();
     shoot(size, horse ? 2.15 : k === 'ram' || k === 'catapult' ? 1.05 : 1.12);

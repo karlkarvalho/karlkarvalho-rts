@@ -26,9 +26,26 @@
       "clips": { "idle": "Melee_2H_Idle", "walk": "Running_B", "attack": "Melee_2H_Attack_Chop", "death": "Death_A", "cheer": "Cheering" }
     }
   },
+  "parts": {
+    "head_norse": { "from": "Barbarian", "node": "Barbarian_Head", "triangles": 360 },
+    "head_moors": { "from": "Mage", "node": "Mage_Head", "triangles": 130 },
+    "head_franks": { "from": "Rogue", "node": "Rogue_Head", "triangles": 380 },
+    "head_soldier": { "from": "Knight", "node": "Knight_Head", "triangles": 300 },
+    "shield_norse": { "from": "shield_round_barbarian", "team_hue": "blue", "team_above": 1.15, "triangles": 130 },
+    "shield_franks": { "from": "shield_badge_color", "team_hue": "red", "triangles": 130 },
+    "shield_moors": { "from": "shield_round_color", "team_hue": "red", "triangles": 130 }
+  },
+  "civs": {
+    "norse": { "villager": { "head": "head_norse", "hat": "fur" }, "archer": { "head": "head_norse", "hat": "fur" }, "knight": { "head": "head_norse", "hat": "helm", "shield": "shield_norse" } },
+    "franks": { "villager": { "head": "head_franks", "hat": "straw" }, "spearman": { "head": "head_soldier", "hat": "iron", "shield": "shield_franks" } },
+    "moors": { "villager": { "head": "head_moors", "hat": "turban" }, "spearman": { "head": "head_moors", "hat": "turban", "shield": "shield_moors" }, "knight": { "head": "head_moors", "hat": "turban", "shield": "shield_moors" }, "horseArcher": { "head": "head_moors", "hat": "turban" } }
+  },
+  "houses": [{ "node": "building_home_A", "span": 1.75, "share": 0.5 }, { "node": "building_home_B", "span": 1.65, "share": 0.35 }, { "node": "building_tavern", "span": 1.8, "share": 0.15 }],
+  "trees": [{ "node": "pine", "share": 0.38 }, { "node": "oak", "share": 0.32 }, { "node": "Tree_1_A_Color1", "share": 0.15, "tall": 1.5 }, { "node": "Tree_4_A_Color1", "bare": "Tree_Bare_2_A_Color1", "share": 0.15, "tall": 1.95 }],
+  "reefs": ["Rock_1_G_Color1", "Rock_1_H_Color1", "Rock_3_G_Color1"],
+  "budgets": { "building_tavern": 1100, "building_home_B": 1100, "Tree_1_A_Color1": 120, "Tree_4_A_Color1": 110, "Tree_Bare_2_A_Color1": 110 },
   "buildings": {
     "town_center": { "node": "building_church", "span": 3.6 },
-    "house": { "node": "building_home_A", "span": 1.75 },
     "warehouse": { "node": "building_market", "span": 2.1 },
     "barracks": { "node": "building_barracks", "span": 2.6 },
     "range": { "node": "building_archeryrange", "span": 2.8 },
@@ -41,6 +58,6 @@
   "props": [
     "building_stage_A", "building_stage_B", "building_scaffolding", "building_destroyed",
     "building_tower_catapult", "projectile_catapult", "tree_single_A", "tree_single_B", "tree_single_A_cut", "rock_single_A", "rock_single_C", "rock_single_D", "rock_single_E",
-    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target", "building_well", "building_windmill"
+    "hill_single_A", "hill_single_B", "fence_wood_straight", "barrel", "sack", "crate_A_small", "resource_lumber", "resource_stone", "cloud_big", "wheelbarrow", "target", "building_well", "building_windmill", "Tree_1_A_Color1", "Tree_4_A_Color1", "Tree_Bare_2_A_Color1", "Rock_1_G_Color1", "Rock_1_H_Color1", "Rock_3_G_Color1"
   ]
 }

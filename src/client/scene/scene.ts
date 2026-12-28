@@ -1,6 +1,7 @@
 // The match as a picture. It reads the session and draws; it never changes anything.
 
 import * as THREE from 'three';
+import { trainable } from '../../sim/civs';
 import { balance, TICK } from '../../sim/balance';
 import type { EntityId, GameEvent, Vec } from '../../sim/types';
 import feel from '../../../data/town_feel.json';
@@ -58,6 +59,8 @@ export function createScene(renderer: THREE.WebGLRenderer, a: Assets, session: S
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW, SHADOW); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03;
   root.add(sun, sun.target);
   const camera = createCamera({ size: v.size, base: v.me.base, width: innerWidth, height: innerHeight });
+  // Everyone's clothes are made ready now, so that nothing stops when the first soldier comes out.
+  for (const p of [v.me, ...v.others]) for (const k of trainable(p.civ)) a.dressed(k, p.civ);
   const terrain = createTerrain(root, v, a, still), buildings = createBuildings(root, a, v.theme, camera.yaw, still, session.me), units = createUnits(root, a, camera, () => calm.matches), marks = createMarks(root), effects = createEffects(root, a, still, camera, tiles => { if (!calm.matches) camera.shake(tiles); }), living = createLiving(root, v, still), fortune = createFortune(root, a, still);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const growth = createGrowth(() => calm.matches);

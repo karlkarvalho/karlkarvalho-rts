@@ -98,7 +98,7 @@ const screens = createScreens(ui, {
   today() { const day = dayOf(new Date()); return { c: dailyOf(day), s: daily.of(day) }; },
   cardText() { const m = match, d = m?.day; return !m || !d ? '' : `${T.dailyShare(T.dailyDate(d.date), m.aims.list[0].done, goalOf(d), daily.of(d.day).run, pointsOf(m))} ${location.origin}`; }, sided() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); },
   dressed() { link?.send({ t: 'as', look: profile.now.look, civ: profile.now.civ }); if (backdrop) dressPlayers([profile.now.look]); },
-  card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!), location.host, match!.day ? { date: T.dailyDate(match!.day.date), goal: goalOf(match!.day), says: match!.aims.list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(daily.of(match!.day.day).run)}` : T.dailyMissed } : undefined),
+  card: () => drawCard(summary(match!.session.view(), match!.names), portraits(renderer, assets!, match!.session.view().me.civ), location.host, match!.day ? { date: T.dailyDate(match!.day.date), goal: goalOf(match!.day), says: match!.aims.list[0].done ? `${T.dailyMet}. ${T.dailyRunNow(daily.of(match!.day.day).run)}` : T.dailyMissed } : undefined),
   resign() { if (match && match.session.send({ t: 'resign' }) === null) match.gaveUp = true; },
   standing() { const v = match?.session.view(); return !v ? 'two' : !v.me.alive ? 'out' : v.others.some(o => o.alive && o.team === v.me.team) ? 'partner' : v.others.filter(o => o.alive).length > 1 ? 'many' : 'two'; },
   sound: on => sounds.turn(on), soundOn: () => sounds.on, music: on => sounds.turnMusic(on), musicOn: () => sounds.music,
@@ -290,7 +290,7 @@ function goBack(u: Unfinished): void {
 /** A match about to begin, once its loading screen has been seen. */
 function resume(dt: number): void { if (again && (again.left -= dt) <= 0 && assets && pictures) { const { go: start } = again; again = null; start(); } }
 function begin(session: Session, names: string[], friends: boolean, looks: Look[], kept?: Challenges, day: DayChallenge | null = null): void {
-  leave(); dressPlayers(looks); photograph(session.me); if (online?.session !== session) lastRated = null; // the server's may have been scored already
+  leave(); dressPlayers(looks); photograph(session.me, session.view().me.civ); if (online?.session !== session) lastRated = null; // the server's may have been scored already
   const scene = createScene(renderer, assets!, session); scene.sharpness(sharp);
   const hands = createControls(canvas, session, scene, { ordered(at, attack) { scene.mark(at, attack); sounds.play('order'); answer(session.view().units.filter(u => hands.sel.has(u.id))); }, refused(c, bad) { match?.hud.toast(refusal(c, bad, session.view())); sounds.play('refused'); }, chosen() { sounds.play('tap'); } });
   const guide = screens.newcomer && !day ? createGuide() : null, aims = kept ?? createChallenges(Math.random, lastAims); if (!day) lastAims = aims.list.map(a => a.id);
@@ -305,8 +305,8 @@ const answering = gate(feel.answer.every), ANSWERS = { foot: 'answerFoot', bow: 
 /** The troops just sent somewhere answer, one sort for all of them, and not every time. */
 function answer(sent: readonly Unit[]): void { const who = answerOf(sent); if (who && answering(clock.now())) sounds.play(ANSWERS[who], feel.answer.volume[who], feel.answer.after); }
 let worn = '';
-/** The menus' pictures, taken again when the player's colours are others. */
-function photograph(me: number): void { const now = [me, ...shared.uTeams.value[me].toArray(), ...shared.uTowns.value[me].toArray()].join(); if (now === worn || !assets) return; worn = now; pictures = takePictures(renderer, assets, me); }
+/** The menus' pictures, taken again when the player's colours or civilization are others. */
+function photograph(me: number, civ: Civ | null): void { const now = [me, civ, ...shared.uTeams.value[me].toArray(), ...shared.uTowns.value[me].toArray()].join(); if (now === worn || !assets) return; worn = now; pictures = takePictures(renderer, assets, me, civ); }
 function teach(m: Match, g: Guide): void { screens.lesson(g.now); m.hud.hint(screens.newcomer ? g.now : null); if (!g.now) m.guide = null; }
 let noted = 0;
 /** Notes how far a match on this phone has gone, for a page opened anew. */

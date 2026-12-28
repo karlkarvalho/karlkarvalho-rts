@@ -3,14 +3,14 @@
 
 import * as THREE from 'three';
 import { balance, TICK } from '../../sim/balance';
-import { type EntityId, type GameEvent, type NodeKind, type Unit, UNIT_KINDS, type UnitKind, type Vec } from '../../sim/types';
+import type { Civ, EntityId, GameEvent, NodeKind, Unit, UnitKind, Vec } from '../../sim/types';
 import type { PlayerView } from '../../sim/vision';
 import { type Assets, PARTS } from '../assets';
 import { Batch } from './batch';
 import feel from '../../../data/sound_feel.json';
 import { cheers, cryers, flinch, flinches, leap } from '../feel';
 import type { CameraRig } from './camera';
-import { rowAt } from './figure';
+import { type Figure, rowAt } from './figure';
 import { CROWD } from './marks';
 import { dress } from './paint';
 
@@ -22,7 +22,7 @@ const WALK_AT: Record<UnitKind, number> = { villager: 1.5, spearman: 2.4, archer
 
 interface Body { at: Vec; face: number; clip: string; since: number; gait: number; seen: number; swing: number; hp: number; hurt: number; /** When it last gave way to a blow, and which way. */ gave: number; push: Vec }
 /** A figure of this picture, before it is known whether the picture is of a crowd. */
-interface Copy { kind: UnitKind; owner: number; at: Vec; y: number; face: number; row: number; holds: number; glow: number }
+interface Copy { figure: Figure; owner: number; at: Vec; y: number; face: number; row: number; holds: number; glow: number }
 interface Fallen { kind: UnitKind; owner: number; at: Vec; face: number; since: number }
 
 /** Where a unit is drawn, for rings and bars. */
@@ -36,19 +36,21 @@ export interface Units {
 
 /** Makes the figures' batches. */
 export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<CameraRig, 'sees' | 'yaw'>, calm: () => boolean = () => false): Units {
-  const batches = {} as Record<UnitKind, Batch>, materials: THREE.Material[] = [];
-  for (const kind of UNIT_KINDS) {
-    const f = a.units[kind], material = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), depth = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), f.poses);
+  const batches = new Map<Figure, Batch>(), materials: THREE.Material[] = [];
+  /** The batch of a figure, made when the first of its kind is seen. */
+  const batchOf = (f: Figure): Batch => {
+    const made = batches.get(f); if (made) return made;
+    const material = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), f.poses), depth = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), f.poses);
     materials.push(material, depth);
-    batches[kind] = new Batch(parent, f.geometry, material, { shadow: true, posed: true, depth });
-  }
+    const b = new Batch(parent, f.geometry, material, { shadow: true, posed: true, depth }); batches.set(f, b); return b;
+  };
   const bodies = new Map<EntityId, Body>(), fallen: Fallen[] = [];
   let blows: { from: Vec; to: Vec }[] = []; // those told of since the last picture
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scale = new THREE.Vector3(SIZE, SIZE, SIZE);
-  let lastTime = 0, lastTick = -1, copies: Copy[] = [];
+  let lastTime = 0, lastTick = -1, copies: Copy[] = [], civs = new Map<number, Civ | null>();
   const put = (kind: UnitKind, owner: number, at: Vec, y: number, face: number, clip: string, t: number, holds: number, glow = 0): void => {
-    const f = a.units[kind], c = f.clips[clip] ?? f.clips.idle;
-    copies.push({ kind, owner, at, y, face, row: rowAt(c, t), holds, glow });
+    const figure = a.dressed(kind, civs.get(owner)), c = figure.clips[clip] ?? figure.clips.idle;
+    copies.push({ figure, owner, at, y, face, row: rowAt(c, t), holds, glow });
   };
 
   return {
@@ -56,7 +58,7 @@ export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<Came
       const dt = Math.max(0, Math.min(0.2, seconds - lastTime)), stepped = now.tick !== lastTick, out: Drawn[] = [];
       lastTime = seconds; lastTick = now.tick;
       const before = new Map(prev.units.map(u => [u.id, u])), nodes = new Map(now.nodes.map(n => [n.id, n])), buildings = new Map(now.buildings.map(b => [b.id, b])), others = new Map(now.units.map(u => [u.id, u]));
-      copies = []; const cries = cryers(now);
+      copies = []; civs = new Map([now.me, ...now.others].map(p => [p.id, p.civ])); const cries = cryers(now);
       for (const u of now.units) {
         const old = before.get(u.id) ?? u, dx = u.pos.x - old.pos.x, dy = u.pos.y - old.pos.y, speed = Math.hypot(dx, dy) / TICK;
         const at = { x: old.pos.x + dx * alpha, y: old.pos.y + dy * alpha };
@@ -97,19 +99,19 @@ export function createUnits(parent: THREE.Object3D, a: Assets, camera: Pick<Came
       }
       // In a crowd nobody casts a shadow, so a body wholly outside the picture leaves nothing in it.
       const crowd = out.length > CROWD;
-      for (const b of Object.values(batches)) b.begin();
-      for (const { kind, owner, at, y, face, row, holds, glow } of copies) {
-        const f = a.units[kind];
-        if (!crowd || camera.sees(at, f.reach[row] * SIZE, f.tall[row] * SIZE)) batches[kind].add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, glow, row, holds);
+      for (const b of batches.values()) b.begin();
+      for (const { figure: f, owner, at, y, face, row, holds, glow } of copies) {
+        const b = batchOf(f);
+        if (!crowd || camera.sees(at, f.reach[row] * SIZE, f.tall[row] * SIZE)) b.add(m.compose(pos.set(at.x, y, at.y), q.setFromAxisAngle(up, face), scale), owner, glow, row, holds);
       }
-      for (const b of Object.values(batches)) { b.end(); b.mesh.castShadow = !crowd; }
+      for (const b of batches.values()) { b.end(); b.mesh.castShadow = !crowd; }
       return out;
     },
     play(events, seconds) {
       for (const e of events) if ((e.t === 'hit' || e.t === 'shot') && e.to) blows.push({ from: e.at, to: e.to });
       for (const e of events) if (e.t === 'death' && e.kind) fallen.push({ kind: e.kind as UnitKind, owner: e.player ?? 0, at: { ...e.at }, face: bodies.get(e.entity!)?.face ?? 0, since: seconds });
     },
-    dispose() { for (const b of Object.values(batches)) b.dispose(); for (const x of materials) x.dispose(); },
+    dispose() { for (const b of batches.values()) b.dispose(); for (const x of materials) x.dispose(); },
   };
 }
 
