@@ -112,10 +112,14 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
       plays: { team, bot: !who, civ: from?.civ ?? CIVS[Math.floor(rng() * CIVS.length)], level: stock?.level },
     };
   }
+  /** Whether one more fits: a room's match takes one part in `matches` of the server, one from Jogar one in `duels`. In whole numbers, so that a full server is exactly full. */
+  function fits(rated: boolean): boolean {
+    let used = rated ? data.matches : data.duels; for (const g of matches) used += g.rated ? data.matches : data.duels;
+    return used <= data.matches * data.duels;
+  }
   function begin(sides: Side[], mode: Mode, room: Room | null): boolean {
-    const who = sides.map(x => x.who);
-    if (matches.size >= data.matches) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
-    const rated = !room; // whoever has no room met by Jogar
+    const who = sides.map(x => x.who), rated = !room; // whoever has no room met by Jogar
+    if (!fits(rated)) { for (const p of who) if (p) { p.looking = false; refuse(p, 'busy'); } return false; }
     const seed = 1 + Math.floor(rng() * 2147483000), seats = sides.map(seat), stock = sides.find(x => x.stock)?.stock ?? null;
     const playing: Playing = {
       id: ids++, match: createMatch({ seed, rated, seats: seats.map(x => x.plays) }), room, mode, rated, scored: false,

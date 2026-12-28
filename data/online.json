@@ -9,6 +9,7 @@
   "ordersPerStep": 8,
   "ordersWaiting": 40,
   "matches": 12,
+  "duels": 32,
   "people": 400,
   "perAddress": 20,
   "messagesPerSecond": 30,

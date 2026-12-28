@@ -297,9 +297,22 @@ describe('the search, by the server alone', () => {
     for (const x of [again, b]) x.say({ t: 'loaded' }); wait(l, 12 * SECOND); expect(b.last('s')!.d.end).toBeUndefined(); expect(again.heard.filter(m => m.t === 'go')).toHaveLength(1);
   });
   it('says no when the server is full, and leaves them with no match', () => {
-    const n = online.matches + 1, { l, f } = table([], Array.from({ length: n }, () => null)); for (const x of f) seek(x); wait(l, 12 * SECOND);
-    const out = f.filter(x => !x.last('go')); expect(l.size.matches).toBe(online.matches); expect(out).toHaveLength(1); expect(out[0].heard.filter(m => m.t === 'no')).toEqual([{ t: 'no', why: 'busy', back: false }]);
+    const n = online.duels + 1, { l, f } = table([], Array.from({ length: n }, () => null)); for (const x of f) seek(x); wait(l, 12 * SECOND);
+    const out = f.filter(x => !x.last('go')); expect(l.size.matches).toBe(online.duels); expect(out).toHaveLength(1); expect(out[0].heard.filter(m => m.t === 'no')).toEqual([{ t: 'no', why: 'busy', back: false }]);
     f.find(x => x.last('go'))!.say({ t: 'leave' }); wait(l, 12 * SECOND); expect(out[0].last('go')).toBeUndefined();
+  });
+  it('shares its room between matches of friends, which weigh more, and those of Jogar', () => {
+    /** Two friends of their own, who start a match if there is room. */
+    const friends = (l: Lobby, n: number): Friend[] => { const f = [0, 1].map(i => new Friend(l, token(100 + n * 2 + i), `Sala${n}${i}`)); f[0].say({ t: 'make' }); f[1].say({ t: 'join', code: f[0].room.code }); begin(l, f); return f; };
+    const full = lobby(), all = Array.from({ length: online.matches + 1 }, (_, n) => friends(full, n)[0]);
+    expect(full.size.matches).toBe(online.matches); expect(all.at(-1)!.last('go')).toBeUndefined(); expect(all.at(-1)!.last('no')).toMatchObject({ why: 'busy', back: true });
+    // Three quarters of the room are taken by friends: a quarter is left for Jogar, and then nothing for anybody.
+    const rooms = online.matches * 3 / 4, left = online.duels / 4, { l, f } = table([], Array.from({ length: left + 1 }, () => null));
+    for (let n = 0; n < rooms; n++) friends(l, n);
+    for (const x of f) seek(x); wait(l, 12 * SECOND); expect(l.size.matches).toBe(rooms + left); const out = f.filter(x => !x.last('go')); expect(out).toHaveLength(1); expect(out[0].last('no')!.why).toBe('busy');
+    expect(friends(l, rooms)[0].last('no')!.why).toBe('busy');
+    // One of Jogar less is room for another such, not for a room.
+    f.find(x => x.last('go'))!.say({ t: 'leave' }); wait(l, 2); expect(friends(l, rooms + 1)[0].last('go')).toBeUndefined(); seek(out[0]); wait(l, 12 * SECOND); expect(out[0].last('go')).toBeDefined();
   });
   it('puts one of the cast in several matches at once', () => {
     const { l, book, f } = table([], Array.from({ length: 11 }, () => null)); for (const x of f) seek(x); wait(l, 12 * SECOND);

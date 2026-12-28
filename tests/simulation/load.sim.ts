@@ -55,7 +55,7 @@ it('nor does everybody with every place taken, half of them fighting, ask for mo
 });
 
 it('every place taken by a person against the strongest of the computer leaves room in each step', () => {
-  const rng = makeRng(5), book = createBook(newCast(0), 0), many = data.matches, top = balance.bot.levels.length - 1;
+  const rng = makeRng(5), book = createBook(newCast(0), 0), many = data.duels, top = balance.bot.levels.length - 1;
   const lobby = createLobby(rng, book);
   const people = Array.from({ length: many }, (_, i) => {
     const token = `chave-de-carga-${i}-0000`, heard: { go?: Extract<ToPage, { t: 'go' }> } = {};
