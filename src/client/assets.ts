@@ -25,8 +25,6 @@ export interface Assets {
   /** Tiles tall, for bars and rings. */
   heights: Record<UnitKind, number>;
   buildings: Record<BuildingKind, THREE.BufferGeometry>;
-  /** Every house there is, in the catalogue's order; the first is the one in the menus. */
-  houses: readonly THREE.BufferGeometry[];
   prop(name: string): THREE.BufferGeometry;
   /** The mill without its sails, the sails round their own middle, and where that middle is. */
   mill: { body: THREE.BufferGeometry; sails: THREE.BufferGeometry; hub: Vec3 };
@@ -144,10 +142,9 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
     return c;
   };
 
-  const houses = catalog.houses.map(h => fit(fuse(piece(h.node)), h.span)), buildings = { house: houses[0] } as Assets['buildings'];
+  const buildings = {} as Assets['buildings'];
   const stats = catalog.buildings as Record<string, { node: string; span: number }>;
   for (const kind of BUILDING_KINDS) {
-    if (kind === 'house') continue;
     if (kind === 'farm') { buildings.farm = farm(); continue; }
     const { node, span } = stats[kind === 'townCenter' ? 'town_center' : kind], parts = [piece(node)];
     if (kind === 'townCenter') parts.push(piece('barrel', 0.6, 0.35, 1.1), piece('crate_A_small', 0.62, 0.15, 1.1));
@@ -189,7 +186,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
       if (!f) dressed.set(k, f = p.make(wear(p.from, look, wardrobe)));
       return f;
     },
-    buildings, houses, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
+    buildings, prop, mill: mill(piece('building_windmill')), cart: cart(), chest: chest(), bush: bush(), mine: mine(prop),
     tree(theme, which) {
       const k = theme + which;
       let g = seasons.get(k);

@@ -1,5 +1,5 @@
 // Which of several shapes stands in a place. The place alone decides, so everyone sees the
-// same town and the same forest, and nothing about it needs to be sent or remembered.
+// same forest, and nothing about it needs to be sent or remembered.
 
 import catalog from '../../../data/model_catalog.json';
 import type { Vec } from '../../sim/types';
@@ -11,8 +11,6 @@ function pick(list: readonly { share: number }[], r: number): number {
   while (i < list.length - 1 && r >= list[i].share) r -= list[i++].share;
   return i;
 }
-/** Which house stands here, of the catalogue's. */
-export const houseAt = (at: Vec): number => pick(catalog.houses, speck(at.x, at.y, 21));
 /** Which tree grows here, of the catalogue's. */
 export const treeAt = (at: Vec): number => pick(catalog.trees, speck(at.x, at.y));
 

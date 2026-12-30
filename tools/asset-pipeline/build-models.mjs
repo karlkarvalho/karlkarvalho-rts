@@ -141,7 +141,7 @@ function sweep(doc) {
 
 /** Buildings and props in one file. */
 async function town() {
-  const names = [...new Set([...Object.values(catalog.buildings), ...catalog.houses].map(b => b.node)), ...catalog.props];
+  const names = [...new Set(Object.values(catalog.buildings).map(b => b.node)), ...catalog.props];
   const moved = new Map(); // which vertices of a mesh carry the player's colour
   let doc = null;
   for (const name of names) {

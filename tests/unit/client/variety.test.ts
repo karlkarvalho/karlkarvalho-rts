@@ -1,22 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import catalog from '../../../data/model_catalog.json';
-import { houseAt, REEF_FROM, reefs, treeAt } from '../../../src/client/scene/variety';
+import { REEF_FROM, reefs, treeAt } from '../../../src/client/scene/variety';
 import { trainable } from '../../../src/sim/civs';
 import type { Civ } from '../../../src/sim/types';
 
 const spots = Array.from({ length: 64 * 64 }, (_, i) => ({ x: i % 64, y: Math.floor(i / 64) }));
 const shares = (pick: (at: { x: number; y: number }) => number, of: number): number[] => { const n = new Array(of).fill(0); for (const s of spots) n[pick(s)]++; return n.map(k => k / spots.length); };
 
-describe('houses and trees that differ', () => {
+describe('trees that differ', () => {
   it('come in the shares the catalogue asks for', () => {
-    shares(houseAt, catalog.houses.length).forEach((s, i) => expect(s).toBeCloseTo(catalog.houses[i].share, 1));
     shares(treeAt, catalog.trees.length).forEach((s, i) => expect(s).toBeCloseTo(catalog.trees[i].share, 1));
   });
   it('are always the same in the same place, whoever looks', () => {
-    for (const s of spots.slice(0, 200)) { expect(houseAt({ ...s })).toBe(houseAt(s)); expect(treeAt({ ...s })).toBe(treeAt(s)); }
-  });
-  it('differ between neighbours: no row of twelve houses is all alike', () => {
-    for (let y = 0; y < 60; y += 5) expect(new Set(Array.from({ length: 12 }, (_, i) => houseAt({ x: 4 + i * 4, y }))).size).toBeGreaterThan(1);
+    for (const s of spots.slice(0, 200)) expect(treeAt({ ...s })).toBe(treeAt(s));
   });
 });
 

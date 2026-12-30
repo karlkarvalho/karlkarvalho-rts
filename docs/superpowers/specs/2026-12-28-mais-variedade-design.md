@@ -9,8 +9,8 @@ Duas vilas ou dois exércitos deixam de parecer iguais, sem nada novo para apren
 1. **Tropas** [P]: cada civilização tem gente sua. Os Lusos ficam como estão. Os Nórdicos têm barba, gorro de pele ou elmo, e escudo redondo;
    os Francos, chapéu de palha ou de ferro e escudo em ponta; os Mouros, turbante e escudo redondo. Os aldeões também.
    A arma, o tamanho e a cor do jogador não mudam: é por elas que se reconhece a tropa.
-2. **Casas** [P]: três, a pequena, a alta e a taberna. O lugar decide qual, sempre a mesma para todos. Contam todas como Casa.
-3. **Estábulo** [P]: ganha um cavalo e um cercado, para não se confundir com a casa alta.
+2. **Casas** [D]: todas iguais, a do menu. Houve três, escolhidas pelo lugar, mas a casa mudava de forma ao ser arrastada e parecia um erro (29 de dezembro).
+3. **Estábulo** [P]: ganha um cavalo e um cercado, para não se confundir com a casa.
 4. **Floresta** [P]: quatro árvores em vez de duas. No outono e na neve, uma delas está despida.
 5. **Mar** [P]: rochedos na água, fora do mapa.
 
