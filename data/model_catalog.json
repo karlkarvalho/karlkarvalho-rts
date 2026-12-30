@@ -40,12 +40,12 @@
     "franks": { "villager": { "head": "head_franks", "hat": "straw" }, "spearman": { "head": "head_soldier", "hat": "iron", "shield": "shield_franks" } },
     "moors": { "villager": { "head": "head_moors", "hat": "turban" }, "spearman": { "head": "head_moors", "hat": "turban", "shield": "shield_moors" }, "knight": { "head": "head_moors", "hat": "turban", "shield": "shield_moors" }, "horseArcher": { "head": "head_moors", "hat": "turban" } }
   },
-  "houses": [{ "node": "building_home_A", "span": 1.75, "share": 0.5 }, { "node": "building_home_B", "span": 1.65, "share": 0.35 }, { "node": "building_tavern", "span": 1.8, "share": 0.15 }],
   "trees": [{ "node": "pine", "share": 0.38 }, { "node": "oak", "share": 0.32 }, { "node": "Tree_1_A_Color1", "share": 0.15, "tall": 1.5 }, { "node": "Tree_4_A_Color1", "bare": "Tree_Bare_2_A_Color1", "share": 0.15, "tall": 1.95 }],
   "reefs": ["Rock_1_G_Color1", "Rock_1_H_Color1", "Rock_3_G_Color1"],
-  "budgets": { "building_tavern": 1100, "building_home_B": 1100, "Tree_1_A_Color1": 120, "Tree_4_A_Color1": 110, "Tree_Bare_2_A_Color1": 110 },
+  "budgets": { "building_home_B": 1100, "Tree_1_A_Color1": 120, "Tree_4_A_Color1": 110, "Tree_Bare_2_A_Color1": 110 },
   "buildings": {
     "town_center": { "node": "building_church", "span": 3.6 },
+    "house": { "node": "building_home_A", "span": 1.75 },
     "warehouse": { "node": "building_market", "span": 2.1 },
     "barracks": { "node": "building_barracks", "span": 2.6 },
     "range": { "node": "building_archeryrange", "span": 2.8 },
