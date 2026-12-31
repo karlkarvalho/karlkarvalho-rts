@@ -1,6 +1,6 @@
 # Três Eras: conta do jogador
 
-Estado: **por aprovar com o plano** · 2026-12-31. Completa `2026-12-27-classificacao-ligas-design.md`, que
+Estado: **aprovado** · 2026-12-31. Completa `2026-12-27-classificacao-ligas-design.md`, que
 deixava as contas para depois.
 
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta nossa, que pode ser corrigida.
