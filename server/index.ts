@@ -61,7 +61,7 @@ function database(): Store {
   if (!process.env.K_SERVICE) return memoryStore();
   // Without it nothing would ever be kept: better that this version does not start, and the one before stays online.
   const project = process.env.PROJECT_ID; if (!project) throw new Error('PROJECT_ID is missing: deploy.sh sets it');
-  return firestoreStore({ project, collection: 'ligas', fetch, token: metadataToken(fetch) });
+  return firestoreStore({ project, collection: 'ligas', accounts: 'contas', fetch, token: metadataToken(fetch) });
 }
 const day = Math.floor(Date.now() / 86_400_000), book = createBook(newCast(day), day), lobby = createLobby(Math.random, book);
 const keeper = createKeeper({ store: database(), book, lobby, now: Date.now, log: line => console.warn(line) });

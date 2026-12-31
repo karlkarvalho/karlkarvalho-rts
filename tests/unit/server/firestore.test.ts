@@ -46,7 +46,7 @@ function google() {
   }) as typeof fetch;
   return { docs, asked, fake };
 }
-const storeOn = (fake: typeof fetch) => firestoreStore({ project: 'proj', collection: 'ligas', fetch: fake, token: async () => 'pass' });
+const storeOn = (fake: typeof fetch) => firestoreStore({ project: 'proj', collection: 'ligas', accounts: 'contas', fetch: fake, token: async () => 'pass' });
 const rec = (o: Partial<Rec> = {}): Rec => ({ name: 'Rita', look: { ...PLAIN }, points: 1012, counted: data.placement, won: 3, day: 90, met: [{ id: 'c1', day: 89 }], ...o });
 
 contract(() => storeOn(google().fake));
@@ -82,6 +82,11 @@ describe('Firestore', () => {
     for (const ask of [down.get('k'), down.put('k', rec()), down.remove('k'), down.top(1), down.near(1, 'k', 1), down.ahead(1), down.cast(), down.saveCast(newCast(1)), down.sweep(1)]) await expect(ask).rejects.toThrow('500');
     await expect(storeOn((async () => json({}, 404)) as typeof fetch).put('k', rec())).rejects.toThrow('404');
   });
+  it('takes an account it cannot read for none', async () => {
+    const { fake, docs } = google(), s = storeOn(fake); docs.set('contas/a', { text: { stringValue: '{"xp":' }, day: { integerValue: '1' } }); docs.set('contas/b', {}); docs.set('contas/c', { text: { stringValue: '7' } });
+    for (const k of ['a', 'b', 'c']) expect(await s.account(k)).toBeNull();
+    const down = storeOn((async () => json({}, 500)) as typeof fetch); await expect(down.account('k')).rejects.toThrow('500'); await expect(down.removeAccount('k')).rejects.toThrow('500');
+  });
   it('names nobody when it fails', async () => { await expect(storeOn((async () => json({}, 500)) as typeof fetch).get('secret-key')).rejects.not.toThrow('secret-key'); });
   it('leaves out of its lists what it cannot read', async () => {
     const { fake, docs } = google(), s = storeOn(fake); await s.put('a', rec()); docs.set('ligas/b', { table: { integerValue: '2000' } }); docs.set('ligas/c', {});
@@ -100,7 +105,7 @@ describe('the pass', () => {
     return { clock, asked, token };
   }
   it('is asked for once for ten requests at once and ten more', async () => {
-    const { token, asked } = metadata(), { fake } = google(), s = firestoreStore({ project: 'proj', collection: 'ligas', fetch: fake, token });
+    const { token, asked } = metadata(), { fake } = google(), s = firestoreStore({ project: 'proj', collection: 'ligas', accounts: 'contas', fetch: fake, token });
     await Promise.all(Array.from({ length: 10 }, () => s.get('k'))); for (let i = 0; i < 10; i++) await s.get('k');
     expect(asked).toEqual([{ url: METADATA, flavor: 'Google' }]);
   });

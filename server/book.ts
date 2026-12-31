@@ -20,7 +20,7 @@ export interface Book {
   readonly cast: CastDoc;
   /** Puts the cast that was kept in place of this one, moved on to today; false, and nothing done, once a match has moved this one. */
   swap(kept: CastDoc): boolean;
-  /** Writes down a finished match; each side is a person's key or the id of one of the cast. `off` is only for whoever could not be read, and for the cast against them. */
+  /** Writes down a finished match; each side is a person's key or the id of one of the cast. `off` is only for whoever could not be read, or has no account. */
   end(a: string, b: string, e: Ended): [Moved, Moved];
   /** What has changed since last asked, to be kept: copies. */
   changed(): { recs: { key: string; rec: Rec }[]; cast: boolean };
@@ -75,9 +75,8 @@ export function createBook(cast: CastDoc, day: number): Book {
     drop(key) { recs.delete(key); },
     end(a, b, e) {
       const x = sideOf(a), y = sideOf(b), off = (s: Side | null): Moved => ({ points: s?.points ?? data.start, counts: false, won: false, why: 'off' });
-      // One of the cast stays put against somebody who could not be read, and so do two such.
-      if ((!x && (!y || members.has(b))) || (!y && members.has(a))) return [off(x), off(y)];
-      // A person moves as usual: `off` would tell them that their opponent was a person too.
+      if (!x && !y) return [off(x), off(y)];
+      // Whoever is known moves as usual, a person or one of the cast alike: the table would tell which of the two they are.
       const moved = settle([x ?? unread(a), y ?? unread(b)], e);
       if (x) write(a, b, moved[0], e.day); else moved[0] = off(x);
       if (y) write(b, a, moved[1], e.day); else moved[1] = off(y);

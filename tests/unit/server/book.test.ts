@@ -41,10 +41,16 @@ describe('the book', () => {
     b.end('a', 'b', ended()); const { recs } = b.changed(); expect(b.changed()).toEqual({ recs: [], cast: false });
     b.end('a', 'b', ended()); expect(recs[0].rec.counted).toBe(21);
   });
-  it('counts nothing for whoever could not be read, nor for one of the cast against them', () => {
+  it('counts nothing between two who could not be read', () => {
     const b = book({ a: undefined, d: undefined }), before = pointsOf(b); expect(b.of('a')).toBeNull();
-    for (const other of ['d', 'c3']) for (const m of [...b.end('a', other, ended()), ...b.end(other, 'a', ended())]) expect(m).toMatchObject({ counts: false, won: false, why: 'off' });
+    for (const m of [...b.end('a', 'd', ended()), ...b.end('d', 'a', ended())]) expect(m).toMatchObject({ counts: false, won: false, why: 'off' });
     expect(pointsOf(b)).toEqual(before); expect(b.changed()).toEqual({ recs: [], cast: false }); expect(b.of('a')).toBeNull();
+  });
+  it('moves one of the cast against whoever could not be read as it would a person', () => {
+    const b = book({ a: undefined, p: rec() }), m = b.cast.members[3]; m.points = 1000;
+    const person = b.end('p', 'a', ended())[0], [cast, off] = b.end('c3', 'a', ended());
+    expect(cast.points).toBe(person.points); expect(m.points).toBe(person.points); expect(off).toMatchObject({ counts: false, why: 'off' }); expect(b.changed().cast).toBe(true);
+    const was = m.points; expect(b.end('a', 'c3', ended())[0]).toMatchObject({ counts: false, why: 'off' }); expect(m.points).toBeLessThan(was); expect(b.of('a')).toBeNull();
   });
   it('counts as usual for a person whose opponent could not be read, as if that one had the points of the start', () => {
     const off = { points: data.start, counts: false, won: false, why: 'off' }, b = book({ a: undefined, b: rec({ points: 1100 }) }), known = book({ a: rec({ points: data.start }), b: rec({ points: 1100 }) });

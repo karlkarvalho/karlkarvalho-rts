@@ -1,7 +1,9 @@
-// The database in Google's Firestore, spoken to over plain HTTP. One document for each player, and one for the whole cast.
+// The database in Google's Firestore, spoken to over plain HTTP. One document for each player, and another for the
+// progress of their account, and one for the whole cast.
 
 import data from '../data/ranking.json' with { type: 'json' };
 import { cleanLook } from '../src/net/look';
+import { cleanProgress, type Progress } from '../src/net/progress';
 import { cleanCiv } from '../src/sim/civs';
 import type { CastDoc, Member } from './cast';
 import type { Listed, Rec, Store } from './store';
@@ -45,6 +47,13 @@ export function toRec(f: Fields | undefined): Rec | null {
   if (typeof name !== 'string' || !whole(points, counted, won, day) || !Array.isArray(met) || !met.every(m => typeof m?.id === 'string' && whole(m.day))) return null;
   return { name, look: cleanLook(look), points: points!, counted: counted!, won: won!, day: day!, met: met.map(({ id, day }) => ({ id, day })) };
 }
+/** The progress goes as text: nothing is ever looked up by what is in it. */
+export const accountFields = (p: Progress, day: number): Fields => fieldsOf({ text: JSON.stringify(p), day });
+/** Null when it cannot be read. */
+export function toProgress(f: Fields | undefined): Progress | null {
+  const { text } = plainAll(f); if (typeof text !== 'string') return null;
+  try { return cleanProgress(JSON.parse(text)); } catch { return null; }
+}
 export const castFields = (c: CastDoc): Fields => fieldsOf(c);
 /** Null when it is not a cast. */
 export function toCast(f: Fields | undefined): CastDoc | null {
@@ -73,9 +82,9 @@ export function metadataToken(ask: typeof fetch, now: () => number = Date.now): 
   };
 }
 
-export function firestoreStore(o: { project: string; collection: string; fetch: typeof fetch; token: () => Promise<string> }): Store {
+export function firestoreStore(o: { project: string; collection: string; accounts: string; fetch: typeof fetch; token: () => Promise<string> }): Store {
   const root = `https://firestore.googleapis.com/v1/projects/${o.project}/databases/(default)/documents`;
-  const at = (key: string): string => `/${o.collection}/${encodeURIComponent(key)}`, castAt = `/${o.collection}-elenco/atual`;
+  const at = (key: string): string => `/${o.collection}/${encodeURIComponent(key)}`, accountAt = (key: string): string => `/${o.accounts}/${encodeURIComponent(key)}`, castAt = `/${o.collection}-elenco/atual`;
   /** The answer, or null for a 404. An error says only its number: the address has a player's key in it. */
   async function ask(method: string, path: string, body?: object): Promise<unknown> {
     const text = body && JSON.stringify(body); // before any wait, so that it is what was given
@@ -117,6 +126,9 @@ export function firestoreStore(o: { project: string; collection: string; fetch: 
       const [a] = await ask('POST', ':runAggregationQuery', { structuredAggregationQuery: { structuredQuery: { from, ...where('table', 'GREATER_THAN', points) }, aggregations: [{ alias: 'n', count: {} }] } }) as { result: { aggregateFields: Fields } }[];
       return plain(a.result.aggregateFields.n) as number;
     },
+    async account(key) { return toProgress(await read(accountAt(key))); },
+    async putAccount(key, p, day) { await ask('PATCH', accountAt(key), { fields: accountFields(p, day) }); },
+    async removeAccount(key) { await ask('DELETE', accountAt(key)); },
     async cast() { return toCast(await read(castAt)); },
     async saveCast(c) { await ask('PATCH', castAt, { fields: castFields(c) }); },
     async sweep(before) {
