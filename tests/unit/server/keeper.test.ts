@@ -63,7 +63,8 @@ describe('whoever arrives', () => {
     expect(p.heard).toEqual([]); expect(lobby.size.people).toBe(0); expect(book.of(keyFor('ana'))).toBeNull();
   });
   it('leaves nothing in the book when turned away', async () => {
-    const { page, book, lobby } = setup(), p = page(); p.hi('ana', { name: '' }); await settle(); expect(p.last('no')!.why).toBe('name'); expect(book.of(keyFor('ana'))).toBeNull(); expect(lobby.size.people).toBe(0);
+    const { page, book, lobby } = setup(); for (let i = 0; i < online.people; i++) lobby.hear({ send() { /* a crowd */ }, close() { /* a crowd */ } }, { t: 'hi', v: PROTOCOL, token: `crowd-${String(i).padStart(12, '0')}`, name: 'Rui' });
+    const p = page(); p.hi('ana'); await settle(); expect(p.last('no')!.why).toBe('busy'); expect(book.of(keyFor('ana'))).toBeNull(); expect(lobby.size.people).toBe(online.people);
   });
   it('is not read at all with another version or no token, nor when already known here', async () => {
     const { broken, page, kept } = setup(), read: string[] = []; broken.get = k => { read.push(k); return kept.get(k); };
@@ -107,6 +108,13 @@ describe('an account', () => {
   it('is not waited for more than two seconds in all', async () => {
     const s = setup(), p = s.page(), slow = gate<string | null>(); s.door.verify = () => slow.wait; p.hi('ana'); await vi.advanceTimersByTimeAsync(1999); expect(p.heard).toEqual([]);
     await vi.advanceTimersByTimeAsync(1); expect(p.last('hi')).toMatchObject({ account: false }); slow.open('ana'); await settle(); expect(p.heard.filter(m => m.t === 'hi')).toHaveLength(1);
+  });
+  it('is let in with no name, to fetch the one it has, but meets nobody until there is one', async () => {
+    const s = setup(), p = s.page(); p.hi('ana', { name: '' }); await settle(); expect(p.last('hi')).toMatchObject({ account: true, name: '' });
+    for (const m of [{ t: 'find' }, { t: 'make' }, { t: 'join', code: 'ABCD' }]) { p.heard.length = 0; p.hear(m); expect(p.last('no')?.why).toBe('name'); } expect(s.lobby.size.rooms).toBe(0);
+    p.hear({ t: 'name', name: 'Ana' }); seek(s, p);
+    await s.kept.put(keyFor('bia'), rec()); const q = s.page(); q.hi('bia', { name: '' }); await settle(); expect(q.last('hi')!.name).toBe('Rita'); expect(s.book.of(keyFor('bia'))!.name).toBe('Rita');
+    const r = s.page(); r.hi('rui', { ...none, name: '' }); await settle(); expect(r.last('no')!.why).toBe('name');
   });
   it('joins what the phone brings with what it has, and keeps it', async () => {
     const s = setup(), p = s.page(); await s.kept.putAccount(keyFor('ana'), progress({ xp: 500 }), DAY); p.hi('ana'); p.hear({ t: 'keep', progress: progress({ won: 9 }), mine: false }); await settle();

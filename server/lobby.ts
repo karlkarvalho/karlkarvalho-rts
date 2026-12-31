@@ -59,7 +59,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   const tell = (p: Person, m: ToPage): void => p.line?.send(m);
   const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
   /** Puts how they now show themselves in their record. */
-  const sign = (p: Person): void => { const x = book.of(p.key); if (x) { x.name = p.name; x.look = p.look; } };
+  const sign = (p: Person): void => { const x = book.of(p.key); if (x) { x.name = p.name || x.name; x.look = p.look; } };
   function hello(p: Person): void { const x = book.of(p.key); sign(p); tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: x && standing(x), account: p.account }); }
 
   // Rooms ------------------------------------------------------------------------------------
@@ -281,7 +281,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (account && key) follow(m.token, key);
     const name = cleanName(m.name); let p = people.get(m.token);
     if (!p) {
-      if (!name) { line.send({ t: 'no', why: 'name', back: false }); return; }
+      // An account may still have to be asked what they are called: they are let in for that.
+      if (!name && !account) { line.send({ t: 'no', why: 'name', back: false }); return; }
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
       people.set(m.token, p = { id: ids++, token: m.token, key: key ?? m.token, account, fit: null, name: '', line: null, absent: 0, room: null, playing: null, looking: false, since: 0, until: 0, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9, met: [] });
     }
@@ -289,7 +290,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     hush(p);
     if (key) become(p, key, account);
     p.fit = typeof m.level === 'number' && Number.isFinite(m.level) ? Math.max(0, Math.min(ranking.cast.home.length - 1, Math.floor(m.level))) : null;
-    p.name = name || p.name;
+    p.name = name || p.name || book.of(p.key)?.name || '';
     if (m.look !== undefined) p.look = cleanLook(m.look);
     side(p, m.civ);
     p.line = line; p.absent = 0; lines.set(line, p);
@@ -308,6 +309,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (m.t === 'hi') { greet(line, m, key, account); return; }
     if (!p) return;
     const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && hostOf(r) === mine && !r.playing;
+    if (!p.name && (m.t === 'make' || m.t === 'join' || m.t === 'find')) { refuse(p, 'name'); return; } // nobody meets the nameless
     switch (m.t) {
       case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
       case 'as': {
