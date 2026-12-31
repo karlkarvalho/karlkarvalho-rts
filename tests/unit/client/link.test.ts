@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLink, type LineState } from '../../../src/client/link';
 import { createSelf } from '../../../src/client/self';
-import type { ToPage, ToServer } from '../../../src/net/protocol';
+import type { ToPage } from '../../../src/net/protocol';
 
 /** A socket whose other end is the test. */
 class Wire {
@@ -29,14 +29,6 @@ describe('the line to the server', () => {
     link.wake(); expect(Wire.all).toHaveLength(2); vi.advanceTimersByTime(13_000); expect(Wire.all.length).toBeGreaterThan(2);
   });
   it('starts over on demand, deaf to the old line', () => { const { link, heard } = line(); link.start(); const old = Wire.all[0]; link.renew(); expect(Wire.all).toHaveLength(2); expect(old.onmessage).toBeNull(); Wire.all[1].answer(); expect(heard).toHaveLength(1); });
-  it('waits for its first words, and drops them if the line changed meanwhile', async () => {
-    const waits: ((m: ToServer) => void)[] = []; Wire.all = [];
-    const link = createLink('ws://x', () => new Promise<ToServer>(ok => { waits.push(ok); }), () => {}, () => {}, Wire as unknown as typeof WebSocket);
-    link.start(); Wire.all[0].readyState = 1; Wire.all[0].onopen!(); expect(Wire.all[0].sent).toEqual([]);
-    link.renew(); Wire.all[1].readyState = 1; Wire.all[1].onopen!();
-    for (const go of waits) go({ t: 'hi', v: 11, token: 'k', name: 'Ana' }); await vi.advanceTimersByTimeAsync(0);
-    expect(Wire.all[0].sent).toEqual([]); expect(Wire.all[1].sent).toHaveLength(1); link.stop();
-  });
   it('stays closed once stopped', () => { const { link } = line(); link.start(); Wire.all[0].answer(); link.stop(); vi.advanceTimersByTime(60_000); link.wake(); expect(Wire.all).toHaveLength(1); expect(link.state).toBe('off'); });
 });
 

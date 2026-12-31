@@ -20,7 +20,6 @@
     "smoke": "npm run build:single && playwright test --grep @boot"
   },
   "dependencies": {
-    "firebase": "13.5.1",
     "three": "0.186.1",
     "ws": "8.23.4"
   },

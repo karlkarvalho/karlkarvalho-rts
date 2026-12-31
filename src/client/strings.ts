@@ -81,15 +81,6 @@ export const T = {
   table: 'Classificação', leagues: { iron: 'Ferro', bronze: 'Bronze', silver: 'Prata', gold: 'Ouro', diamond: 'Diamante', legend: 'Lenda' } satisfies Record<League, string>,
   unplaced: (n: number): string => n === 1 ? 'Por classificar: falta 1 partida' : `Por classificar: faltam ${n} partidas`, leaguePoints: (n: number): string => `${n.toLocaleString('pt-PT')} pontos`, toLeague: (n: number, league: string): string => `faltam ${n.toLocaleString('pt-PT')} para ${league}`, leagueUp: (league: string): string => `Subiste a ${league}!`, leagueDown: (league: string): string => `Desceste a ${league}`,
   leagueWhy: { short: 'Partida curta de mais: os pontos não mudaram', same: 'Já jogaram três vezes hoje: os pontos não mudaram', away: 'Estavas fora quando acabou: os pontos não mudaram', off: 'Não foi possível guardar: os pontos não mudaram' } satisfies Record<Why, string>,
-  account: {
-    way: 'Guardar o meu progresso', mine: 'A tua conta', google: 'Continuar com o Google', or: 'ou', email: 'Email', password: 'Palavra-passe', enter: 'Entrar', create: 'Criar conta', working: 'Um momento…',
-    forgot: 'Esqueci-me da palavra-passe', sent: 'Se esse email tiver conta, vai receber uma mensagem',
-    wrong: 'Email ou palavra-passe errados', taken: 'Esse email já tem conta: toca em Entrar', weak: 'Escolhe uma palavra-passe mais comprida', badEmail: 'Esse email não parece certo', offline: 'Sem ligação. Tenta outra vez.', often: 'Demasiadas tentativas. Espera um pouco.',
-    closed: 'A janela do Google fechou-se antes do fim', blocked: 'O Google não abriu aqui. Entra com email e palavra-passe.', other: 'Não foi possível entrar. Tenta outra vez.',
-    leave: 'Sair da conta', unsent: 'Há progresso que ainda não foi guardado. Se saíres agora, perde-se.', leaveYes: 'Sair mesmo assim',
-    erase: 'Apagar conta', eraseSure: 'Apagar a conta, o progresso e os pontos de liga? Não se pode desfazer.', eraseAgain: 'Para confirmar, entra outra vez com o Google.', erasePassword: 'Para confirmar, escreve a tua palavra-passe.', eraseFailed: 'Não conseguimos apagar a conta. Tenta outra vez.', erased: 'A tua conta foi apagada',
-    whose: 'Este telemóvel tem progresso de outra conta', only: 'Usar só o da conta', both: 'Juntar os dois', guest: 'Com conta, esta partida contava para a liga',
-  },
   again: 'Jogar outra vez', home: 'Início',
   lessons: {
     villager: 'Toca em Aldeões e treina mais um. São eles que apanham comida, madeira e ouro.', house: 'Toca em Construir e faz uma Casa. Sem casas não cabe mais gente.', barracks: 'Agora constrói um Quartel. É ele que treina soldados e abre a era Feudal.',

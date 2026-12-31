@@ -28,9 +28,9 @@ class Page implements Line {
 const LUCK: Record<Ending, number[]> = { agrees: [0.5, 0.9, 0.3], asks: [0.1, 0.3], refuses: [0.5, 0.1, 0.3], leaves: [0.9, 0.3] };
 
 /** Looks for an opponent for fifteen seconds, plays five minutes, resigns, and sees about a rematch. */
-function evening(against: 'person' | 'cast', ending: Ending, known = true): ToldAt[] {
+function evening(against: 'person' | 'cast', ending: Ending): ToldAt[] {
   const luck = [0.5, 0.99], usual = makeRng(3), clock = { at: 0 }, tokens = ['token-of-the-player', 'token-of-the-other'];
-  const book = createBook(newCast(0), 0); if (known) for (const t of tokens) book.learn(t, { name: '', look: PLAIN, points: 1000, counted: 20, won: 9, day: 0, met: [] } satisfies Rec);
+  const book = createBook(newCast(0), 0); for (const t of tokens) book.learn(t, { name: '', look: PLAIN, points: 1000, counted: 20, won: 9, day: 0, met: [] } satisfies Rec);
   const l = createLobby(() => luck.shift() ?? usual(), book), me = new Page(l, tokens[0], 'Ana', clock), other = against === 'person' ? new Page(l, tokens[1], 'Rui', clock) : null;
   const pass = (seconds: number): void => { for (let i = 0; i < seconds * SECOND; i++) { clock.at++; l.tick(); } };
   const both = (m: ToServer): void => { me.say(m); other?.say(m); };
@@ -59,8 +59,8 @@ function shapes(heard: ToldAt[]): Record<string, string[]> {
 const keys = (x: unknown): string[] => typeof x !== 'object' || x === null ? [] : Object.entries(x).flatMap(([k, y]) => Array.isArray(x) ? keys(y) : [k, ...keys(y)]);
 const go = (heard: ToldAt[]) => heard.flatMap(({ at, m }) => m.t === 'go' ? [{ at, m }] : []);
 
-describe.each(ENDINGS.flatMap(ending => [[ending, 'with an account', true], [ending, 'without one', false]] as const))('an evening against somebody who %s, %s', (ending, _, known) => {
-  let person: ToldAt[], cast: ToldAt[]; beforeAll(() => { person = evening('person', ending, known); cast = evening('cast', ending, known); }, 30000);
+describe.each(ENDINGS)('an evening against somebody who %s', ending => {
+  let person: ToldAt[], cast: ToldAt[]; beforeAll(() => { person = evening('person', ending); cast = evening('cast', ending); }, 30000);
   it('has the same messages, in the same order, with the same fields', () => {
     const order = (heard: ToldAt[]) => heard.map(x => x.m.t).filter(t => t !== 's');
     expect(order(cast)).toEqual(order(person)); expect(shapes(cast)).toEqual(shapes(person));

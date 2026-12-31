@@ -6,7 +6,6 @@
 //                       core loop marked (loop()), events too
 //   window.GAME_CLOCK   a clock a check may inject before the game starts
 //   window.GAME_AUDIO   an AudioContext a check may inject
-//   window.GAME_FIREBASE what Firebase is known by, instead of data/firebase.json's
 //   ?manual=1           the loop does not run; only step() moves the game
 //   ?scene=<name>       start in that scene
 //   ?seed=<n>           the seed, instead of data/config.json's
@@ -53,7 +52,6 @@ declare global {
     game?: GameHook;
     GAME_CLOCK?: Clock;
     GAME_AUDIO?: AudioContext;
-    GAME_FIREBASE?: { projectId: string; apiKey: string; authDomain: string; appId: string };
   }
 }
 

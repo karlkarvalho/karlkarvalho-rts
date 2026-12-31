@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto';
 import data from '../data/ranking.json' with { type: 'json' };
 import type { Look } from '../src/net/look';
-import type { Progress } from '../src/net/progress';
 import type { CastDoc } from './cast';
 
 /** `counted` and `won`: the matches that moved their points; `day`: the last one they played; `met`: whom they met, and when. */
@@ -20,31 +19,20 @@ export interface Store {
   near(points: number, key: string, n: number): Promise<{ above: Listed[]; below: Listed[] }>;
   /** How many with a league have more points. */
   ahead(points: number): Promise<number>;
-  /** The progress of an account; null when there is none. Nobody's is ever swept. */
-  account(key: string): Promise<Progress | null>;
-  putAccount(key: string, p: Progress, day: number): Promise<void>;
-  /** Leaves in its place only that it was erased, and when, in milliseconds: a pass given before that is good for a while yet. */
-  removeAccount(key: string, at: number): Promise<void>;
-  /** When it was erased; null when it was not, or that is forgotten. */
-  erased(key: string): Promise<number | null>;
-  /** Forgets those erased before then. */
-  sweepErased(before: number): Promise<void>;
   cast(): Promise<CastDoc | null>;
   saveCast(c: CastDoc): Promise<void>;
   /** Removes those who have not played since before that day; says how many. */
   sweep(before: number): Promise<number>;
 }
 
-/** What the database knows an account by: never its name in Firebase. */
+/** What the database knows a player by: never the token itself. */
 export function keyOf(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
-/** What a guest goes by here. It is no account's, whatever they say their token is. */
-export const guestKey = (token: string): string => keyOf(`guest:${token}`);
 
 /** Keeps and hands out copies, as a database would. */
 export function memoryStore(): Store {
-  const recs = new Map<string, Rec>(), accounts = new Map<string, Progress>(), gone = new Map<string, number>();
+  const recs = new Map<string, Rec>();
   let kept: CastDoc | null = null;
   /** Those with a league, most points first. */
   const ranked = (): Listed[] => [...recs]
@@ -61,11 +49,6 @@ export function memoryStore(): Store {
       return { above: above.reverse().slice(0, n), below: others.filter((l) => l.points <= points).slice(0, n) };
     },
     async ahead(points) { return ranked().filter((l) => l.points > points).length; },
-    async account(key) { return structuredClone(accounts.get(key) ?? null); },
-    async putAccount(key, p) { accounts.set(key, structuredClone(p)); gone.delete(key); },
-    async removeAccount(key, at) { accounts.delete(key); gone.set(key, at); },
-    async erased(key) { return gone.get(key) ?? null; },
-    async sweepErased(before) { for (const [key, at] of gone) if (at < before) gone.delete(key); },
     async cast() { return structuredClone(kept); },
     async saveCast(c) { kept = structuredClone(c); },
     async sweep(before) {

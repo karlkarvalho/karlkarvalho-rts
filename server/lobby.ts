@@ -21,10 +21,8 @@ import { leagueOf, standing } from './rating';
 export interface Line { send(m: ToPage): void; close(): void }
 /** Everyone on the server. */
 export interface Lobby {
-  /** A message from a page, whatever it may hold. With a `hi` comes what the book knows them by, and whether that is an account; without it, their token does. */
-  hear(line: Line, raw: unknown, key?: string, account?: boolean): void;
-  /** What the book knows whoever has this token by, and whether that is an account; null when they are not here. */
-  who(token: string): { key: string; account: boolean } | null;
+  /** A message from a page, whatever it may hold. With a `hi` comes what the book knows them by; without it, their token does. */
+  hear(line: Line, raw: unknown, key?: string): void;
   /** The connection is lost. */
   gone(line: Line): void;
   /** A tenth of a second has passed. */
@@ -33,7 +31,7 @@ export interface Lobby {
 }
 
 /** `since` and `until`: when the search they are in began, and when it has lasted enough. `met`: whom of the cast they met last. */
-interface Person { id: number; token: string; key: string; account: boolean; /** How good their opponents should be, when only their phone can tell. Not `level`: that is how one of the cast is told from a person. */ fit: number | null; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number; met: { id: string }[] }
+interface Person { id: number; token: string; key: string; name: string; line: Line | null; absent: number; room: Room | null; playing: Playing | null; looking: boolean; since: number; until: number; look: Look; civ: Civ; rematch: Rematch | null; spoke: number; met: { id: string }[] }
 /** Two who have just played each other, and which of them want another. `wants` and `leaves`: when one of the cast will. */
 interface Rematch { two: [Person, Person | Stock]; want: Set<Person | Stock>; wants: number; leaves: number }
 /** `ids`: each one's key, or the id of one of the cast, which never leaves the server. The leagues are those of the start: one that moved meanwhile would give the cast away.
@@ -59,8 +57,8 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   const tell = (p: Person, m: ToPage): void => p.line?.send(m);
   const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
   /** Puts how they now show themselves in their record. */
-  const sign = (p: Person): void => { const x = book.of(p.key); if (x) { x.name = p.name || x.name; x.look = p.look; } };
-  function hello(p: Person): void { const x = book.of(p.key); sign(p); tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: x && standing(x), account: p.account }); }
+  const sign = (p: Person): void => { const x = book.of(p.key); if (x) { x.name = p.name; x.look = p.look; } };
+  function hello(p: Person): void { const x = book.of(p.key); sign(p); tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: x && standing(x) }); }
 
   // Rooms ------------------------------------------------------------------------------------
   /** The places in the order of the match: with teams, partners side by side. */
@@ -237,9 +235,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   }
   /** One of the cast they have not met lately. That is kept here too: whoever has no record would meet the same few again and again. */
   function stranger(p: Person, me: ReturnType<typeof recordOf>): Stock {
-    // The phone's word chooses among the cast and does nothing else: their points stay those of the start.
-    const like = p.fit === null || book.of(p.key) ? me : { points: ranking.cast.home[p.fit], counted: p.fit && ranking.placement, met: me.met };
-    const m = pick(book.cast, { ...like, met: [...me.met, ...p.met] }, rng); p.met = [...p.met, { id: m.id }].slice(-ranking.cast.unlike); return m;
+    const m = pick(book.cast, { ...me, met: [...me.met, ...p.met] }, rng); p.met = [...p.met, { id: m.id }].slice(-ranking.cast.unlike); return m;
   }
   /**
    * At the end of each wait, brings whoever waited together with the nearest in points of those who have waited long
@@ -258,39 +254,20 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   // People -----------------------------------------------------------------------------------
   /** Takes a civilization. Another one changes the match to come, so whoever was ready may think again. */
   function side(p: Person, raw: unknown): void { const civ = cleanCiv(raw); if (!civ || civ === p.civ) return; p.civ = civ; if (p.room && !p.room.playing) unsettle(p.room); }
-  /** Whoever is here with an account and now comes by another phone goes on there: their room and their match with them. */
-  function follow(token: string, key: string): void {
-    const p = people.get(token), q = [...people.values()].find(o => o.account && o.key === key && o !== p);
-    if (!q || p?.playing) return;
-    if (p) { part(p); hush(p); people.delete(token); if (p.key !== key) book.drop(p.key); }
-    people.delete(q.token); q.token = token; people.set(token, q);
-  }
-  /** The page they had open is told that they are now at another. */
-  function hush(p: Person): void { const old = p.line; if (!old) return; lines.delete(old); p.line = null; p.looking = false; old.send({ t: 'moved' }); old.close(); }
-  /** Goes by another key from now on, unless a match is on: that one is of whoever began it. */
-  function become(p: Person, key: string, account: boolean): void {
-    if (p.key === key) return;
-    const none = p.playing ? key : p.key; if (!p.playing) { p.key = key; p.account = account; }
-    if (![...people.values()].some(o => o.key === none)) book.drop(none);
-  }
-  function greet(line: Line, m: Record<string, unknown>, key?: string, account = false): void {
+  function greet(line: Line, m: Record<string, unknown>, key?: string): void {
     // A page of the first version says nothing while it searches: a room takes it out of the search, and then it shows why.
     if (m.v === 1) line.send({ t: 'room', room: { code: '', mode: 'free', seats: [], me: 0, count: null, playing: false } });
     if (m.v !== PROTOCOL) { line.send({ t: 'no', why: 'version', back: false }); return; }
     if (typeof m.token !== 'string' || m.token.length < 16 || m.token.length > 64 || lines.has(line)) return;
-    if (account && key) follow(m.token, key);
     const name = cleanName(m.name); let p = people.get(m.token);
     if (!p) {
-      // An account may still have to be asked what they are called: they are let in for that.
-      if (!name && !account) { line.send({ t: 'no', why: 'name', back: false }); return; }
+      if (!name) { line.send({ t: 'no', why: 'name', back: false }); return; }
       if (people.size >= data.people) { line.send({ t: 'no', why: 'busy', back: false }); return; }
-      people.set(m.token, p = { id: ids++, token: m.token, key: key ?? m.token, account, fit: null, name: '', line: null, absent: 0, room: null, playing: null, looking: false, since: 0, until: 0, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9, met: [] });
+      people.set(m.token, p = { id: ids++, token: m.token, key: key ?? m.token, name: '', line: null, absent: 0, room: null, playing: null, looking: false, since: 0, until: 0, look: PLAIN, civ: CIVS[0], rematch: null, spoke: -1e9, met: [] });
     }
     // A page that was looking says so again: another one of theirs is not dragged into its search.
-    hush(p);
-    if (key) become(p, key, account);
-    p.fit = typeof m.level === 'number' && Number.isFinite(m.level) ? Math.max(0, Math.min(ranking.cast.home.length - 1, Math.floor(m.level))) : null;
-    p.name = name || p.name || book.of(p.key)?.name || '';
+    if (p.line) { const old = p.line; lines.delete(old); p.line = null; p.looking = false; old.send({ t: 'moved' }); old.close(); }
+    p.name = name || p.name;
     if (m.look !== undefined) p.look = cleanLook(m.look);
     side(p, m.civ);
     p.line = line; p.absent = 0; lines.set(line, p);
@@ -303,13 +280,12 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
     if (p.playing && p.playing === playing) rejoin(p);
   }
 
-  function hear(line: Line, raw: unknown, key?: string, account?: boolean): void {
+  function hear(line: Line, raw: unknown, key?: string): void {
     if (typeof raw !== 'object' || raw === null) return;
     const m = raw as Record<string, unknown>, p = lines.get(line);
-    if (m.t === 'hi') { greet(line, m, key, account); return; }
+    if (m.t === 'hi') { greet(line, m, key); return; }
     if (!p) return;
     const r = p.room, mine = r?.members.find(x => x.who === p), host = !!r && hostOf(r) === mine && !r.playing;
-    if (!p.name && (m.t === 'make' || m.t === 'join' || m.t === 'find')) { refuse(p, 'name'); return; } // nobody meets the nameless
     switch (m.t) {
       case 'name': { const name = cleanName(m.name); if (name) p.name = name; hello(p); if (r) show(r); break; }
       case 'as': {
@@ -344,7 +320,6 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
 
   return {
     hear,
-    who(token) { const p = people.get(token); return p ? { key: p.key, account: p.account } : null; },
     gone(line) {
       const p = lines.get(line); if (!p) return;
       lines.delete(line); p.line = null; p.absent = 0; p.looking = false;

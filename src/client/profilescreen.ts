@@ -11,9 +11,6 @@ import { T } from './strings';
 /** The profile's window and its way in. */
 export interface ProfileScreen { readonly chip: HTMLElement; /** Something changed. */ refresh(): void; open(): void; close(): void }
 
-/** The player's account, as the profile shows it. */
-export interface ProfileAccount { signed(): boolean; /** '' until known. */ email(): string; /** Opens the window for signing in. */ enter(): void; leave(): void; /** Opens the window for erasing it. */ erase(): void; /** Out of the league table. */ leaveTable(): void }
-
 /** The bar of a level. */
 export function levelBar(l: Level): HTMLElement { const fill = el('i'), bar = el('span', 'xp-bar', '', fill); fill.style.width = `${Math.round(l.into / l.need * 100)}%`; return bar; }
 
@@ -28,18 +25,16 @@ export function swatch(part: keyof Look, id: string, look: Look): HTMLElement {
 }
 
 /** Builds the window; `name` gives '' until one is chosen, `changed` hears each new look, `rename` opens the window for the name.
- * `account` is what there is to do with one; without it, there are none here. */
-export function createProfileScreen(root: HTMLElement, p: Profile, name: () => string, changed: () => void, rename: () => void, account?: ProfileAccount): ProfileScreen {
+ * `leave` takes the player out of the league table; without it, there is no table to leave. */
+export function createProfileScreen(root: HTMLElement, p: Profile, name: () => string, changed: () => void, rename: () => void, leave?: () => void): ProfileScreen {
   const chipLevel = el('b'), chipNote = el('small'), chipBar = el('span', 'chip-bar'), chip = button('chip panel', '', () => open(), icon('star'), el('span', '', '', el('span', 'chip-words', '', chipLevel, chipNote), chipBar));
   const change = el('span'), rechristen = button('quiet', '', rename, change), who = el('b', 'who-name'), level = el('b'), bar = el('div'), next = el('small'), figures = el('dl'), rows = el('div', 'look-rows');
-  const act = (text: string, go: () => void): HTMLButtonElement => button('quiet', text, go, el('span', '', text)), mail = el('b'), way = button('secondary', T.account.way, () => account?.enter(), el('span', '', T.account.way));
-  const mine = [mail, act(T.account.leave, () => account?.leave()), act(T.leaveTable, () => { if (sure) show(sure); }), act(T.account.erase, () => account?.erase())], foot = el('div', 'profile-account', '', way, ...mine);
-  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, rechristen), level, bar, next, figures), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), account ? foot : null, button('round close', T.close, () => box.close(), icon('close')));
+  const box = el('dialog', 'panel profile', '', el('div', 'profile-side', '', el('div', 'profile-head', '', who, rechristen), level, bar, next, figures, leave ? button('quiet', T.leaveTable, () => show(sure!), el('span', '', T.leaveTable)) : null), el('div', 'profile-main', '', rows, el('small', '', T.lookNote)), button('round close', T.close, () => box.close(), icon('close')));
   // It wipes what the server has of them: keeping it is the button to the fore.
-  const sure = account && ask(root, T.leaveTable, [el('p', '', T.leaveSure), el('div', 'ask-buttons', '', choice('no', T.cancel), choice('yes', T.leaveYes, 'secondary danger'))], c => { if (c === 'yes') { box.close(); account.leaveTable(); } });
+  const sure = leave && ask(root, T.leaveTable, [el('p', '', T.leaveSure), el('div', 'ask-buttons', '', choice('no', T.cancel), choice('yes', T.leaveYes, 'secondary danger'))], c => { if (c === 'yes') { box.close(); leave(); } });
   box.setAttribute('aria-label', T.profile); box.addEventListener('click', e => { if (e.target === box) box.close(); }); root.append(box);
   function refresh(): void {
-    const { now, level: l } = p, signed = !!account?.signed(); way.hidden = signed; for (const e of mine) e.hidden = !signed; if (signed) say(mail, account!.email());
+    const { now, level: l } = p;
     const realm = realmOf(l.level); say(chipLevel, T.realms[realm.now.id]); say(chipNote, T.level(l.level)); chipBar.replaceChildren(levelBar(l)); chip.setAttribute('aria-label', `${T.profile}: ${T.realms[realm.now.id]}, ${T.level(l.level)}`);
     const called = name(); say(who, called); who.hidden = !called; say(change, called ? T.change : T.pickName); rechristen.setAttribute('aria-label', called ? `${T.change}: ${T.nickname}` : T.pickName);
     say(level, T.realms[realm.now.id]); bar.replaceChildren(levelBar(l)); say(next, `${T.level(l.level)}. ${T.toNext(l.need - l.into)}.${realm.next ? ` ${T.realmNext(T.realms[realm.next.id], realm.next.level)}.` : ''}`);

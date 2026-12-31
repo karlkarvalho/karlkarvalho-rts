@@ -3,8 +3,6 @@
 Estado: **aprovado** · 2026-12-27. Completa `2026-12-26-rts-mobile-pwa-design.md` (secções 3, 7 e 8),
 que deixava "contas, classificações" fora da primeira versão.
 
-> **Mudado a 2026-12-31:** a liga passou a ser só de quem tem conta, no projeto `treseras`, e a base de dados deixou de ser a do projeto do jogo. Onde este texto fala de um registo por telemóvel, de não haver email ou de `--no-cpu-throttling`, vale o [desenho da conta](2026-12-31-conta-do-jogador-design.md).
-
 Marcas: **[D]** decidido pelo dono do jogo; **[P]** proposta ou escolha nossa, que pode ser corrigida.
 
 É o quarto de quatro projetos saídos da análise do jogo: 1. ataque e formações; 2. sons, efeitos e

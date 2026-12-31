@@ -10,7 +10,6 @@ import { makeRng } from '../sim/rng';
 import type { Civ } from '../sim/types';
 import type { Goal } from './challenges';
 import { CHOICES, type Look, PLAIN } from '../net/look';
-import type { DailyKept } from '../net/progress';
 
 const KEY = 'tres-eras.diario';
 /** Every commander, each civilization's in turn. They are the game's own, and say so: nobody should take them for a person. */
@@ -21,7 +20,7 @@ export interface DayChallenge { day: number; date: Date; seed: number; goal: Goa
 /** How the player stands with a day's challenge. */
 export interface DayStanding { met: boolean; /** Days in a row, not yet lost. */ run: number; /** The day's best points. */ best: number }
 /** What is kept of all of them. */
-export interface Daily { of(day: number): DayStanding; /** Counts a match over. */ add(day: number, o: { met: boolean; points: number }): void; now(): DailyKept; /** Becomes what an account has kept. */ set(d: DailyKept): void }
+export interface Daily { of(day: number): DayStanding; /** Counts a match over. */ add(day: number, o: { met: boolean; points: number }): void }
 
 /** A date's number, by the player's own calendar. */
 export function dayOf(d: Date): number { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000); }
@@ -37,15 +36,13 @@ export function dailyOf(day: number): DayChallenge {
 export function createDaily(store: Pick<Storage, 'getItem' | 'setItem'>): Daily {
   const now = { last: 0, run: 0, day: 0, best: 0 };
   try { const raw = JSON.parse(store.getItem(KEY) ?? '{}') as Record<string, unknown>; for (const k of ['last', 'run', 'day', 'best'] as const) { const x = raw[k]; if (typeof x === 'number' && Number.isSafeInteger(x) && x > 0) now[k] = x; } } catch { /* starts afresh */ }
-  const save = (): void => { try { store.setItem(KEY, JSON.stringify(now)); } catch { /* kept for this visit only */ } };
   return {
-    now: () => ({ ...now }), set({ last, run, day, best }) { Object.assign(now, { last, run, day, best }); save(); },
     of: day => ({ met: now.last === day, run: day - now.last <= 1 ? now.run : 0, best: now.day === day ? now.best : 0 }),
     add(day, o) {
       if (day > now.day) { now.day = day; now.best = 0; }
       if (day === now.day) now.best = Math.max(now.best, o.points);
       if (o.met && day > now.last) { now.run = day - now.last === 1 ? now.run + 1 : 1; now.last = day; }
-      save();
+      try { store.setItem(KEY, JSON.stringify(now)); } catch { /* kept for this visit only */ }
     },
   };
 }

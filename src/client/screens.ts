@@ -18,8 +18,7 @@ import { createCivScreen } from './civscreen';
 import type { Pictures } from './pictures';
 import type { Civ } from '../sim/types';
 import { realmOf } from './realm';
-import { createProfileScreen, levelBar, type ProfileAccount, swatch } from './profilescreen';
-import { type AccountScreen, type AccountWays, createAccountScreen } from './accountscreen';
+import { createProfileScreen, levelBar, swatch } from './profilescreen';
 import { createTableScreen } from './tablescreen';
 import type { RematchState } from './rematch';
 
@@ -30,7 +29,7 @@ const GUIDE_KEY = 'tres-eras.dicas', AIMS = 9; // seconds the challenges stay at
 /** Which screen is up. */
 export type ScreenName = 'home' | 'search' | 'loading' | 'room' | 'match' | 'end';
 /** What the screens ask of the page. */
-export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; /** Whether there is a server to talk to. */ readonly server: boolean; /** Opens the table's window by `open`, once the player may see it. */ toTable(open: () => void): void; /** The window wants the table; and no longer. */ askTable(): void; tableClosed(): void; /** The player's account; without it, there are none here. */ readonly account?: AccountWays & Pick<ProfileAccount, 'signed' | 'email' | 'leave' | 'leaveTable'>; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; buzz(on: boolean): void; buzzOn(): boolean; /** False where the phone cannot shake. */ buzzAble(): boolean; retry(): void }
+export interface ScreenActions extends Omit<RoomActions, 'pickCiv'> { /** The player chose a civilization. */ sided(): void; play(): void; /** Today's challenge, and how the player stands with it. */ today(): { c: DayChallenge; s: DayStanding }; /** Plays it. */ daily(): void; /** What goes with the card when it is shared. */ cardText(): string; friends(): void; again(): void; /** Somebody else, rather than the same opponent once more. */ another(): void; profile: Profile; /** The player chose another look. */ dressed(): void; /** Draws the card of the match just ended. */ card(): Promise<File>; home(): void; resign(): void; /** How the match stands for the player: what giving up means, or that they are out already. */ standing(): keyof typeof T.resignWhy | 'out'; /** Whether there is a server to talk to. */ readonly server: boolean; /** Opens the table's window by `open`, once the player may see it. */ toTable(open: () => void): void; /** The window wants the table; and no longer. */ askTable(): void; tableClosed(): void; /** Out of the league table. */ forget(): void; sound(on: boolean): void; soundOn(): boolean; music(on: boolean): void; musicOn(): boolean; buzz(on: boolean): void; buzzOn(): boolean; /** False where the phone cannot shake. */ buzzAble(): boolean; retry(): void }
 /** The page's screens. */
 export interface Screens {
   showScreen(name: ScreenName): void;
@@ -66,10 +65,8 @@ export interface Screens {
   fallen(): void;
   /** A line over everything, while it lasts; '' takes it away. */
   note(text: string): void;
-  /** The player's name, account or progress changed. */
+  /** The player's name changed. */
   named(): void;
-  /** The windows of the account; undefined where there are none. */
-  readonly account: AccountScreen | undefined;
   menu(): void;
   /** Whether the first match, with its guide, is still to come. */
   readonly newcomer: boolean;
@@ -100,8 +97,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   paintBuzz();
 
   const civs = createCivScreen(root, act.profile, act.sided), room = createRoom(root, { ...act, pickCiv: () => civs.open() }), called = el('b'), change = el('span'), who = button('nick', '', () => room.askName(), called, change);
-  const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName(), act.account && { ...act.account, enter: () => account?.open(), erase: () => account?.openErase() }), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
-  const account = act.account && createAccountScreen(root, act.account);
+  const friends = plainButton(T.friends, act.friends), daily = createDailyScreen(root, act.today, act.daily), profile = createProfileScreen(root, act.profile, act.myName, act.dressed, () => room.askName(), act.server ? act.forget : undefined), haveCode = button('quiet', T.haveCode, room.askCode, el('span', '', T.haveCode));
   const standings = createTableScreen(root, act.askTable, act.tableClosed);
   const rankWords = el('b'), rankSign = el('span'), rankChip = button('chip panel rank-way', T.table, () => act.toTable(() => standings.open()), rankSign, el('span', '', '', rankWords));
   const showRank = (s: Rank | null): void => { const words = s ? leagueLine(s) : T.table; rankSign.replaceChildren(emblem(s?.league ?? null)); say(rankWords, words); rankChip.setAttribute('aria-label', s ? `${T.table}: ${words}` : T.table); };
@@ -141,7 +137,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   const showRated = (m: Rated | null): void => {
     leagueBox.hidden = !m; if (!m) return;
     const g = leagueGain(m);
-    leagueSign.replaceChildren(emblem(m.after.league)); say(leagueWords, g.words); say(leagueDelta, g.delta); say(leagueNote, m.why === 'off' && act.account && !act.account.signed() ? T.account.guest : g.note); leagueFill.style.width = `${Math.round(g.share * 100)}%`;
+    leagueSign.replaceChildren(emblem(m.after.league)); say(leagueWords, g.words); say(leagueDelta, g.delta); say(leagueNote, g.note); leagueFill.style.width = `${Math.round(g.share * 100)}%`;
     leagueSign.hidden = leagueBar.hidden = !g.words; leagueBox.dataset.moved = g.moved ?? '';
   };
   const end = el('div', 'end', '', el('div', 'panel end-box', '', el('div', 'end-words', '', result, reason, unranked, leagueBox, gainBox, asks, el('div', 'end-buttons', '', again2, other, cardButton, plainButton(T.home, act.home))), side));
@@ -179,7 +175,7 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
   named();
 
   return {
-    named, account, code: room.askCode, askName: room.askName,
+    named, code: room.askCode, askName: room.askName,
     room(r) { room.show(r); this.showScreen('room'); },
     sorry(text) { say(news, text); show(newsBox); }, get telling() { return newsBox.open; },
     fallen() { show(out); },
@@ -225,6 +221,6 @@ export function createScreens(root: HTMLElement, act: ScreenActions): Screens {
     lesson(l) { if (guided) return; if (!l) { endGuide(); return; } tip.hidden = false; const words = T.lessons[l]; say(tipText, typeof words === 'string' ? words : words(act.profile.now.civ)); say(tipCount, T.lessonOf(LESSONS.indexOf(l) + 1, LESSONS.length)); },
     aims(list, show) { aims = list; aimBox.hidden = !show; aimsLeft = AIMS; say(aimTitle, list.length > 1 ? T.challengesTitle : T.daily); if (show) listAims(aimList); },
     update(dt) { if (!aimBox.hidden && (aimsLeft -= dt) <= 0) aimBox.hidden = true; },
-    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); account?.close(); profile.close(); standings.close(); civs.close(); daily.close(); tip.hidden = aimBox.hidden = true; },
+    closeAll() { for (const d of [dialog, out, cardBox]) if (d.open) d.close(); room.closeAll(); profile.close(); standings.close(); civs.close(); daily.close(); tip.hidden = aimBox.hidden = true; },
   };
 }
