@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, relative, sep } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
+import firebase from '../data/firebase.json' with { type: 'json' };
 import data from '../data/online.json' with { type: 'json' };
 import { SOCKET_PATH, type ToPage } from '../src/net/protocol';
 import { TICK } from '../src/sim/balance';
@@ -14,6 +15,7 @@ import { firestoreStore, metadataToken } from './firestore';
 import { addressOf, createGate, sameSite } from './gate';
 import { createKeeper } from './keeper';
 import { createLobby, type Line } from './lobby';
+import { firebasePass } from './pass';
 import { memoryStore, type Store } from './store';
 
 const TYPES: Record<string, string> = {
@@ -56,15 +58,15 @@ function refused(why: keyof typeof turned, forwarded: string | undefined): void 
 }
 const forwardedOf = (q: IncomingMessage): string | undefined => q.headers['x-forwarded-for']?.toString();
 
-/** On Cloud Run the league is kept in Firestore; anywhere else it lasts as long as this process. */
+/** On Cloud Run the accounts and the league are kept in Firestore, in the project the accounts are of; anywhere else it lasts as long as this process. */
 function database(): Store {
   if (!process.env.K_SERVICE) return memoryStore();
-  // Without it nothing would ever be kept: better that this version does not start, and the one before stays online.
-  const project = process.env.PROJECT_ID; if (!project) throw new Error('PROJECT_ID is missing: deploy.sh sets it');
-  return firestoreStore({ project, collection: 'ligas', accounts: 'contas', fetch, token: metadataToken(fetch) });
+  return firestoreStore({ project: firebase.projectId, collection: 'ligas', accounts: 'contas', fetch, token: metadataToken(fetch) });
 }
 const day = Math.floor(Date.now() / 86_400_000), book = createBook(newCast(day), day), lobby = createLobby(Math.random, book);
-const keeper = createKeeper({ store: database(), book, lobby, now: Date.now, log: line => console.warn(line) });
+// The checks sign passes of their own, with a key they hand out themselves; online, only Google's will do.
+const verify = firebasePass({ project: firebase.projectId, fetch, keys: behindProxy ? undefined : process.env.PASS_KEYS });
+const keeper = createKeeper({ verify, store: database(), book, lobby, now: Date.now, log: line => console.warn(line) });
 
 const sockets = new WebSocketServer({
   server: http, path: SOCKET_PATH, maxPayload: LARGEST, perMessageDeflate: false,

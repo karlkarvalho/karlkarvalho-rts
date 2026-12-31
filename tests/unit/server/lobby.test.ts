@@ -268,6 +268,14 @@ describe('the search, by the server alone', () => {
     for (let i = 0; i < 12; i++) { seek(a); wait(l, 19 * SECOND); met.push(foe(a).name); a.say({ t: 'leave' }); wait(l, 1); }
     expect(new Set(met).size).toBe(12);
   });
+  it('goes by how good the phone says opponents should be, for whoever has no record', () => {
+    for (const level of [0, 4, 99, -3, 'x', NaN]) {
+      const book = createBook(newCast(0), 0), l = createLobby(makeRng(5), book), heard: ToPage[] = [], line: Line = { send: m => { heard.push(m); }, close() { /* nothing to close */ } };
+      l.hear(line, { t: 'hi', v: PROTOCOL, token: token(1), name: 'Rita', level }); l.hear(line, { t: 'find' }); wait(l, 20 * SECOND);
+      const go = heard.find(m => m.t === 'go')!, m = member(book, go.players[1 - go.me].name)!; expect(m).toBeDefined();
+      if (level === 0 || level === -3) expect(m.level).toBe(0); if (level === 4) expect(Math.abs(m.points - ranking.cast.home[4])).toBeLessThan(200); if (level === 99) expect(m.points).toBeGreaterThan(1350);
+    }
+  });
   it('shows a league for a person still to be placed, as for anyone', () => {
     const { l, f: [a, b] } = table([], [rec(), rec({ counted: 2, points: 1060 })]); expect(b.last('hi')!.rank!.league).toBeNull(); meet(l, a, b); expect(foe(a).league).toBe('silver'); expect(foe(b).league).toBe('bronze');
   });

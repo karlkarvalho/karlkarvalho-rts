@@ -2,9 +2,11 @@
 // the lobby hears them, and keeps what the book has changed until the database has it.
 
 import data from '../data/ranking.json' with { type: 'json' };
-import { PROTOCOL } from '../src/net/protocol';
+import { cleanProgress, mergeProgress } from '../src/net/progress';
+import { PROTOCOL, type ToPage } from '../src/net/protocol';
 import type { Book } from './book';
 import type { Line, Lobby } from './lobby';
+import type { Verify } from './pass';
 import { keyOf, type Rec, type Store } from './store';
 import { createTable } from './table';
 
@@ -21,11 +23,11 @@ export interface Keeper {
 }
 
 const DAY = 86_400_000, MINUTE = 60_000;
-/** How long somebody waits to be read, in milliseconds, and how many writes are on their way at a time. */
-const PATIENCE = 2000, AT_ONCE = 20;
+/** How long somebody waits to be read, in milliseconds, how many writes are on their way at a time, and how much one person may ask of their account at once. */
+const PATIENCE = 2000, AT_ONCE = 20, MOST_AHEAD = 4;
 
 /** `now` is in milliseconds since 1970. */
-export function createKeeper(o: { store: Store; book: Book; lobby: Lobby; now: () => number; log: (line: string) => void }): Keeper {
+export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobby: Lobby; now: () => number; log: (line: string) => void }): Keeper {
   const { book, lobby, now } = o;
   const today = (): number => Math.floor(now() / DAY);
 
@@ -94,41 +96,85 @@ export function createKeeper(o: { store: Store; book: Book; lobby: Lobby; now: (
 
   // Visitors ---------------------------------------------------------------------------------
   const table = createTable(store, book, () => now() / 1000);
-  function hear(line: Line, raw: unknown, key?: string): void { try { lobby.hear(line, raw, key); } catch (e) { console.error('hear', e); } }
+  function hear(line: Line, raw: unknown, key?: string, account?: boolean): void { try { lobby.hear(line, raw, key, account); } catch (e) { console.error('hear', e); } }
 
   function meet(line: Line): Visitor {
     const queue: unknown[] = [];
-    let reading = false, closed = false, answering = false, key = '', here = false;
-    // Only the lobby knows whom it lets in, and it tells them.
-    const door: Line = { send(m) { if (m.t === 'hi') here = true; else if (m.t === 'moved') here = false; line.send(m); }, close() { line.close(); } };
+    let reading = false, closed = false, answering = false, key = '', account = false, here = false;
+    // Only the lobby knows whom it lets in, and it tells them. `wipe`: they asked for more than the league to go, so the answer is not that yet.
+    const wipe = { asked: false, done: false };
+    const door: Line = {
+      send(m) { if (m.t === 'hi') here = true; else if (m.t === 'moved') here = false; else if (m.t === 'forgot' && wipe.asked) { wipe.done = true; return; } line.send(m); },
+      close() { line.close(); },
+    };
 
-    /** Learns who they are, and then lets the lobby hear them. */
-    async function greet(m: unknown, who: string): Promise<void> {
-      collect();
-      const known = book.of(who) ?? waiting.get(who);
-      if (known || book.forgotten.includes(who)) { enter(m, who, known); return; }
-      const r: { key: string; newer?: Rec | null } = { key: who }; readings.add(r); reading = true;
-      const read = await soon('get', store.get(who));
-      collect(); readings.delete(r); reading = false;
-      if (closed) return;
-      enter(m, who, r.newer === undefined ? read : r.newer);
+    /**
+     * Learns who they are, and then lets the lobby hear them. With no pass at all they have no account, and there is
+     * nothing to read. With one that is no good, or cannot be checked in time, they are whoever they were here before:
+     * nobody loses a match to a slow answer.
+     */
+    async function greet(m: unknown, token: string, pass: string | undefined): Promise<void> {
+      let who: string | null = null, rec: Rec | null | undefined;
+      if (pass) {
+        const r: { key: string; newer?: Rec | null } = { key: '' }; let late = false; reading = true;
+        rec = await soon('get', (async () => {
+          const uid = await o.verify(pass); if (uid === null || late) return undefined;
+          who = r.key = keyOf(uid); collect();
+          const known = book.of(who) ?? waiting.get(who); if (known || book.forgotten.includes(who)) return known;
+          readings.add(r); return store.get(who);
+        })());
+        late = true; collect(); readings.delete(r); reading = false;
+        if (closed) return;
+        if (r.newer !== undefined) rec = r.newer;
+      }
+      if (who !== null) enter(m, token, who, true, rec);
+      else {
+        const before = pass === undefined ? null : lobby.who(token);
+        if (before?.account) enter(m, token, before.key, true, book.of(before.key) ?? waiting.get(before.key)); else enter(m, token, keyOf(token), false, undefined);
+      }
       go();
     }
-    function enter(m: unknown, who: string, rec: Rec | null | undefined): void {
-      book.learn(who, rec); hear(door, m, who);
+    function enter(m: unknown, token: string, who: string, has: boolean, rec: Rec | null | undefined): void {
+      book.learn(who, rec); hear(door, m, who, has);
+      const there = here ? lobby.who(token) : null;
       // Turned away, so not here by any other page either: the lobby lets in whoever already is.
-      if (here) key = who; else book.drop(who);
+      if (there) ({ key, account } = there); else book.drop(who);
     }
     function answer(): void {
       if (answering) return;
       answering = true;
       void table.of(key).then(t => { answering = false; if (!closed) line.send({ t: 'table', ...t }); });
     }
+
+    // The account: one thing at a time, in the order asked. What fails is counted and gets no answer: the phone has it all, and asks again.
+    let work: Promise<void> = Promise.resolve(), ahead = 0, erased = false;
+    function next(job: () => Promise<ToPage | null>): void {
+      if (ahead >= MOST_AHEAD) return;
+      ahead++; work = work.then(job).then(m => { if (m && !closed) line.send(m); }, () => { /* counted */ }).finally(() => { ahead--; });
+    }
+    async function join(who: string, brought: unknown, mine: boolean): Promise<ToPage | null> {
+      if (erased) return null;
+      const had = await store.account(who), phone = cleanProgress(brought), now = phone ? cleanProgress(mergeProgress(had, phone, mine)) : had;
+      if (now && JSON.stringify(now) !== JSON.stringify(cleanProgress(had))) await store.putAccount(who, now, today());
+      return { t: 'kept', progress: now };
+    }
+    /** The league first: the lobby says no in the middle of a match. */
+    async function erase(who: string): Promise<ToPage | null> {
+      wipe.asked = true; wipe.done = false; hear(door, { t: 'forget' }); wipe.asked = false;
+      if (!wipe.done) return null;
+      await store.removeAccount(who); erased = true;
+      return { t: 'erased' };
+    }
+
     function take(raw: unknown): void {
-      const m = (typeof raw === 'object' && raw !== null ? raw : {}) as { t?: unknown; v?: unknown; token?: unknown };
+      const m = (typeof raw === 'object' && raw !== null ? raw : {}) as { t?: unknown; v?: unknown; token?: unknown; pass?: unknown; progress?: unknown; mine?: unknown }, who = key;
       // The lobby turns away an old page or a bad token by itself, and whoever is here already only says it again.
-      if (m.t === 'hi' && !here && m.v === PROTOCOL && typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64) void greet(raw, keyOf(m.token));
-      else if (m.t === 'table') { if (here) answer(); } else hear(door, raw);
+      if (m.t === 'hi' && !here && m.v === PROTOCOL && typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64) void greet(raw, m.token, m.pass === undefined ? undefined : typeof m.pass === 'string' ? m.pass : '');
+      else if (m.t === 'table') { if (here) answer(); }
+      else if (m.t === 'keep') { if (here && account) next(() => join(who, m.progress, m.mine === true)); }
+      else if (m.t === 'erase') { if (here && account) next(() => erase(who)); }
+      // Whoever has no account has nothing here to be forgotten.
+      else if (m.t !== 'forget' || (here && account)) hear(door, raw);
     }
     function go(): void { while (!reading && queue.length) take(queue.shift()); }
     return {
