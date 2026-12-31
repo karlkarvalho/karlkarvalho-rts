@@ -107,6 +107,15 @@ export function firestoreStore(o: { project: string; collection: string; account
     return (await query(q)).flatMap(d => { const r = toRec(d.fields); return r ? { key: keyIn(d), name: r.name, look: r.look, points: r.points } : []; });
   }
   const remove = async (key: string): Promise<void> => { await ask('DELETE', at(key)); };
+  /** Removes all the documents of a collection with a field below that; says how many. */
+  async function clean(collectionId: string, field: string, below: number, address: (key: string) => string): Promise<number> {
+    for (let gone = 0; ;) {
+      const old = await query({ from: [{ collectionId }], select: { fields: [{ fieldPath: '__name__' }] }, ...where(field, 'LESS_THAN', below), limit: PAGE });
+      for (let i = 0; i < old.length; i += AT_ONCE) await Promise.all(old.slice(i, i + AT_ONCE).map(d => ask('DELETE', address(keyIn(d)))));
+      gone += old.length;
+      if (old.length < PAGE) return gone;
+    }
+  }
 
   return {
     async get(key) { return toRec(await read(at(key))); },
@@ -128,16 +137,11 @@ export function firestoreStore(o: { project: string; collection: string; account
     },
     async account(key) { return toProgress(await read(accountAt(key))); },
     async putAccount(key, p, day) { await ask('PATCH', accountAt(key), { fields: accountFields(p, day) }); },
-    async removeAccount(key) { await ask('DELETE', accountAt(key)); },
+    async removeAccount(key, at) { await ask('PATCH', accountAt(key), { fields: fieldsOf({ erased: at }) }); },
+    async erased(key) { const { erased } = plainAll(await read(accountAt(key))); return whole(erased) ? erased as number : null; },
+    async sweepErased(before) { await clean(o.accounts, 'erased', before, accountAt); },
     async cast() { return toCast(await read(castAt)); },
     async saveCast(c) { await ask('PATCH', castAt, { fields: castFields(c) }); },
-    async sweep(before) {
-      for (let gone = 0; ;) {
-        const old = await query({ select: { fields: [{ fieldPath: '__name__' }] }, ...where('day', 'LESS_THAN', before), limit: PAGE });
-        for (let i = 0; i < old.length; i += AT_ONCE) await Promise.all(old.slice(i, i + AT_ONCE).map(d => remove(keyIn(d))));
-        gone += old.length;
-        if (old.length < PAGE) return gone;
-      }
-    },
+    sweep: before => clean(o.collection, 'day', before, at),
   };
 }

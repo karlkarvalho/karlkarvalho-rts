@@ -92,9 +92,16 @@ export function contract(make: () => Store): void {
     it('removes an account, even one that is not there, and leaves its league alone', async () => {
       const s = await holding({ a: rec(1000) });
       await s.putAccount('a', progress(), 100);
-      await s.removeAccount('a'); await s.removeAccount('a');
-      expect(await s.account('a')).toBeNull();
+      expect(await s.erased('a')).toBeNull();
+      await s.removeAccount('a', 5000); await s.removeAccount('a', 6000); await s.removeAccount('b', 9000);
+      expect(await s.account('a')).toBeNull(); expect(await s.erased('a')).toBe(6000);
       expect(await s.get('a')).not.toBeNull();
+    });
+
+    it('forgets in time that an account was erased, and no account by that', async () => {
+      const s = make(); await s.putAccount('a', progress(), 1); await s.removeAccount('b', 5000); await s.removeAccount('c', 6000);
+      await s.sweepErased(6000);
+      expect(await s.erased('b')).toBeNull(); expect(await s.erased('c')).toBe(6000); expect(await s.account('a')).toEqual(progress());
     });
 
     it('keeps an account whose league is removed or swept', async () => {

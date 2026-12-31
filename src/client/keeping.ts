@@ -15,6 +15,8 @@ export type Keep = Extract<ToServer, { t: 'keep' }>;
 export interface Keeping {
   /** Whose the progress here is; '' for nobody's yet. */
   readonly owner: string;
+  /** The account has answered: what it had is here. */
+  readonly met: boolean;
   /** There is something here that the account has not. */
   readonly unsent: boolean;
   /** What to send for this account, whose the progress now is; 'ask', and nothing changes, when it is another's. Only the answer to the last one sent may be taken. */
@@ -45,7 +47,7 @@ export function createKeeping(store: Pick<Storage, 'getItem' | 'setItem'>, of: {
   /** Before the account's first answer, what was chosen here gives way to what was chosen there. */
   function parcel(): Keep { const p = now(); sent = text(p); save(); return { t: 'keep', mine: last !== null, ...(news() ? { progress: p } : {}) }; }
   return {
-    get owner() { return owner; }, get unsent() { return news(); },
+    get owner() { return owner; }, get met() { return last !== null; }, get unsent() { return news(); },
     bring(uid) { if (owner && owner !== uid) return 'ask'; if (!owner) own(uid); return parcel(); },
     settle(uid, both) { if (!both) wipe(); own(uid); return parcel(); },
     take(uid, p) {

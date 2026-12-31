@@ -7,7 +7,7 @@ import { PROTOCOL, type ToPage } from '../src/net/protocol';
 import type { Book } from './book';
 import type { Line, Lobby } from './lobby';
 import type { Verify } from './pass';
-import { keyOf, type Rec, type Store } from './store';
+import { guestKey, keyOf, type Rec, type Store } from './store';
 import { createTable } from './table';
 
 /** One connection, from its first message to its last. */
@@ -25,6 +25,10 @@ export interface Keeper {
 const DAY = 86_400_000, MINUTE = 60_000;
 /** How long somebody waits to be read, in milliseconds, how many writes are on their way at a time, and how much one person may ask of their account at once. */
 const PATIENCE = 2000, AT_ONCE = 20, MOST_AHEAD = 4;
+/** An account may be kept this many times in a row, and then once a minute: one person cannot use up what the database gives everyone in a day. */
+const KEEPS = 10;
+/** For how long an account that was erased is remembered, in milliseconds: a pass lasts an hour. */
+const REMEMBERED = 2 * 60 * MINUTE;
 
 /** `now` is in milliseconds since 1970. */
 export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobby: Lobby; now: () => number; log: (line: string) => void }): Keeper {
@@ -94,6 +98,29 @@ export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobb
     else castOurs = book.swap(kept);
   }
 
+  // Accounts ---------------------------------------------------------------------------------
+  /** What is asked of each account, by whatever line: one thing at a time, in the order asked. `left`: how many times it may still be kept, as of `at`. */
+  const desks = new Map<string, { work: Promise<void>; ahead: number; left: number; at: number }>();
+  const leftOf = (d: { left: number; at: number }): number => Math.min(KEEPS, d.left + (now() - d.at) / MINUTE);
+  /** `costs`: it is a keeping. What fails is counted and gets no answer, as what is too much: the phone has it all, and asks again. */
+  function next(who: string, costs: boolean, job: () => Promise<void>): void {
+    const d = desks.get(who) ?? { work: Promise.resolve(), ahead: 0, left: KEEPS, at: now() }; desks.set(who, d);
+    if (d.ahead >= MOST_AHEAD) return;
+    if (costs) { const left = leftOf(d); if (left < 1) return; d.left = left - 1; d.at = now(); }
+    d.ahead++; d.work = d.work.then(job).catch(() => { /* counted */ }).finally(() => { d.ahead--; });
+  }
+  async function join(who: string, brought: unknown, mine: boolean): Promise<ToPage | null> {
+    const had = await store.account(who);
+    if (!had) {
+      const at = await store.erased(who);
+      // Another phone of theirs, with a pass from before: what it has played since goes too.
+      if (at !== null && now() - at < REMEMBERED) { book.forget(who); return null; }
+    }
+    const phone = cleanProgress(brought), all = phone ? cleanProgress(mergeProgress(had, phone, mine)) : had;
+    if (all && JSON.stringify(all) !== JSON.stringify(cleanProgress(had))) await store.putAccount(who, all, today());
+    return { t: 'kept', progress: all };
+  }
+
   // Visitors ---------------------------------------------------------------------------------
   const table = createTable(store, book, () => now() / 1000);
   function hear(line: Line, raw: unknown, key?: string, account?: boolean): void { try { lobby.hear(line, raw, key, account); } catch (e) { console.error('hear', e); } }
@@ -130,7 +157,7 @@ export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobb
       if (who !== null) enter(m, token, who, true, rec);
       else {
         const before = pass === undefined ? null : lobby.who(token);
-        if (before?.account) enter(m, token, before.key, true, book.of(before.key) ?? waiting.get(before.key)); else enter(m, token, keyOf(token), false, undefined);
+        if (before?.account) enter(m, token, before.key, true, book.of(before.key) ?? waiting.get(before.key)); else enter(m, token, guestKey(token), false, undefined);
       }
       go();
     }
@@ -146,23 +173,12 @@ export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobb
       void table.of(key).then(t => { answering = false; if (!closed) line.send({ t: 'table', ...t }); });
     }
 
-    // The account: one thing at a time, in the order asked. What fails is counted and gets no answer: the phone has it all, and asks again.
-    let work: Promise<void> = Promise.resolve(), ahead = 0, erased = false;
-    function next(job: () => Promise<ToPage | null>): void {
-      if (ahead >= MOST_AHEAD) return;
-      ahead++; work = work.then(job).then(m => { if (m && !closed) line.send(m); }, () => { /* counted */ }).finally(() => { ahead--; });
-    }
-    async function join(who: string, brought: unknown, mine: boolean): Promise<ToPage | null> {
-      if (erased) return null;
-      const had = await store.account(who), phone = cleanProgress(brought), now = phone ? cleanProgress(mergeProgress(had, phone, mine)) : had;
-      if (now && JSON.stringify(now) !== JSON.stringify(cleanProgress(had))) await store.putAccount(who, now, today());
-      return { t: 'kept', progress: now };
-    }
+    const tell = (m: ToPage | null): void => { if (m && !closed) line.send(m); };
     /** The league first: the lobby says no in the middle of a match. */
     async function erase(who: string): Promise<ToPage | null> {
       wipe.asked = true; wipe.done = false; hear(door, { t: 'forget' }); wipe.asked = false;
       if (!wipe.done) return null;
-      await store.removeAccount(who); erased = true;
+      await store.removeAccount(who, now());
       return { t: 'erased' };
     }
 
@@ -171,8 +187,8 @@ export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobb
       // The lobby turns away an old page or a bad token by itself, and whoever is here already only says it again.
       if (m.t === 'hi' && !here && m.v === PROTOCOL && typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64) void greet(raw, m.token, m.pass === undefined ? undefined : typeof m.pass === 'string' ? m.pass : '');
       else if (m.t === 'table') { if (here) answer(); }
-      else if (m.t === 'keep') { if (here && account) next(() => join(who, m.progress, m.mine === true)); }
-      else if (m.t === 'erase') { if (here && account) next(() => erase(who)); }
+      else if (m.t === 'keep') { if (here && account) next(who, true, async () => tell(await join(who, m.progress, m.mine === true))); }
+      else if (m.t === 'erase') { if (here && account) next(who, false, async () => tell(await erase(who))); }
       // Whoever has no account has nothing here to be forgotten.
       else if (m.t !== 'forget' || (here && account)) hear(door, raw);
     }
@@ -184,9 +200,9 @@ export function createKeeper(o: { verify: Verify; store: Store; book: Book; lobb
   }
 
   return {
-    async wake() { store.sweep(today() - data.forgetAfterDays).catch(() => { /* counted, and done by the next server */ }); await readCast(); },
+    async wake() { for (const old of [store.sweep(today() - data.forgetAfterDays), store.sweepErased(now() - REMEMBERED)]) old.catch(() => { /* counted, and done by the next server */ }); await readCast(); },
     meet,
-    second() { book.today(today()); if (now() >= readCastAt) void readCast(); void save(); report(); },
+    second() { book.today(today()); for (const [who, d] of desks) if (!d.ahead && leftOf(d) >= KEEPS) desks.delete(who); if (now() >= readCastAt) void readCast(); void save(); report(); },
     async flush() { await saving; await save(); },
   };
 }

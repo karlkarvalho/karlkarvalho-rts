@@ -70,6 +70,27 @@ describe('a page opened anew', () => {
   it('is still theirs with Firebase out of reach, with no pass', async () => {
     const x = setup({ owner: 'u1', session: 'u1' }); x.s.broken = true; x.member.begin(); await settle(); expect(x.member.signed).toBe(true); expect(await x.member.pass()).toBe(''); x.s.broken = false; expect(await x.member.pass()).toBe('pass-u1');
   });
+  it('sends nothing as another who signed in on another page meanwhile, and asks', async () => {
+    const x = setup({ owner: 'u1', session: 'u1' }); x.profile.add(win); x.member.begin(); await settle(); x.s.said.length = 0; x.s.did.length = 0; x.s.home = false; x.s.session = 'u2'; x.s.up = false;
+    expect(await x.member.pass()).toBe(''); expect(x.member.signed).toBe(false); x.profile.add(win); x.member.owe(); x.member.hello(true); await settle(); expect(x.s.said).toEqual([]); expect(x.s.kept.has('u2')).toBe(false);
+    x.s.home = true; x.s.answer = 'only'; x.member.welcome(); await settle(); expect(x.s.did.filter(d => d === 'whose')).toHaveLength(1); expect(x.keeping.owner).toBe('u2'); expect(x.s.kept.get('u2')?.xp ?? 0).toBe(0);
+  });
+  it('sends nothing over a line already open either, once another has signed in', async () => {
+    const x = setup({ owner: 'u1', session: 'u1' }); x.member.begin(); await settle(); x.s.said.length = 0; x.s.session = 'u2'; x.s.home = false; x.profile.add(win); x.member.owe(); await settle(); expect(x.s.said).toEqual([]); expect(x.member.signed).toBe(false); expect(x.member.asking).toBe(false); expect(x.keeping.owner).toBe('u1');
+  });
+  it('neither signs out nor erases another who signed in on another page', async () => {
+    for (const go of [(x: ReturnType<typeof setup>) => x.member.erase('secret').catch(() => {}), (x: ReturnType<typeof setup>) => x.member.leave()]) {
+      const x = setup({ owner: 'u1', session: 'u1' }); x.member.begin(); await settle(); x.s.home = false; x.s.said.length = x.s.did.length = 0; x.s.session = 'u2'; await go(x); await settle();
+      expect(x.s.said).toEqual([]); expect(x.s.did.filter(d => d !== 'spare')).toEqual([]); expect(x.s.session).toBe('u2'); expect(x.member.signed).toBe(false);
+    }
+  });
+  it('asks only once when both the page and the line find it out', async () => {
+    const x = setup({ owner: 'u1', session: 'u2' }); x.member.begin(); await x.member.pass(); await settle(); await settle(); expect(x.s.did.filter(d => d === 'whose')).toHaveLength(1);
+  });
+  it('fetches what the account has on the next line, when the first did not answer', async () => {
+    const x = setup(); x.s.kept.set('u1', kept()); x.s.deaf = true; await enter(x); await vi.advanceTimersByTimeAsync(5000); expect(x.profile.now.xp).toBe(0); expect(x.member.asking).toBe(false);
+    x.s.deaf = false; x.member.cut(); x.member.hello(true); await settle(); expect(x.profile.now.xp).toBe(5000);
+  });
   it('has no account at all where there are none', async () => { const x = setup({ owner: 'u1', session: 'u1', on: false }); x.member.begin(); x.member.owe(); await settle(); expect(x.member.signed).toBe(false); expect(x.s.said).toEqual([]); });
 });
 

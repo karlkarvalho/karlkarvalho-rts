@@ -85,7 +85,7 @@ describe('Firestore', () => {
   it('takes an account it cannot read for none', async () => {
     const { fake, docs } = google(), s = storeOn(fake); docs.set('contas/a', { text: { stringValue: '{"xp":' }, day: { integerValue: '1' } }); docs.set('contas/b', {}); docs.set('contas/c', { text: { stringValue: '7' } });
     for (const k of ['a', 'b', 'c']) expect(await s.account(k)).toBeNull();
-    const down = storeOn((async () => json({}, 500)) as typeof fetch); await expect(down.account('k')).rejects.toThrow('500'); await expect(down.removeAccount('k')).rejects.toThrow('500');
+    const down = storeOn((async () => json({}, 500)) as typeof fetch); await expect(down.account('k')).rejects.toThrow('500'); await expect(down.removeAccount('k', 1)).rejects.toThrow('500');
   });
   it('names nobody when it fails', async () => { await expect(storeOn((async () => json({}, 500)) as typeof fetch).get('secret-key')).rejects.not.toThrow('secret-key'); });
   it('leaves out of its lists what it cannot read', async () => {

@@ -43,17 +43,16 @@ Só de quem tem conta. Sem conta joga-se a tudo, e o progresso fica apenas no te
 - **Coleção `ligas-elenco`**: um só documento, `atual`, com os adversários do computador e os pontos deles.
 - **Coleção `contas`**: um registo por conta, com o progresso (experiência, recordes, aspeto da vila, civilização, alcunha, força dos adversários e desafio do dia) e o dia da última mudança. Fica até a pessoa apagar a conta.
 
-Nas três, a conta é reconhecida por um código baralhado (SHA-256). **O email e a palavra-passe** ficam no Firebase Authentication, da Google, que também regista dados de uso, como o endereço de rede. O nosso servidor não guarda o email nem o escreve nos registos, e ninguém mais o vê no jogo.
+Em `ligas` e `contas`, a conta é reconhecida por um código baralhado (SHA-256). De uma conta apagada fica só esse código e a hora, no mínimo duas horas, para que outro telemóvel ainda ligado não a volte a criar; o servidor limpa-os quando arranca. **O email e a palavra-passe** ficam no Firebase Authentication, da Google, que também regista dados de uso, como o endereço de rede. O nosso servidor não guarda o email nem o escreve nos registos, e ninguém mais o vê no jogo.
 
 Neste computador (`npm run server`) nada fica guardado: dura enquanto o servidor estiver ligado. Se a base de dados falhar, joga-se na mesma: quem entrar durante a falha não ganha nem perde pontos, e o progresso segue do telemóvel na vez seguinte. Se o último jogador ligado fechar a página a meio de uma partida, essa derrota pode perder-se: evitá-lo paga-se (`--no-cpu-throttling` em `deploy.sh`).
 
-**Apagar uma conta:** no jogo, em Perfil, "Apagar conta" apaga tudo, no Firestore e no Firebase. À mão, na consola do Firebase: em Authentication, procura o email, copia o "User UID" e apaga o utilizador. Depois, em Firestore, apaga o documento com o código desse UID nas coleções `contas` e `ligas`. O código obtém-se assim:
+**Apagar uma conta:** no jogo, em Perfil, "Apagar conta" apaga tudo, no Firestore e no Firebase. À mão, na consola do Firebase: em Authentication, procura o email, copia o "User UID" e apaga o utilizador. **Espera uma hora**, que é quanto dura o acesso de um telemóvel ainda ligado. Depois, em Firestore, apaga o documento com o código desse UID nas coleções `contas` e `ligas`. O código obtém-se assim:
 
 ```bash
 printf %s "UID" | shasum -a 256
 ```
 
-Faz isto com a pessoa fora do jogo há mais de 3 minutos, senão a partida seguinte volta a gravar o registo.
 
 ## Onde está cada coisa
 

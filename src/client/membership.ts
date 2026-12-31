@@ -76,7 +76,12 @@ export function createMembership(o: Around): Membership {
   /** At once when all is loaded: a phone opens Google's window only right after a touch. */
   const withThem = <T>(go: (a: Accounts) => Promise<T>): Promise<T> => accounts ? go(accounts) : load().then(go);
 
-  function send(): void { const k = keeping.bring(uid); if (k !== 'ask') flying = o.reach(k); }
+  /** Another signed in on another page, or this one was signed out there: from then on they are here as nobody, until they say what to do with this progress. */
+  function strayed(): boolean {
+    if (!accounts || !uid || accounts.now?.uid === uid) return false;
+    uid = ''; arrived = accounts.now; if (due) rest(); o.changed(); welcome(); return true;
+  }
+  function send(): void { if (strayed()) return; const k = keeping.bring(uid); if (k !== 'ask') flying = o.reach(k); }
   function owe(): void { if (!uid || erasing) return; due = true; clearTimeout(late); late = setTimeout(rest, PATIENCE); if (!flying) send(); }
   /** Done with it, or enough of trying: what is left goes with the next line. */
   function rest(): void { clearTimeout(late); due = flying = false; const all = waiting; waiting = []; for (const go of all) go(); o.spare(); }
@@ -96,28 +101,29 @@ export function createMembership(o: Around): Membership {
     load, welcome, owe,
     begin() {
       if (!uid) return;
-      load().then(({ now }) => {
-        if (now?.uid === uid) { o.changed(); owe(); return; }
-        uid = ''; arrived = now; o.changed(); welcome();
+      load().then(() => {
+        if (!uid || strayed()) return; // the line may have found it out first
+        o.changed(); owe();
       }, () => { /* without a line it goes on as it was, with no pass */ });
     },
     async pass() {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      try { const a = accounts ?? await Promise.race([load(), new Promise<null>(ok => { timer = setTimeout(ok, FOR_PASS, null); })]); return a ? await a.pass() : ''; } catch { return ''; } finally { clearTimeout(timer); }
+      try { const a = accounts ?? await Promise.race([load(), new Promise<null>(ok => { timer = setTimeout(ok, FOR_PASS, null); })]); return a && uid && !strayed() ? await a.pass() : ''; } catch { return ''; } finally { clearTimeout(timer); }
     },
     async enter(way) { await withThem(way); arrived = accounts!.now; welcome(); },
-    hello(account) { if (!account || !uid) return; if (erasing) o.send({ t: 'erase' }); else if (due) { if (!flying) send(); } else if (keeping.unsent) owe(); },
+    hello(account) { if (!account || !uid) return; if (erasing) o.send({ t: 'erase' }); else if (due) { if (!flying) send(); } else if (keeping.unsent || !keeping.met) owe(); },
     cut() { flying = false; },
     dropped() { if (due) rest(); erasing?.(false); },
     kept(p) { if (!flying) return; flying = false; keeping.take(uid, p); o.changed(); if (keeping.unsent) send(); else rest(); },
     erased() { erasing?.(true); },
     async leave() {
+      if (strayed()) return;
       if (keeping.unsent) { const tried = new Promise<void>(go => { waiting.push(go); }); owe(); await tried; }
-      if (keeping.unsent && !await o.unsent()) return;
-      await withThem(a => a.leave()); out();
+      if (!uid || keeping.unsent && !await o.unsent()) return;
+      await withThem(async a => { if (!strayed()) await a.leave(); }); if (uid) out();
     },
     async erase(password) {
-      await withThem(a => a.again(password)); if (due) rest();
+      await withThem(a => strayed() ? Promise.reject(new Error('another is signed in')) : a.again(password)); if (due) rest();
       const done = await new Promise<boolean>(answer => { late = setTimeout(answer, PATIENCE, false); erasing = answer; o.reach({ t: 'erase' }); });
       clearTimeout(late); erasing = null; o.spare(); if (!done) throw new Error('the server did not erase it');
       await accounts!.erase(); out();

@@ -137,6 +137,30 @@ describe('an account', () => {
     const s = setup(), p = s.page(); await s.kept.put(keyFor('ana'), rec()); await s.kept.putAccount(keyFor('ana'), progress(), DAY); p.hi('ana'); p.hear({ t: 'erase' }); p.hear({ t: 'keep', progress: progress(), mine: true }); await settle(); await s.second();
     expect(p.heard.map(m => m.t)).toEqual(['hi', 'erased']); expect(await s.kept.account(keyFor('ana'))).toBeNull(); expect(await s.kept.get(keyFor('ana'))).toBeNull();
   });
+  it('is not brought back by another phone whose pass is still good, nor is its league', async () => {
+    const s = setup(), p = s.page(), q = s.page(); p.hi('ana'); p.hear({ t: 'keep', progress: progress(), mine: true }); p.hear({ t: 'erase' }); await settle(); expect(p.last('erased')).toBeDefined(); await s.second();
+    q.hi('ana', { token: tokenOf('tablet') }); await settle(); s.book.learn('foe', rec()); s.book.end(keyFor('ana'), 'foe', ended()); await s.second(); expect(await s.kept.get(keyFor('ana'))).not.toBeNull();
+    q.hear({ t: 'keep', progress: progress(), mine: true }); await settle(); await s.second(); expect(q.last('kept')).toBeUndefined(); expect(await s.kept.account(keyFor('ana'))).toBeNull(); expect(await s.kept.get(keyFor('ana'))).toBeNull();
+  });
+  it('that was erased is not remembered for longer than a pass can last', async () => {
+    const s = setup(); await s.kept.removeAccount(keyFor('ana'), s.clock.at); s.clock.at += 3 * 60 * MINUTE; await s.keeper.wake(); expect(await s.kept.erased(keyFor('ana'))).toBeNull();
+  });
+  it('has what two phones ask of it done one at a time', async () => {
+    const s = setup(), p = s.page(), q = s.page(), slow = gate<void>(); s.broken.account = async k => { await slow.wait; return s.kept.account(k); };
+    p.hi('ana'); await settle(); p.hear({ t: 'keep', progress: progress({ xp: 700 }), mine: true }); await settle(); q.hi('ana', { token: tokenOf('tablet') }); await settle(); q.hear({ t: 'erase' }); await settle(); slow.open(); await settle();
+    expect(q.last('erased')).toBeDefined(); expect(await s.kept.account(keyFor('ana'))).toBeNull();
+  });
+  it('may be written now and then, but not without end, by however many lines', async () => {
+    const s = setup(); let wrote = 0, read = 0; s.broken.putAccount = async (k, x, d) => { wrote++; await s.kept.putAccount(k, x, d); }; s.broken.account = async k => { read++; return s.kept.account(k); };
+    const p = s.page(); p.hi('ana'); await settle(); let xp = 0; const pour = async (n: number): Promise<void> => { for (let i = 0; i < n; i++) { p.hear({ t: 'keep', progress: progress({ xp: ++xp }), mine: true }); await settle(); } };
+    await pour(100); expect(wrote).toBe(10); expect(read).toBeLessThan(25); await s.second(60); await pour(100); expect(wrote).toBe(11);
+    const q = s.page(); q.hi('ana', { token: tokenOf('tablet') }); await settle(); q.hear({ t: 'keep', progress: progress({ xp: 9999 }), mine: true }); await settle(); expect(wrote).toBe(11);
+    await s.second(601); q.hear({ t: 'keep', progress: progress({ xp: 9999 }), mine: true }); await settle(); expect(wrote).toBe(12);
+  });
+  it('is not reached by a guest who goes by its name in Firebase', async () => {
+    const uid = 'abcdefghijklmnopqrstuvwx1234', s = setup(), p = s.page(), g = s.page(); await s.kept.put(keyOf(uid), rec()); p.hi('ana', { pass: `pass-${uid}` }); await settle(); expect(p.last('hi')!.rank!.points).toBe(1100);
+    g.hi('mau', { ...none, token: uid }); await settle(); expect(g.last('hi')).toMatchObject({ account: false, rank: null }); expect(s.book.of(keyOf(uid))!.name).toBe('ana'); g.gone(); s.lobby.tick(); expect(s.book.of(keyOf(uid))).not.toBeNull();
+  });
   it('is not erased in the middle of a match, nor said to be when it is not', async () => {
     const s = setup(), p = s.page(); await s.kept.putAccount(keyFor('ana'), progress(), DAY); p.hi('ana'); await settle(); seek(s, p); p.hear({ t: 'erase' }); await settle(); expect(p.last('erased')).toBeUndefined(); expect(await s.kept.account(keyFor('ana'))).not.toBeNull();
     const q = setup(), r = q.page(); q.broken.removeAccount = down; r.hi('ana'); r.hear({ t: 'erase' }); await settle(); expect(r.heard.map(m => m.t)).toEqual(['hi']); delete q.broken.removeAccount; r.hear({ t: 'erase' }); await settle(); expect(r.last('erased')).toBeDefined();
