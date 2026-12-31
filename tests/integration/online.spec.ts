@@ -6,27 +6,32 @@ import { WebSocket } from 'ws';
 import { leagueOf } from '../../server/rating';
 import { PROTOCOL, type ToPage, type ToServer } from '../../src/net/protocol';
 import type { PlayerView } from '../../src/sim/vision';
+import { type Firebase, imitateFirebase } from './pass';
 
 // Up to four pages draw at once: too much for a processor alone, so these use the graphics card where there is one.
 test.use({ viewport: { width: 844, height: 390 }, launchOptions: { ...(process.env.PAGE_SHOT_BROWSER ? { executablePath: process.env.PAGE_SHOT_BROWSER } : { channel: 'chrome' }), args: ['--enable-gpu', '--ignore-gpu-blocklist'] } });
 const SHOTS = 'production/qa/evidence';
-let server: ChildProcess, home = '';
+let server: ChildProcess, home = '', firebase: Firebase;
+type Account = ReturnType<Firebase['add']>;
 test.beforeAll(async ({}, info) => {
-  const port = 18080 + info.workerIndex; home = `http://localhost:${port}/`;
-  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(port), ROOT: 'dist' } });
+  const port = 18080 + info.workerIndex; home = `http://localhost:${port}/`; firebase = await imitateFirebase();
+  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(port), ROOT: 'dist', PASS_KEYS: firebase.keys } });
   await new Promise<void>((done, fail) => { server.stdout!.on('data', d => { if (String(d).includes('Três Eras em')) done(); }); server.on('exit', () => fail(new Error('the server did not start'))); });
   server.stderr!.on('data', d => { if (String(d).includes('refused')) errors.push(String(d)); });
 });
-test.afterAll(() => { server.kill(); });
+test.afterAll(() => { server.kill(); firebase.close(); });
+let accounts = 0;
+/** An account of their own, new. */
+const account = (): Account => firebase.add(`jogador${++accounts}@exemplo.pt`);
 
 const errors: string[] = [];
 test.beforeEach(() => { errors.length = 0; });
 // Every phone is put away after its test: left on, they fill the places one address has on the server, and the next are turned away.
 test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map(c => c.close())); expect(errors).toEqual([]); });
-/** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. `token`: who the server already knows them as. */
-async function phone(browser: Browser, name: string, at = '', chosen = true, token = ''): Promise<Page> {
+/** One person with a phone of their own; unless `chosen`, their name is one the game made up long ago, or none at all when ''. `who`: the account they are signed in with. */
+async function phone(browser: Browser, name: string, at = '', chosen = true, who?: Account): Promise<Page> {
   const c = await browser.newContext({ viewport: { width: 844, height: 390 } });
-  await c.addInitScript(([n, chosen, token]) => { if (token) localStorage.setItem('tres-eras.eu', token); if (n && !localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); if (chosen) localStorage.setItem('tres-eras.alcunha-escolhida', '1'); localStorage.setItem('tres-eras.dicas', 'vistas'); }, [name, chosen, token] as const);
+  await firebase.serve(c, who); await c.addInitScript(([n, chosen]) => { if (n && !localStorage.getItem('tres-eras.alcunha')) localStorage.setItem('tres-eras.alcunha', n); if (chosen) localStorage.setItem('tres-eras.alcunha-escolhida', '1'); localStorage.setItem('tres-eras.dicas', 'vistas'); }, [name, chosen] as const);
   const p = await c.newPage(); p.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await p.goto(home + at); return p;
 }
@@ -35,13 +40,13 @@ const scene = (p: Page): Promise<string> => p.evaluate(() => window.game!.scene)
 const view = (p: Page): Promise<{ tick: number; me: number; alive: boolean; units: number; size: number; result: PlayerView['result']; others: number }> => p.evaluate(() => { const v = window.game!.state as PlayerView; return { tick: v.tick, me: v.me.id, alive: v.me.alive, units: v.units.filter(u => u.owner === v.me.id).length, size: v.size, result: v.result, others: v.others.length }; });
 const inMatch = async (...all: Page[]): Promise<void> => { for (const p of all) { await expect.poll(() => scene(p), { timeout: 40_000 }).toBe('match'); await expect.poll(async () => (await view(p)).tick, { timeout: 40_000 }).toBeGreaterThan(3); } };
 /** Somebody who has played before: one match, given up at once without a page. */
-async function played(name: string): Promise<string> {
-  const token = randomBytes(16).toString('hex'), line = new WebSocket(`${home.replace('http', 'ws')}jogo`, { origin: home.slice(0, -1) }), say = (m: ToServer): void => line.send(JSON.stringify(m));
+async function played(name: string): Promise<Account> {
+  const who = account(), token = randomBytes(16).toString('hex'), line = new WebSocket(`${home.replace('http', 'ws')}jogo`, { origin: home.slice(0, -1) }), say = (m: ToServer): void => line.send(JSON.stringify(m));
   await new Promise<void>((done, fail) => {
-    line.on('error', fail); line.on('open', () => say({ t: 'hi', v: PROTOCOL, token, name, then: { t: 'find' } }));
+    line.on('error', fail); line.on('open', () => say({ t: 'hi', v: PROTOCOL, token, name, pass: firebase.pass(who), then: { t: 'find' } }));
     line.on('message', raw => { const m = JSON.parse(String(raw)) as ToPage; if (m.t === 'go') say({ t: 'leave' }); else if (m.t === 'out') done(); });
   });
-  line.close(); return token;
+  line.close(); return who;
 }
 /** Rita and Bruno, who have both played before. */
 async function regulars(browser: Browser): Promise<[Page, Page]> { return Promise.all([phone(browser, 'Rita', '', true, await played('Rita')), phone(browser, 'Bruno', '', true, await played('Bruno'))]); }
@@ -204,7 +209,7 @@ test('two strangers can have a rematch, and are told when the other is gone', as
 
 test('Jogar still finds a match when nobody else is looking', async ({ browser }) => {
   test.setTimeout(60_000);
-  const a = await phone(browser, 'Rita'); await expect(button(a, 'Classificação')).toBeVisible(); // nothing is known of them yet
+  const a = await phone(browser, 'Rita', '', true, account()); await expect(button(a, 'Classificação: Por classificar: faltam 5 partidas')).toBeVisible(); // the server knows nothing of them yet
   await button(a, 'Jogar').click(); const s = await found(a); expect(s).toBeGreaterThanOrEqual(9.5); expect(s).toBeLessThan(20);
   await expect(a.locator('.foe-sign')).toHaveAttribute('aria-label', /^(Ferro|Bronze|Prata|Ouro|Diamante|Lenda)$/); await a.screenshot({ path: `${SHOTS}/liga-encontro.png` });
   await inMatch(a); expect((await view(a)).others).toBe(1); expect(await league(a)).toMatchObject({ online: true, rank: { points: 1000, league: null, left: 5 }, lastRated: null });
@@ -319,7 +324,7 @@ test('the chip opens the table, with ten lines that say nothing of who is who', 
   expect(await rows.evaluateAll(all => all.map(li => (li as HTMLLIElement).value))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(await rows.evaluateAll(all => all.every(li => [...li.children].map(c => c.classList[0]).join() === 'pos,emblem,swatch,who,points'))).toBe(true);
   for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/Computador/);
-  await expect(table(a).getByText('Por classificar: faltam 5 partidas')).toBeVisible();
+  await expect(table(a).getByText(/Por classificar/)).toBeHidden(); // with no account there is nothing to be placed
   for (const [w, h] of [[568, 320], [320, 568], [844, 390]]) { await a.setViewportSize({ width: w, height: h }); expect(await sits(a, 'dialog.league-table'), `${w} by ${h}`).toEqual([]); }
   // The line was only there to ask: once the window closes, another is needed.
   await a.keyboard.press('Escape'); await expect(table(a)).toBeHidden();
@@ -329,12 +334,12 @@ test('the chip opens the table, with ten lines that say nothing of who is who', 
 
 test('somebody placed finds themselves in the table, and the standing is there after a reload', async ({ browser }) => {
   test.setTimeout(60_000);
-  const a = await phone(browser, 'Rita');
+  const a = await phone(browser, 'Rita', '', true, account());
   const row = (pos: number, name: string, points: number, me?: true) => ({ pos, name, look: { color: 'seat', flag: 'plain', village: 'plain' }, league: leagueOf(points), points, ...(me ? { me } : {}) });
   const top = [1684, 1651, 1622, 1590, 1561, 1533, 1507, 1492, 1476, 1463].map((points, i) => row(i + 1, `Jogador_${i + 1}`, points)), near = [row(130, 'maria.neves', 1141), row(131, 'Leo77', 1139), row(132, 'Rita', 1132, true), row(133, 'Fabio_reis', 1130), row(134, 'Vasco_Rocha_1998', 1127)];
   const rank = { points: 1132, league: 'silver', left: 0, next: 1200 } as const;
-  await a.routeWebSocket(/\/jogo$/, ws => ws.onMessage(m => { const said = JSON.parse(String(m)) as ToServer; ws.send(JSON.stringify((said.t === 'hi' ? { t: 'hi', name: 'Rita', back: false, playing: false, rank } : { t: 'table', top, near, me: 132 }) satisfies ToPage)); }));
-  await a.goto(home); await button(a, 'Classificação').click(); const rows = table(a).locator('ol li'); await expect(rows).toHaveCount(15);
+  await a.routeWebSocket(/\/jogo$/, ws => ws.onMessage(m => { const said = JSON.parse(String(m)) as ToServer; ws.send(JSON.stringify((said.t === 'hi' ? { t: 'hi', name: 'Rita', back: false, playing: false, rank, account: true } : { t: 'table', top, near, me: 132 }) satisfies ToPage)); }));
+  await a.goto(home); await button(a, /^Classificação: Prata/).click(); const rows = table(a).locator('ol li'); await expect(rows).toHaveCount(15);
   await expect(table(a).locator('li.me .who')).toHaveText('Tu (Rita)'); await expect(table(a).locator('li.jump .pos')).toHaveText('130'); await expect(table(a).getByText(/Por classificar/)).toBeHidden();
   // Their own line is in sight without a touch, with those beside them, and only the list has moved.
   const still = (): Promise<number[]> => a.evaluate(() => [scrollY, document.querySelector('#ui')!.scrollTop, document.querySelector('dialog.league-table')!.scrollTop]);
@@ -372,13 +377,13 @@ test('leaving the table is asked for twice, and leaves the player still to be pl
 
 const unleft = 'Não conseguimos confirmar a saída da classificação. Vê se os teus pontos ainda lá estão e, se for preciso, tenta outra vez.';
 test('leaving the table with no answer is said to have failed', async ({ browser }) => {
-  const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
+  const a = await phone(browser, 'Rita', '', true, account()); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click();
   await expect(a.getByText(unleft)).toBeVisible({ timeout: 8000 }); await expect(a.getByText(/Não foi possível ligar/)).toBeHidden();
 });
 test('leaving the table that fails during a match is told on the last screen', async ({ browser }) => {
   test.setTimeout(60_000);
-  const a = await phone(browser, 'Rita'); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
+  const a = await phone(browser, 'Rita', '', true, account()); await a.routeWebSocket(/\/jogo$/, () => { /* silence */ }); await a.goto(home);
   await button(a, /^Perfil/).click(); await button(a, 'Sair da classificação').click(); await button(a, 'Apagar').click(); await button(a, 'Jogar').click();
   // Not over the search nor the match, which it would only be in the way of.
   await a.waitForTimeout(5500); await expect(a.getByText(unleft)).toBeHidden(); await inMatch(a); await expect(a.getByText(unleft)).toBeHidden();
@@ -396,7 +401,7 @@ test('with a server that never answers, the match is played on the phone and the
 
 test('a full server says so, and the search ends at the first screen', async ({ browser }) => {
   const a = await phone(browser, 'Rita');
-  await a.routeWebSocket(/\/jogo$/, ws => { ws.onMessage(() => { for (const m of [{ t: 'hi', name: 'Rita', back: false, playing: false, rank: null }, { t: 'no', why: 'busy', back: false }] satisfies ToPage[]) ws.send(JSON.stringify(m)); }); });
+  await a.routeWebSocket(/\/jogo$/, ws => { ws.onMessage(() => { for (const m of [{ t: 'hi', name: 'Rita', back: false, playing: false, rank: null, account: false }, { t: 'no', why: 'busy', back: false }] satisfies ToPage[]) ws.send(JSON.stringify(m)); }); });
   await a.goto(home); await button(a, 'Jogar').click(); await expect(a.getByText(/Há demasiada gente a jogar/)).toBeVisible({ timeout: 15_000 }); expect(await scene(a)).toBe('home');
 });
 
@@ -473,7 +478,7 @@ test('a room outlives the server that held it, for those still in it', async ({ 
   test.setTimeout(60_000);
   const [a, b] = await party(browser, ['Rita', 'Bruno']), code = await a.locator('output.code').textContent(); await expect(seats(a)).toHaveCount(2);
   const port = new URL(home).port; server.kill(); await expect(a.getByText(/Sem ligação/)).toBeVisible({ timeout: 15_000 });
-  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: port, ROOT: 'dist' } });
+  server = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: port, ROOT: 'dist', PASS_KEYS: firebase.keys } });
   for (const p of [a, b]) { await expect(p.getByText(/Sem ligação/)).toHaveCount(0, { timeout: 15_000 }); await expect(p.locator('output.code')).toHaveText(code!); await expect(p.locator('dialog[open]')).toHaveCount(0); }
   await expect.poll(async () => (await seats(a).allTextContents()).sort(), { timeout: 15_000 }).toEqual(['Bruno', 'Rita']); await expect(seats(b)).toHaveCount(2);
 });

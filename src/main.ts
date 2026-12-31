@@ -12,10 +12,13 @@ import { createRenderer, createScene, type Scene } from './client/scene/scene';
 import { createScreens, type ScreenName } from './client/screens';
 import { createSelf } from './client/self';
 import { drawCard } from './client/sharecard';
+import { createKeeping } from './client/keeping';
+import { createMembership } from './client/membership';
 import { createStanding, leagueGain, unplaced } from './client/league';
 import { summary } from './client/summary';
 import { createSounds, nearness } from './client/sound';
 import feel from '../data/sound_feel.json';
+import firebase from '../data/firebase.json';
 import { answerOf, cheers, createCharges, gate } from './client/feel';
 import { createBuzz } from './client/buzz';
 import { createLink } from './client/link';
@@ -57,6 +60,7 @@ const NOBODY: ReadonlySet<number> = new Set(), NOWHERE = { x: 0, y: 0 };
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, ui = document.querySelector<HTMLElement>('#ui')!;
 const opponents = createOpponents({ getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
 const self = createSelf(localStorage), profile = createProfile(localStorage), saved = createSaved(localStorage), skill = createSkill(localStorage, profile.now.played), daily = createDaily(localStorage);
+const keeping = createKeeping(localStorage, { self, profile, daily, skill }), keys = window.GAME_FIREBASE ?? firebase;
 /** Who the match from Jogar is against; `here` when it is played on this phone, for want of a line. */
 type Foe = { name: string; look: Look; civ: Civ | null; here: boolean; /** The player's own place against them. */ seat: 0 | 1 };
 /** A match on the server: its first news waits here until the models are loaded. */
@@ -67,7 +71,7 @@ let foe: Foe | null = null, rematch: Rematch | null = null, lastAims: ChallengeI
 let search: { spent: number; silent: number; takes: number; foe: string; civ: Civ | null; league: League | null } | null = null, online: Online | null = null, errand: ToServer | null = null, inRoom = false;
 let stopping = false; // a search was given up, and the server has yet to say that no match had begun
 const standings = createStanding(localStorage);
-let rank: Standing | null = standings.read(), lastRated: Extract<ToPage, { t: 'rated' }> | null = null; // how they stand in the league, and what the last match did to it
+let rank: Standing | null = keeping.owner ? standings.read() : null, lastRated: Extract<ToPage, { t: 'rated' }> | null = null; // how they stand in the league, and what the last match did to it
 let awaiting = false; // the last screen is of a match the server may still have to score
 let wanted = false, leaving: ReturnType<typeof setTimeout> | undefined; // the table is on the screen; leaving it is yet to be answered
 let untold = false; // it was not done, and the player has yet to hear so
@@ -79,13 +83,26 @@ let assets: Assets | null = null, pictures: Pictures | null = null, name: Screen
 let sharp = Math.min(2, devicePixelRatio || 1), frames = 0, spent = 0;
 let nextSeed = seedFrom(Math.floor(Math.random() * 1e9) + 1);
 
+// The player's account, if they have one. Anything that fails in it leaves them free to play.
+const member = createMembership({
+  on: location.protocol.startsWith('http') && !!keys.apiKey, keeping, open: async () => (await import('./client/firebase')).openAccounts(keys), home: () => name === 'home', reach, send: m => !!link?.send(m), spare,
+  whose: () => screens.account!.whose(), unsent: () => screens.account!.unsent(),
+  entered() { if (link && link.state !== 'off') { lent = true; link.renew(); } },
+  changed() { screens.named(); if (!member.signed) unrank(); if (backdrop) dressPlayers([profile.now.look]); },
+  left() { lent = false; link?.stop(); unrank(); screens.named(); if (backdrop) dressPlayers([profile.now.look]); },
+});
+
 const screens = createScreens(ui, {
   server: location.protocol.startsWith('http'),
   // The server lets nobody in without a name.
   toTable(open) { if (link && !self.name) screens.askName(open); else open(); },
   askTable() { if (!link) { screens.tableFailed(); return; } wanted = true; reach({ t: 'table' }); },
   tableClosed() { wanted = false; spare(); },
-  forget,
+  account: member.on ? {
+    signed: () => member.signed, email: () => member.account?.email ?? '', ready: async () => { await member.load(); }, google: () => member.enter(a => a.google()), enter: (email, password) => member.enter(a => a.enter(email, password)), create: (email, password) => member.enter(a => a.create(email, password)),
+    reset: async email => { await (await member.load()).reset(email); }, byGoogle: () => !!member.account?.google, leave() { screens.note(T.connecting); member.leave().catch(() => screens.sorry(T.sorry.offline)).finally(() => screens.note('')); },
+    async erase(password) { await member.erase(password); screens.sorry(T.account.erased); }, leaveTable: forget,
+  } : undefined,
   play, home: () => { if (!giveUp()) goHome(); }, retry: () => location.reload(),
   // Among friends a rematch goes by the room, where everyone says they are ready.
   again() {
@@ -119,19 +136,24 @@ const screens = createScreens(ui, {
 });
 
 // The line to the server. Opened from a file there is none, and only the bot is there to play.
-const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, look: profile.now.look, civ: profile.now.civ, ...(errand ? { then: errand } : {}) }), hear, state => {
+const link = location.protocol.startsWith('http') ? createLink(`${location.origin.replace(/^http/, 'ws')}${SOCKET_PATH}`, () => member.signed ? member.pass().then(pass => greeting(member.signed ? pass : undefined)) : greeting(), hear, state => {
+  if (state !== 'open') member.cut();
   if (state === 'lost' && foe && !foe.here) rematch?.hear('alone');
   if (state === 'lost' && (inRoom || online)) screens.note(T.reconnecting);
   if (search) return; // the line keeps trying, and look() knows when to do without it
   if (state === 'lost' && errand) { errand = null; link!.stop(); goHome(); screens.sorry(T.sorry.offline); }
 }) : null;
+/** Our first words on a line. With no account, the phone says how good the opponents should be. */
+function greeting(pass?: string): ToServer { return ({ t: 'hi', v: PROTOCOL, token: self.token, name: self.name, look: profile.now.look, civ: profile.now.civ, ...(pass === undefined ? { level: screens.newcomer ? 0 : skill.level } : { pass }), ...(errand ? { then: errand } : {}) }); }
+/** Nothing is known of how they stand. */
+function unrank(): void { rank = null; standings.clear(); screens.rank(null); }
 /** What the player is called where only they see it. */
 const called = (): string => self.named ? self.name : T.you;
 /** Does what takes the player to other people, once they have chosen a name. */
 function withName(go: () => void): void { if (self.named) go(); else screens.askName(go); }
-const asking = (): boolean => wanted || leaving !== undefined;
-/** Asks the server something, over a line opened for it if there is none; one still opening is asked once it greets. */
-function reach(m: ToServer): void { if (!link || link.send(m)) return; if (link.state === 'off') { lent = true; link.start(); } else link.wake(); }
+const asking = (): boolean => wanted || leaving !== undefined || member.asking;
+/** Asks the server something, over a line opened for it if there is none; one still opening is asked once it greets. True when it was asked. */
+function reach(m: ToServer): boolean { if (!link) return false; if (link.send(m)) return true; if (link.state === 'off') { lent = true; link.start(); } else link.wake(); return false; }
 /** Closes a line that was only there to ask. */
 function spare(): void { if (lent && !asking()) { lent = false; link!.stop(); } }
 /** Stands as the server says, or as they do once out of the table. */
@@ -157,7 +179,7 @@ function run(m: ToServer): void {
   errand = m; screens.note(T.connecting); link.renew();
 }
 /** Done with the server, until next time. */
-function hangUp(): void { stopping = lent = false; if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); link?.stop(); }
+function hangUp(): void { stopping = lent = false; if (inRoom || online) link?.send({ t: 'leave' }); inRoom = false; online = null; errand = null; self.busy(false); screens.note(''); if (member.asking) lent = true; else link?.stop(); }
 function toRoom(): void { leave(); backdropUp(); if (room) showRoom(room); name = 'room'; }
 function showRoom(r: RoomView): void { dressPlayers(r.seats.map(s => s.look)); screens.room(r); }
 let room: RoomView | null = null;
@@ -165,7 +187,7 @@ let room: RoomView | null = null;
 function hear(m: ToPage): void {
   switch (m.t) {
     case 'hi': {
-      const lost = !m.back && (inRoom || online && !(online.done && match)); screens.note(''); if (m.rank) stand(m.rank); // a match seen to its end is not lost
+      const lost = !m.back && (inRoom || online && !(online.done && match)); screens.note(''); if (m.rank) stand(m.rank); else if (!m.account && !member.signed) unrank(); member.hello(m.account); // a match seen to its end is not lost
       if (errand) errand = null; // it went with our first words
       else if (search && !search.foe) { if (!m.playing) link!.send({ t: 'find' }); } // a break in the line ended the search there, unless it had just found somebody
       else if (online && !online.done && !m.playing && m.back) { online = null; leave(); name = 'home'; screens.sorry(T.sorry.ended); } // the room follows
@@ -185,8 +207,11 @@ function hear(m: ToPage): void {
     case 'out': inRoom = false; break;
     case 'table': screens.table(m, rank); break;
     case 'forgot': forgotten(); break;
+    case 'kept': member.kept(m.progress); break;
+    case 'erased': member.erased(); break;
     case 'no':
       // Turned away from a line that was only asking: the screen stays as it is.
+      member.dropped();
       if (lent) { wanted = false; screens.tableFailed(); if (leaving !== undefined) unmet(); spare(); if (m.why === 'busy') break; }
       else { screens.note(''); if (!m.back) { inRoom = false; goHome(); } }
       if (m.why === 'name') screens.askName(undefined, true); else screens.sorry(T.sorry[m.why]); break;
@@ -212,7 +237,7 @@ function hear(m: ToPage): void {
       break;
     }
     case 'left': online = null; screens.note(''); if (match) { match.over = AFTERMATH; count(true); name = 'end'; screens.gaveUp(); } break;
-    case 'moved': inRoom = stopping = lent = false; online = null; errand = null; if (leaving !== undefined) unmet(); link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
+    case 'moved': member.dropped(); inRoom = stopping = lent = false; online = null; errand = null; if (leaving !== undefined) unmet(); link!.stop(); leave(); go('home'); backdropUp(); screens.note(''); screens.sorry(T.sorry.moved); break;
   }
 }
 /** Shows what somebody said: the player at once, the others when the server tells. */
@@ -224,7 +249,7 @@ function arrive(): void {
   for (const n of news.slice(1)) session.hear(n);
   begin(session, g.players.map(p => p.name), g.friends, g.players.map(p => p.look)); link!.send({ t: 'loaded' });
 }
-function go(to: ScreenName): void { name = to; screens.showScreen(to); }
+function go(to: ScreenName): void { name = to; screens.showScreen(to); if (to === 'home') member.welcome(); }
 
 function leave(): void {
   search = null; rematch = null; again = null; awaiting = false;
@@ -323,8 +348,9 @@ function count(resigned: boolean): Gain | null {
   const points = pointsOf(match), seconds = v.tick * TICK;
   if (match.day) daily.add(match.day.day, { met: match.aims.list[0].done, points });
   // Too short a match says nothing of how well anybody plays.
-  else if (foe?.here && !match.friends && seconds >= SHORT) skill.add({ won, seconds });
-  return profile.add({ won, resigned: resigned || match.gaveUp, points, seconds, challenges: match.aims.list.filter(a => a.done).length });
+  else if (foe && !match.friends && seconds >= SHORT) skill.add({ won, seconds });
+  const gain = profile.add({ won, resigned: resigned || match.gaveUp, points, seconds, challenges: match.aims.list.filter(a => a.done).length });
+  member.owe(); return gain;
 }
 /** A last screen left open does not keep the other, or the server, waiting for ever. */
 function part(m: Match): void { setTimeout(() => { if (match === m && name === 'end' && rematch && rematch.state !== 'on') { rematch.hear('alone'); if (!foe?.here) hangUp(); } }, PATIENCE); }
@@ -426,6 +452,7 @@ if (left && (left.late || invited || params.get('scene'))) { // too late to go o
 if (left) { screens.loading(0); go('loading'); }
 if (invited) { history.replaceState(null, '', location.pathname); withName(() => run({ t: 'join', code: invited, keep: true })); } else if (link && self.wasBusy()) link.start();
 if (!manual) renderer.setAnimationLoop(frame);
+member.begin();
 
 try {
   assets = await loadAssets(share => screens.loading(share));

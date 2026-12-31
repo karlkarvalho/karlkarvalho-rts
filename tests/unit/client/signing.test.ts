@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemOf } from '../../../src/client/firebase';
+import { problemOf } from '../../../src/client/signing';
 
 describe('what went wrong when signing in', () => {
   it.each([['auth/invalid-credential', 'wrong'], ['auth/wrong-password', 'wrong'], ['auth/user-not-found', 'wrong'], ['auth/user-mismatch', 'wrong'], ['auth/email-already-in-use', 'taken'], ['auth/weak-password', 'weak'],
