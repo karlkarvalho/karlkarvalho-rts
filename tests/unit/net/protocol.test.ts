@@ -8,7 +8,7 @@ describe('what comes from outside', () => {
     for (const c of [{ t: 'move', units: [1, 2], to: { x: 3.5, y: 4 } }, { t: 'attack', units: [1], target: 9 }, { t: 'gather', units: [4], node: 7 }, { t: 'build', kind: 'house', at: { x: 3, y: 4 } },
       { t: 'cancelBuild', building: 3 }, { t: 'repair', building: 3 }, { t: 'repair', building: 3, units: [4, 5] }, { t: 'train', kind: 'knight' }, { t: 'priority', value: 'gold' }, { t: 'priority', value: { food: 3, wood: 0, gold: 2 } }, { t: 'research', up: 'attack' }, { t: 'trade', give: 'wood' }, { t: 'attackNearest' }, { t: 'retreat' }, { t: 'buildFarm' }, { t: 'advanceAge' }, { t: 'warCry' }, { t: 'resign' }]) expect(cleanCommand(c)).toEqual(c);
   });
-  it('is at version 10', () => { expect(PROTOCOL).toBe(10); });
+  it('is at version 11', () => { expect(PROTOCOL).toBe(11); });
   it('lets an order to retreat through and nothing else with it', () => { expect(cleanCommand({ t: 'retreat', units: [1] })).toEqual({ t: 'retreat' }); });
   it('lets a war cry through and nothing else with it', () => { expect(cleanCommand({ t: 'warCry', units: [1] })).toEqual({ t: 'warCry' }); });
   it('names the leagues as the numbers do, from the lowest up', () => { expect(LEAGUES).toEqual(ranking.leagues.map((l) => l.id)); });

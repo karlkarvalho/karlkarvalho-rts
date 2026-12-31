@@ -58,7 +58,7 @@ export function createLobby(rng: () => number = Math.random, book: Book = create
   const refuse = (p: Person, why: Refusal): void => tell(p, { t: 'no', why, back: !!(p.room || p.playing) });
   /** Puts how they now show themselves in their record. */
   const sign = (p: Person): void => { const x = book.of(p.key); if (x) { x.name = p.name; x.look = p.look; } };
-  function hello(p: Person): void { const x = book.of(p.key); sign(p); tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: x && standing(x) }); }
+  function hello(p: Person): void { const x = book.of(p.key); sign(p); tell(p, { t: 'hi', name: p.name, back: !!(p.room || p.playing), playing: !!p.playing, rank: x && standing(x), account: false }); }
 
   // Rooms ------------------------------------------------------------------------------------
   /** The places in the order of the match: with teams, partners side by side. */

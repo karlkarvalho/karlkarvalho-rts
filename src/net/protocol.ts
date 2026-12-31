@@ -3,10 +3,11 @@
 import type { Civ, Command, PlayerId, Reason, Vec } from '../sim/types';
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, UPGRADES } from '../sim/types';
 import type { Look } from './look';
+import type { Progress } from './progress';
 import type { Delta } from './wire';
 
 /** Changes whenever an old page could no longer talk to a new server. */
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
 /** The address of the server's socket. */
 export const SOCKET_PATH = '/jogo';
 /** How a room plays: everyone for themselves, or two against two. */
@@ -46,7 +47,13 @@ export const POINTING: readonly Saying[] = ['help', 'attack'];
 /** From the page. */
 export type ToServer =
   /** `then` is what they came for, if not to go back to where they were. */
-  | { t: 'hi'; v: number; token: string; name: string; look?: Look; civ?: Civ; then?: ToServer }
+  | {
+    t: 'hi'; v: number; token: string; name: string; look?: Look; civ?: Civ; then?: ToServer;
+    /** From Firebase, for whoever has an account; '' when there is one but no pass could be had. Left out by whoever has none. */
+    pass?: string;
+    /** How good the opponents should be, from 0 up, for whoever has no account. It only chooses among the cast. */
+    level?: number;
+  }
   | { t: 'name'; name: string } | { t: 'as'; look: Look; civ?: Civ }
   | { t: 'make' } | { t: 'leave' }
   /** `keep`: they came by the room's link, or were in it, so if it has closed it opens again with the same code. */
@@ -57,6 +64,10 @@ export type ToServer =
   | { t: 'again' }
   /** To see the table; to have what is kept about them wiped. */
   | { t: 'table' } | { t: 'forget' }
+  /** The progress of this phone, to be joined with the account's; without it, only asks for the account's. `mine`: it has news, and was of this account already. */
+  | { t: 'keep'; progress?: Progress; mine: boolean }
+  /** To have the account wiped, league and all. */
+  | { t: 'erase' }
   | { t: 'say'; what: Saying; at?: Vec }
   | { t: 'loaded' } | { t: 'do'; n: number; c: Command };
 
@@ -64,14 +75,18 @@ export type ToServer =
 export type Refusal = 'unknown' | 'full' | 'playing' | 'busy' | 'version' | 'name';
 /** From the server. */
 export type ToPage =
-  /** Whether a room or a match (`back`), and whether a match (`playing`), was waiting for them. `rank` null: the database is down. */
-  | { t: 'hi'; name: string; back: boolean; playing: boolean; rank: Standing | null }
+  /** Whether a room or a match (`back`), and whether a match (`playing`), was waiting for them. `rank` null: they have no account, or the database is down. */
+  | { t: 'hi'; name: string; back: boolean; playing: boolean; rank: Standing | null; /** Whether they are here with their account. */ account: boolean }
   /** What a match from Jogar did to their points; `why` it did nothing. */
   | { t: 'rated'; before: Standing; after: Standing; why?: Why }
   /** The head of the table and the lines around their own; `me`: their place, null when they have none. */
   | { t: 'table'; top: Row[]; near: Row[]; me: number | null }
   /** What was kept about them is gone. */
   | { t: 'forgot' }
+  /** The account's progress, as it now is; null when it has none. */
+  | { t: 'kept'; progress: Progress | null }
+  /** Nothing is left of the account here. */
+  | { t: 'erased' }
   | { t: 'beat' }
   | { t: 'room'; room: RoomView } | { t: 'out' }
   /** `back`: they stay where they were. */

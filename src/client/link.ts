@@ -19,8 +19,8 @@ export interface Link {
   renew(): void;
 }
 
-/** `greet` gives the first words of every new line; `hear` gets all the server says. */
-export function createLink(url: string, greet: () => ToServer, hear: (m: ToPage) => void, changed: (s: LineState) => void, Socket: typeof WebSocket = WebSocket): Link {
+/** `greet` gives the first words of every new line, at once or in a moment; `hear` gets all the server says. */
+export function createLink(url: string, greet: () => ToServer | Promise<ToServer>, hear: (m: ToPage) => void, changed: (s: LineState) => void, Socket: typeof WebSocket = WebSocket): Link {
   let socket: WebSocket | null = null, state: LineState = 'off', tries = 0, heard = 0, timer: ReturnType<typeof setTimeout> | undefined, watch: ReturnType<typeof setInterval> | undefined;
   const become = (s: LineState): void => { if (s !== state) { state = s; changed(s); } };
   function drop(): void {
@@ -30,7 +30,11 @@ export function createLink(url: string, greet: () => ToServer, hear: (m: ToPage)
   function open(): void {
     clearTimeout(timer); drop(); heard = Date.now();
     const s = socket = new Socket(url);
-    s.onopen = () => { heard = Date.now(); s.send(JSON.stringify(greet())); };
+    s.onopen = () => {
+      heard = Date.now();
+      const say = (m: ToServer): void => { if (s === socket && s.readyState === 1) s.send(JSON.stringify(m)); }, first = greet();
+      if (first instanceof Promise) void first.then(say); else say(first);
+    };
     s.onmessage = e => {
       heard = Date.now(); let m: ToPage; try { m = JSON.parse(String(e.data)) as ToPage; } catch { return; }
       if (m.t === 'hi') { tries = 0; become('open'); }
