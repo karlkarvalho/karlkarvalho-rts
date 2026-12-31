@@ -21,6 +21,8 @@ export interface Profile {
   readonly level: Level;
   /** Counts a match that is over. */
   add(o: Outcome): Gain;
+  /** Becomes what an account has kept. */
+  set(k: Kept): void;
   /** Whether a choice is open at this level. */
   open(part: keyof Look, id: string): boolean;
   /** Takes a choice; false when it is still closed. */
@@ -56,7 +58,8 @@ export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Prof
   } catch { /* unreadable: start afresh */ }
   const save = (): void => { try { store.setItem(KEY, JSON.stringify(now)); } catch { /* kept for this visit only */ } };
   const open = (part: keyof Look, id: string): boolean => { const c = CHOICES[part].find(x => x.id === id); return !!c && c.level <= levelOf(now.xp).level; };
-  for (const p of LOOK_PARTS) if (!open(p, now.look[p])) now.look[p] = PLAIN[p];
+  const dress = (): void => { for (const p of LOOK_PARTS) if (!open(p, now.look[p])) now.look[p] = PLAIN[p]; };
+  dress();
   return {
     now, open, get level() { return levelOf(now.xp); },
     add(o) {
@@ -69,6 +72,7 @@ export function createProfile(store: Pick<Storage, 'getItem' | 'setItem'>): Prof
       const to = levelOf(now.xp);
       return { xp, from, to, records, opened: LOOK_PARTS.flatMap(part => CHOICES[part].filter(c => c.level > from.level && c.level <= to.level).map(c => ({ part, id: c.id }))) };
     },
+    set({ xp, played, won, challenges, best, fastest, run, longestRun, look, civ }) { Object.assign(now, { xp, played, won, challenges, best, fastest, run, longestRun, look: { ...look }, civ }); dress(); save(); },
     wear(part, id) { if (!open(part, id)) return false; now.look = { ...now.look, [part]: id }; save(); return true; },
     side(civ) { now.civ = civ; save(); },
   };
