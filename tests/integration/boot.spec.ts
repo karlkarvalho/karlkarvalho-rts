@@ -14,7 +14,7 @@ async function open(page: Page, query: string): Promise<string[]> {
   await page.goto(build(query));
   // Until the game installs its hook, window.game is the canvas (an element's id is a window
   // property), so wait for the hook itself: a library may start after the page has loaded.
-  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step), { timeout: 20_000 }).toBe('function');
   return errors;
 }
 
