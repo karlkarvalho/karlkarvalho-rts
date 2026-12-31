@@ -60,7 +60,7 @@ const forwardedOf = (q: IncomingMessage): string | undefined => q.headers['x-for
 function database(): Store {
   if (!process.env.K_SERVICE) return memoryStore();
   // Without it nothing would ever be kept: better that this version does not start, and the one before stays online.
-  const project = process.env.PROJECT_ID; if (!project) throw new Error('PROJECT_ID is missing: deploy.sh sets it');
+  const project = process.env.DATABASE_PROJECT; if (!project) throw new Error('DATABASE_PROJECT is missing: deploy.sh sets it');
   return firestoreStore({ project, collection: 'ligas', fetch, token: metadataToken(fetch) });
 }
 const day = Math.floor(Date.now() / 86_400_000), book = createBook(newCast(day), day), lobby = createLobby(Math.random, book);

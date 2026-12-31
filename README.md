@@ -31,22 +31,22 @@ Os testes no browser usam o Chrome instalado; outro browser indica-se em `PAGE_S
 ./deploy.sh
 ```
 
-Publica o que está nesta pasta (a página e o servidor das partidas, num só processo), no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION` e `SERVICE` mudam o destino. As salas vivem na memória: publicar uma versão nova termina as partidas que estiverem a decorrer.
+Publica o que está nesta pasta (a página e o servidor das partidas, num só processo), no mesmo projeto Google do Frontline FPS, com mínimo de 0 instâncias e máximo de 1. Precisa apenas da sessão iniciada em `gcloud`. `PROJECT_ID`, `REGION`, `SERVICE` e `DATABASE_PROJECT` mudam o destino. As salas vivem na memória: publicar uma versão nova termina as partidas que estiverem a decorrer.
 
-A primeira publicação sai sem a base de dados da classificação: joga-se na mesma, mas nenhuns pontos ficam guardados e a tabela não aparece. Para a ligar, segue uma vez os passos à mão explicados em `deploy.sh` e publica outra vez.
+A classificação fica noutro projeto Google, o `treseras`, no plano gratuito e já preparado. Para usar outro, segue uma vez os passos à mão explicados em `deploy.sh`.
 
 ## O que o servidor guarda
 
-Só o que a classificação precisa, na base de dados Firestore do mesmo projeto Google:
+Só o que a classificação precisa, no Firestore do projeto `treseras`. Não há contas: basta escolher uma alcunha.
 
-- **Coleção `ligas`**: um registo por telemóvel com pelo menos uma partida do "Jogar" que contou. Tem a alcunha, o aspeto da vila, os pontos, as partidas contadas, as vitórias, o dia da última partida e os últimos 10 adversários, com o dia de cada um. O telemóvel é reconhecido por um código baralhado (SHA-256); o original não é guardado.
+- **Coleção `ligas`**: um registo por telemóvel com pelo menos uma partida do "Jogar" que contou. Tem a alcunha, o aspeto da vila, os pontos, as partidas contadas, as vitórias, o dia da última partida e os últimos 10 adversários, com o dia de cada um. O telemóvel é reconhecido por um código baralhado (SHA-256); o original não é guardado. Noutro telemóvel, ou depois de limpar os dados do browser, começa-se de novo.
 - **Coleção `ligas-elenco`**: um só documento, `atual`, com os adversários do computador e os pontos deles.
 
 Não guarda email, endereço de rede, localização, aparelho nem as partidas. Quem não joga há 180 dias é apagado quando o servidor arranca. Neste computador (`npm run server`) nada fica guardado: a classificação dura enquanto o servidor estiver ligado. Se a base de dados falhar, joga-se na mesma. Quem entrar durante a falha não ganha nem perde pontos.
 
-Com a base de dados ligada, o servidor deve ficar acordado alguns minutos depois de sair o último jogador, para que as partidas abandonadas contem como derrota. Esse tempo é pago e liga-se em `deploy.sh` (`--no-cpu-throttling`); até lá está desligado.
+Se o último jogador ligado fechar a página a meio de uma partida, essa derrota pode perder-se: evitá-lo paga-se (`--no-cpu-throttling` em `deploy.sh`).
 
-Para apagar um registo à mão: na consola do Google Cloud, abre Firestore, a coleção `ligas`, filtra por `name` igual à alcunha e apaga o documento. A alcunha pode repetir-se: confirma os pontos antes de apagar. Faz isto com a pessoa fora do jogo há mais de 3 minutos, senão a partida seguinte volta a gravar o registo.
+Para apagar um registo à mão: na consola do Firebase, no projeto `treseras`, abre Firestore, a coleção `ligas`, filtra por `name` igual à alcunha e apaga o documento. A alcunha pode repetir-se: confirma os pontos antes de apagar. Faz isto com a pessoa fora do jogo há mais de 3 minutos, senão a partida seguinte volta a gravar o registo.
 
 ## Onde está cada coisa
 
