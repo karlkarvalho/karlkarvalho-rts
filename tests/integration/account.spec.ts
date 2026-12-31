@@ -39,7 +39,7 @@ const spills = (p: Page) => p.locator('dialog[open]').last().evaluate(d => {
   for (const e of d.querySelectorAll('button, input')) { const r = e.getBoundingClientRect(); if (r.width && (r.width < 43.9 || r.height < 43.9)) bad.push(`small: ${e.textContent} ${r.width} by ${r.height}`); if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 1) bad.push(`cut: ${e.textContent}`); }
   return bad;
 });
-const sizes = async (p: Page, all: [number, number][] = [[844, 390], [667, 375]]): Promise<void> => { for (const [width, height] of all) { await p.setViewportSize({ width, height }); expect(await spills(p), `${width} by ${height}`).toEqual([]); } await p.setViewportSize({ width: 844, height: 390 }); };
+const sizes = async (p: Page, all: [number, number][] = [[844, 390], [667, 375]]): Promise<void> => { for (const [width, height] of all) { await p.setViewportSize({ width, height }); await expect.poll(() => spills(p), { message: `${width} by ${height}` }).toEqual([]); } await p.setViewportSize({ width: 844, height: 390 }); };
 
 test('plays without an account, and is told what one would do', async ({ browser }) => {
   test.setTimeout(90_000); const p = await phone(browser, 'Rita'); await expect(button(p, 'Classificação')).toBeVisible(); await button(p, 'Jogar').click(); await inMatch(p); expect(await p.evaluate(() => window.game!.online)).toBe(true); expect(await rank(p)).toBeNull(); await giveUp(p);
@@ -102,5 +102,5 @@ test('erases the account after asking who it is again', async ({ browser }) => {
 
 test('has every button of the windows at least 44 px tall, inside the screen', async ({ browser }) => {
   const p = await phone(browser, 'Rita', 3000); await openBox(p); await sizes(p, [[844, 390], [667, 375], [932, 430]]); await button(p, 'Fechar').last().click(); await sign(p, 'Criar conta', newEmail());
-  for (const [width, height] of [[844, 390], [667, 375]]) { await p.setViewportSize({ width, height }); expect((await spills(p)).filter(x => width === 667 ? !x.startsWith('it scrolls') : true), `${width} by ${height}`).toEqual([]); }
+  for (const [width, height] of [[844, 390], [667, 375]]) { await p.setViewportSize({ width, height }); await expect.poll(async () => (await spills(p)).filter(x => width === 667 ? !x.startsWith('it scrolls') : true), { message: `${width} by ${height}` }).toEqual([]); }
 });
